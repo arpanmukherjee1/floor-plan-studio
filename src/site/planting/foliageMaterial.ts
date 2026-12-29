@@ -21,6 +21,7 @@ export function foliageMaterial(quality: Quality): Material {
   m.color.set('#ffffff');
   m.vertexColors = true;
   m.side = DoubleSide;
+  m.userData.translucent = true; // for the photo renderer
   if (quality === 'realistic') {
     m.roughness = 0.85;
     m.specularIntensity = 0; // normals often point away from the eye, where gloss would turn leaves white

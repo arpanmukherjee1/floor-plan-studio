@@ -1,6 +1,7 @@
 /**
  * Copies the live scene into one the path tracer understands: helpers left out, alpha glass turned into real
- * glass, the sun given its true (slightly soft) size, and the room's white balance baked into the lights.
+ * glass, leaves that let light through, the sun given its true (slightly soft) size, and the room's white balance
+ * baked into the lights. Grass and far trees out of view are left out: they are most of the memory and time.
  * Geometry and textures are shared with the live scene, never modified.
  */
 import {
@@ -10,8 +11,11 @@ import {
   DataUtils,
   DirectionalLight,
   EquirectangularReflectionMapping,
+  DoubleSide,
   HalfFloatType,
+  InstancedMesh,
   Light,
+  Matrix4,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -20,18 +24,22 @@ import {
   Scene,
   Vector3,
   type BufferGeometry,
-  type InstancedMesh,
   type Material,
   type Object3D,
   type Texture,
 } from 'three';
 
+/** Whether something at (x, z) with radius r may show in the picture. */
+type InView = (x: number, z: number, r: number) => boolean;
+
 type Balance = readonly [number, number, number];
 /** The sun as a small disc of parallel lights: soft shadow edges without noise from a tiny bright spot. */
 const SUN_LIGHTS = 9;
 const SUN_RADIUS = 0.0065; // rad, a touch larger than real for thin haze
+/** Share of the light that goes through a leaf instead of bouncing off it. */
+const LEAF_TRANSMISSION = 0.45;
 
-export function buildPhotoScene(live: Scene, balance: Balance): { scene: Scene; dispose: () => void } {
+export function buildPhotoScene(live: Scene, balance: Balance, inView: InView): { scene: Scene; dispose: () => void } {
   const scene = new Scene();
   const owned: { dispose: () => void }[] = [];
   const materials = new Map<Material, Material>();
@@ -54,7 +62,9 @@ export function buildPhotoScene(live: Scene, balance: Balance): { scene: Scene; 
   const visit = (o: Object3D) => {
     if (!o.visible || o.userData.helper) return;
     if (o instanceof Mesh && isSolid(o)) {
-      const copy = o.clone(false) as Mesh<BufferGeometry, Material | Material[]>;
+      // Plants that cast no shadow only matter where they can be seen.
+      const copy = (o instanceof InstancedMesh && !o.castShadow ? seenInstances(o, inView, owned) : o.clone(false)) as Mesh<BufferGeometry, Material | Material[]> | null;
+      if (!copy) return;
       copy.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material as Material);
       copy.matrixAutoUpdate = false;
       copy.matrix.copy(o.matrixWorld);
@@ -77,6 +87,8 @@ export function buildPhotoScene(live: Scene, balance: Balance): { scene: Scene; 
 }
 
 const isGlass = (m: Material) => m.userData.transmission != null;
+/** Leaves: marked by `site/planting`, or by name in the plant scans. */
+const isLeaf = (m: Material) => m.side === DoubleSide && (!!m.userData.translucent || /lea[fv]|shrub|calathea/i.test(m.name));
 const glows = (m: Material) => m instanceof MeshStandardMaterial && m.emissiveIntensity > 0 && m.emissive.getHex() !== 0;
 
 function isSolid(mesh: Mesh): boolean {
@@ -84,6 +96,32 @@ function isSolid(mesh: Mesh): boolean {
   const count = mesh.geometry.attributes.position?.count ?? 0;
   // Fully transparent, colourless or empty meshes are click targets and shadow tricks, not things to photograph.
   return !!first && count > 0 && first.colorWrite && first.visible && !(first.transparent && first.opacity < 0.02) && (mesh as Partial<InstancedMesh>).count !== 0;
+}
+
+function seenInstances(mesh: InstancedMesh, inView: InView, owned: { dispose: () => void }[]): InstancedMesh | null {
+  if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+  const { center, radius } = mesh.geometry.boundingSphere!;
+  const m = new Matrix4();
+  const at = new Vector3();
+  const color = new Color();
+  const seen: number[] = [];
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, m);
+    m.premultiply(mesh.matrixWorld);
+    at.copy(center).applyMatrix4(m);
+    if (inView(at.x, at.z, radius * m.getMaxScaleOnAxis())) seen.push(i);
+  }
+  if (!seen.length) return null;
+  const copy = new InstancedMesh(mesh.geometry, mesh.material, seen.length);
+  seen.forEach((from, to) => {
+    mesh.getMatrixAt(from, m);
+    copy.setMatrixAt(to, m);
+    if (!mesh.instanceColor) return;
+    mesh.getColorAt(from, color);
+    copy.setColorAt(to, color);
+  });
+  owned.push(copy);
+  return copy;
 }
 
 function surrounds(mesh: Mesh, points: Vector3[]): boolean {
@@ -94,16 +132,23 @@ function surrounds(mesh: Mesh, points: Vector3[]): boolean {
 
 function convertMaterial(m: Material, balance: Balance): Material {
   if (isGlass(m)) {
-    const color = 'color' in m ? (m.color as Color).clone() : new Color('#ffffff');
+    const g = m as MeshPhysicalMaterial;
     // thickness 0 = thin pane: no refraction offset, no caustics to wait for
     return new MeshPhysicalMaterial({
-      color: color.lerp(new Color('#ffffff'), 0.7),
+      color: g.color.clone().lerp(new Color('#ffffff'), 1 - g.opacity),
       transmission: 1,
       roughness: 0,
       ior: 1.5,
       thickness: 0,
-      side: m.side,
+      side: g.side,
+      normalMap: g.normalMap, // ripples on water
+      normalScale: g.normalScale.clone(),
     });
+  }
+  if (isLeaf(m)) {
+    const leaf = MeshStandardMaterial.prototype.copy.call(new MeshPhysicalMaterial(), m as MeshStandardMaterial) as MeshPhysicalMaterial;
+    // thin and rough: light comes out on the other side in all directions
+    return Object.assign(leaf, { transmission: LEAF_TRANSMISSION, thickness: 0, roughness: 1, roughnessMap: null, metalness: 0, metalnessMap: null, normalMap: null });
   }
   if (!glows(m)) return m;
   const c = (m as MeshStandardMaterial).clone();
