@@ -49,7 +49,7 @@ export function EditTools({ root }: { root: RefObject<Group | null> }) {
             ringRef={selection.length === 1 ? ring : undefined}
           />
         ) : (
-          <SurfaceHighlight key={ref.id} floor={floor} target={ref} surface={surface} along={along} strong />
+          <SurfaceHighlight key={ref.id} floor={floor} target={ref} surface={surface} along={along} selected />
         ),
       )}
       {hover &&

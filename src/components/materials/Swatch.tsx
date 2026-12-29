@@ -14,7 +14,7 @@ function sheen(m: MaterialDef): string | undefined {
 }
 
 export function swatchStyle(m: MaterialDef | undefined, uploadedUrl?: string): CSSProperties {
-  if (!m) return { background: 'repeating-linear-gradient(45deg, var(--field) 0 4px, var(--line) 4px 5px)' };
+  if (!m) return { backgroundImage: 'repeating-linear-gradient(45deg, var(--field) 0 4px, var(--line) 4px 5px)' };
   const base = m.pbr?.baseColor ?? m.flatColor;
   if (uploadedUrl) return { backgroundImage: `url("${uploadedUrl}")`, backgroundSize: 'cover' };
   const set = m.pbr?.textureSet;

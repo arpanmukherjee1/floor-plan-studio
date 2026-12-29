@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Line } from '@react-three/drei';
 import { BackSide, DoubleSide, FrontSide, Path, Shape } from 'three';
 import { faceAt, wallFaces } from '../../geometry/wallFinishes';
 import { wallAngle, wallLength } from '../../geometry/walls';
@@ -8,25 +9,39 @@ import { ACCENT } from './helperStyle';
 
 const LIFT = 0.024; // clear of skirting boards and floor finishes
 
-/** Tint over a wall side, floor, ceiling, door or window. Built from the plan, not from the drawn meshes. */
 interface Props {
   floor: Floor;
   target: EntityRef;
   surface: Surface | null;
   /** Position on a wall face, which picks the stretch to tint. */
   along?: number | null;
-  strong?: boolean;
+  /** Chosen, not just pointed at. */
+  selected?: boolean;
 }
 
-export function SurfaceHighlight({ floor, target, surface, along = null, strong }: Props) {
+/**
+ * Marks a wall side, floor, ceiling, door or window: a tint under the pointer, only an outline once selected,
+ * so the colours being chosen for it stay true. Built from the plan, not from the drawn meshes.
+ */
+export function SurfaceHighlight({ floor, target, surface, along = null, selected }: Props) {
   const built = useMemo(() => build(floor, target, surface, along), [floor, target, surface, along]);
   if (!built) return null;
+  if (selected) {
+    const loops = [built.shape, ...built.shape.holes].map((p) => p.getPoints().map((q): V3 => [q.x, q.y, 0]));
+    return (
+      <group position={built.position} rotation={built.rotation} userData={{ helper: true }}>
+        {loops.map((points, i) => (
+          <Line key={i} points={points[0].join() === points[points.length - 1].join() ? points : [...points, points[0]]} color={ACCENT} lineWidth={i ? 1.5 : 3} toneMapped={false} />
+        ))}
+      </group>
+    );
+  }
   // a wall tint shows only from its own side, so it doesn't veil the room through a cut-away wall
   const side = target.type === 'wall' ? (surface === 'right' ? BackSide : FrontSide) : DoubleSide;
   return (
     <mesh position={built.position} rotation={built.rotation} userData={{ helper: true }} renderOrder={5}>
       <shapeGeometry args={[built.shape]} />
-      <meshBasicMaterial color={ACCENT} transparent opacity={strong ? 0.26 : 0.13} side={side} depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-2} />
+      <meshBasicMaterial color={ACCENT} transparent opacity={0.13} side={side} depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-2} />
     </mesh>
   );
 }

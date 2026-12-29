@@ -92,7 +92,8 @@ test('turn an item with the ring', async ({ page }) => {
 
 test('dragging empty space still orbits', async ({ page }) => {
   await openRoom(page);
-  await drag3D(page, SEAT, [1.5, 0.45, 0.5]); // not selected yet, so this is a camera move
+  await page.keyboard.press('Escape'); // a newly placed item is selected
+  await drag3D(page, SEAT, [1.5, 0.45, 0.5]); // not selected, so this is a camera move
   expect((await floor(page)).items[0].transform.position).toMatchObject({ x: 0, z: 0 });
 });
 
