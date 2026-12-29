@@ -17,6 +17,7 @@ export function styledOverrides(item: PlacedItem, style: DesignStyle, materials:
   if (!def?.defaultMaterials) return null;
   const out: Record<string, Id> = { ...item.materialOverrides };
   for (const [slot, id] of Object.entries(def.defaultMaterials)) {
+    if (id === 'mat.fabric.white') continue; // bed linen and curtains stay plain whatever the sofa wears
     const family = findMaterial(materials, id)?.category;
     const choices = family && style.furniture[family];
     if (!choices?.length) continue; // glass, ceramics, plants keep their own look

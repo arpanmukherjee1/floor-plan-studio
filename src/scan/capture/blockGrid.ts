@@ -59,7 +59,7 @@ export class BlockGrid {
 }
 
 /** The same array, or a larger copy when `size` entries would not fit. */
-export function grown<T extends Float32Array | Uint8Array>(array: T, size: number): T {
+export function grown<T extends Float32Array | Uint8Array | Int16Array>(array: T, size: number): T {
   if (size <= array.length) return array;
   const bigger = new (array.constructor as new (n: number) => T)(Math.max(size, Math.ceil(array.length * 1.5), 4096));
   bigger.set(array);

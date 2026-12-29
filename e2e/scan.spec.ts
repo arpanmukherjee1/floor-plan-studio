@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import type { Project } from '../src/types/model';
 import { call, freshProject, getState, waitBootstrapped } from './helpers';
 
 /** Phone scan with the simulated walk: capture screen -> review -> plan -> 3D. A real phone is not tested here. */
@@ -7,18 +8,18 @@ const shot = async (page: Page, name: string) => {
   if (process.env.SCAN_SHOTS) await page.screenshot({ path: `${process.env.SCAN_SHOTS}/${name}.png` });
 };
 
-async function openDemoReview(page: Page) {
+async function openDemoReview(page: Page, prefix = '') {
   await page.goto('/?e2e=1');
   await waitBootstrapped(page);
   await freshProject(page);
   await call(page, 'setMode', 'scan');
   await expect(page.getByTestId('scan-demo')).toBeVisible();
-  await shot(page, 'home');
+  await shot(page, `${prefix}home`);
   await page.getByTestId('scan-demo').click();
   await expect(page.getByTestId('capture-screen')).toBeVisible();
   if (process.env.SCAN_SHOTS) {
     await page.waitForTimeout(4000);
-    await shot(page, 'capture');
+    await shot(page, `${prefix}capture`);
   }
   await expect(page.getByTestId('scan-review')).toBeVisible({ timeout: 100_000 });
 }
@@ -58,6 +59,11 @@ test('demo scan becomes an editable plan with a 3D view', async ({ page }) => {
   expect(state.walls).toBe(5);
   expect(state.openings).toBe(4);
   expect(state.items).toBeGreaterThanOrEqual(7);
+  // lamps and soft furnishing the scan cannot contain, and something around the house
+  const project = (await call(page, 'getProject')) as Project;
+  const ids = project.building.floors[0].items.map((i) => (i.source.kind === 'catalog' ? i.source.catalogItemId : ''));
+  expect(ids).toEqual(expect.arrayContaining(['curtains', 'rug', 'dining.chair', 'pendant.linear', 'table.lamp']));
+  expect(project.site.roof.kind).not.toBe('none');
   await page.waitForTimeout(2500);
   await shot(page, 'plan');
 
@@ -85,6 +91,28 @@ test('demo scan becomes an editable plan with a 3D view', async ({ page }) => {
   expect((await getState(page)).canUndo).toBe(false);
 });
 
+test('on a phone screen the plan can be checked and created', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await openDemoReview(page, 'phone-');
+  const create = page.getByTestId('create-plan');
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('scan-save')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.waitForTimeout(1500);
+  await shot(page, 'phone-review');
+  // without the extras the plan holds what was scanned and nothing else
+  await page.getByTestId('extra-complete').uncheck();
+  await page.getByTestId('extra-outdoors').uncheck();
+  await create.click();
+  await expect.poll(async () => (await getState(page)).rooms).toBe(2);
+  const project = (await call(page, 'getProject')) as Project;
+  expect(project.site.zones).toHaveLength(0);
+  const ids = project.building.floors[0].items.map((i) => (i.source.kind === 'catalog' ? i.source.catalogItemId : ''));
+  expect(ids).not.toContain('curtains');
+  expect(ids).not.toContain('downlight');
+});
+
 test('a saved scan opens again and goes onto a new floor', async ({ page }) => {
   test.setTimeout(180_000);
   await openDemoReview(page);
@@ -107,6 +135,20 @@ test('a saved scan opens again and goes onto a new floor', async ({ page }) => {
 test('the short phone address opens the scan screen', async ({ page }) => {
   await page.goto('/scan/index.html');
   await expect(page.getByTestId('scan-demo')).toBeVisible();
+});
+
+test('an iPhone gets the steps for a LiDAR app and can pick any file', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 780 },
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1',
+  });
+  await page.goto('/#scan');
+  await expect(page.getByTestId('iphone-steps')).toBeVisible();
+  await expect(page.getByTestId('scan-start')).toHaveCount(0);
+  expect(await page.getByTestId('scan-file-input').getAttribute('accept')).toBeNull();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await shot(page, 'iphone');
+  await page.close();
 });
 
 test('files that are not scans are refused with a reason', async ({ page }) => {

@@ -66,13 +66,19 @@ export function finishDraft(tool: 'zone' | 'fence', closed = false): void {
 /** Replace zones, fences, roof and facade with a preset. One undo step. */
 export function applyPreset(id: PresetId): void {
   const project = useProjectStore.getState();
-  const { building, site } = project.doc;
-  const layout = buildPreset(id, building);
   useSelectionStore.getState().clearSelection();
   project.beginHistoryGroup();
+  layOutPreset(id);
+  project.endHistoryGroup();
+}
+
+/** The same as part of a larger step; history groups do not nest. */
+export function layOutPreset(id: PresetId): void {
+  const project = useProjectStore.getState();
+  const { building, site } = project.doc;
+  const layout = buildPreset(id, building);
   project.removeSiteEntities([...site.zones, ...site.fences].map((x) => x.id));
   project.updateSite(layout.site);
   layout.zones.forEach((z) => project.addZone(z));
   layout.fences.forEach((f) => project.addFence(f));
-  project.endHistoryGroup();
 }

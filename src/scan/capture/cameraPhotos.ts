@@ -119,5 +119,6 @@ export class CameraPhotos implements PhotoSet {
   dispose(): void {
     this.pages.forEach((p) => deleteRenderTexture(this.gl, p));
     this.pages = [];
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext(); // browsers only keep a few contexts alive
   }
 }

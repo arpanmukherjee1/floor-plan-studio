@@ -16,5 +16,13 @@ export async function buildScanMesh(fusion: DepthFusion, photos: PhotoSet | null
   smoothMesh(positions, indices, voxel > 0.04 ? 6 : 9);
   flattenPlanes(positions, indices, voxel);
   const normals = vertexNormals(positions, indices);
-  return textureMesh({ positions, normals, indices }, photos, { data: fusion.points, count: fusion.pointCount }, voxel, progress);
+  const mesh = { positions, normals, indices };
+  const points = { data: fusion.points, count: fusion.pointCount };
+  try {
+    return await textureMesh(mesh, photos, points, voxel, progress);
+  } catch (e) {
+    if (!photos) throw e;
+    console.warn('[scan] photos left out', e); // e.g. the phone ran out of memory; the shape is what counts
+    return textureMesh(mesh, null, points, voxel, progress);
+  }
 }

@@ -1,4 +1,5 @@
 import type { CaptureMode } from '../types';
+import type { Tracking } from './poseTracker';
 import type { ScanRecorder } from './recorder';
 
 /** What the capture screen needs from a running walk, whether a phone or the simulator drives it. */
@@ -15,8 +16,9 @@ export interface CaptureOptions {
   canvas: HTMLCanvasElement;
   /** Element shown over the camera picture during AR. */
   overlay: HTMLElement;
-  /** Called whenever there is something new to show. `lost` = tracking lost. */
-  onFrame: (lost: boolean) => void;
+  /** Called whenever there is something new to show. */
+  onFrame: (tracking: Tracking) => void;
+  /** The walk is over: Finish, the phone's back button, a locked screen or a hidden page. */
   onEnd: () => void;
 }
 

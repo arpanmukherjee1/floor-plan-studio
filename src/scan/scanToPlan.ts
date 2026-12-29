@@ -3,7 +3,7 @@ import { detectRooms } from '../geometry/rooms';
 import { closestPointOnSegment, dist, dot, round2 } from '../geometry/vec';
 import { newId } from '../lib/id';
 import type { Vec2 } from '../types/model';
-import { closestFloor, closestPaint, isSamePaint, medianColor, toHex, whiteBalance, type Rgb } from './convert/finishes';
+import { closestFinish, closestFloor, isSamePaint, medianColor, ScanPaints, toHex, whiteBalance, type Rgb } from './convert/finishes';
 import { findFurniture, insidePolygon } from './convert/furniture';
 import { findLevels, findSquareRotation } from './convert/levels';
 import { findOpenings, type FoundOpening } from './convert/openings';
@@ -74,13 +74,19 @@ export function scanToPlan(scan: RoomScan): PlanDraft {
   return {
     walls,
     openings: applyMarkers(openings.map((o) => draftOpening(o, wallOf.get(o.wall)!, height)), walls, markers),
-    items: items.map((i) => ({ ...i, id: newId(), include: i.confidence >= INCLUDE_FROM })),
+    items: items.map(({ color, ...i }) => ({
+      ...i,
+      id: newId(),
+      include: i.confidence >= INCLUDE_FROM,
+      finish: closestFinish(i.catalogItemId, color && colours.balance(color)),
+    })),
     height,
     heightMeasured: ceiling !== undefined,
     floorMaterialId: closestFloor(colours.floor),
     roomFloors: colours.color ? rooms.map((boundary) => roomFloor(samples, boundary, colours.balance, colours.floor)) : [],
     floorColor: colours.floor && toHex(colours.floor),
     wallColor: colours.wall && toHex(colours.wall),
+    paints: colours.paints,
     placement: { offset: { x: shift.x, y: -floorY, z: shift.y }, rotation, scale: 1 },
     warnings: warnings(walls, rooms, ceiling),
   };
@@ -137,16 +143,18 @@ function scanColours({ count, position: P, normal: N, color }: SurfaceSamples, w
     });
   const members = new Map(walls.flatMap((w) => w.faces).map((f) => [f, faceColour(f)]));
   const wall = balanced([...members.values()].flat());
+  const paints = new ScanPaints();
   return {
     color,
     balance,
     wall,
+    paints: paints.made,
     floor: balanced(pick((i) => N[i * 3 + 1] > 0.85 && Math.abs(P[i * 3 + 1]) < 0.05)),
     /** Paint of one side of a wall: the common wall paint unless the hue is clearly different. */
     paintOf: (w: FoundWall, side: 1 | -1) => {
       const faces = w.faces.filter((f) => Math.sign(dot(f.normal, w.normal)) === side);
       const c = balanced(faces.flatMap((f) => members.get(f)!));
-      return closestPaint(c && wall && isSamePaint(c, wall) ? wall : c);
+      return paints.match(c && wall && isSamePaint(c, wall) ? wall : c);
     },
   };
 }

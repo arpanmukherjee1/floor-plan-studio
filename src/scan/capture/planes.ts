@@ -6,8 +6,8 @@ import { vertexNormals } from './meshOps';
  */
 
 const BIN = 0.02; // m
-const FULL_PULL = 0.045; // m from the plane that snap completely…
-const PULL_REACH = 0.08; // …fading out here. Door and window recesses are deeper and stay.
+const FULL_PULL = 0.03; // m from the plane that snap completely…
+const PULL_REACH = 0.055; // …fading out here. Door and window recesses are deeper and stay.
 const DEG = Math.PI / 180;
 
 /**

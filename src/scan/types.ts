@@ -1,4 +1,4 @@
-import type { Id, OpeningKind, Vec2, Vec3 } from '../types/model';
+import type { Id, MaterialDef, OpeningKind, Vec2, Vec3 } from '../types/model';
 
 /**
  * Data passed between the scan stages:  capture or file -> RoomScan -> scanToPlan -> PlanDraft -> review -> project.
@@ -66,6 +66,8 @@ export interface PlanDraft {
   /** Average scanned colours, '#rrggbb'. */
   floorColor?: string;
   wallColor?: string;
+  /** Wall paints that are not in the palette, in the colour of the photos. */
+  paints: MaterialDef[];
   /** Maps scan space onto the plan: scale, then rotate by `rotation` (plan rotation), then add `offset`. */
   placement: ScanPlacement;
   warnings: string[];
@@ -109,4 +111,6 @@ export interface DraftItem extends Detected {
   /** Measured box: w across the front, d front to back. */
   size: { w: number; d: number; h: number };
   rotation: number; // plan rotation, front faces +Z at 0
+  /** Material per slot of the catalog item, matched to the photos. */
+  finish?: Record<string, Id>;
 }

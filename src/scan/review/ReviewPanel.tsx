@@ -9,7 +9,7 @@ import { itemName } from '../convert/furnitureMatch';
 import { canShareScan, saveScan, shareScan } from '../files/shareScan';
 import { useScanStore, type ScanReview } from '../scanStore';
 import { PlainButton, PrimaryButton } from '../ui/buttons';
-import { createPlan, isEmptyFloor, type PlanTarget } from './createPlan';
+import { createPlan, isEmptyFloor, type PlanExtras, type PlanTarget } from './createPlan';
 import { draftRooms, patchItem, patchOpening, patchWall } from './draftOps';
 import type { Layers, Selection } from './PlanEditor';
 import { SelectionFields } from './SelectionFields';
@@ -37,7 +37,7 @@ export function ReviewPanel({ review, units, selection, onSelect, layers, onLaye
   const kept = (list: { include: boolean }[]) => list.filter((e) => e.include).length;
 
   return (
-    <aside className="flex max-h-[48%] w-full shrink-0 flex-col border-t border-neutral-200 bg-white md:max-h-none md:w-80 md:border-l md:border-t-0 dark:border-neutral-700 dark:bg-neutral-900">
+    <aside className="flex max-h-[52%] w-full shrink-0 flex-col border-t border-neutral-200 bg-white md:max-h-none md:w-80 md:border-l md:border-t-0 dark:border-neutral-700 dark:bg-neutral-900">
       <div className="fp-scroll min-h-0 flex-1 overflow-y-auto p-4">
         <h2 className="font-semibold">Check the plan</h2>
         <p className={`mt-1 text-sm text-neutral-500 dark:text-neutral-400 ${selection ? 'hidden md:block' : ''}`}>
@@ -139,13 +139,16 @@ function CreateBar({ review }: { review: ScanReview }) {
   const floor = useProjectStore((s) => getFloor(s.doc, activeFloorId));
   const empty = isEmptyFloor(floor);
   const [target, setTarget] = useState<PlanTarget>(empty ? 'replace' : 'new');
+  const site = useProjectStore((s) => s.doc.site);
+  const bareSite = !site.zones.length && !site.fences.length && site.roof.kind === 'none';
+  const [extras, setExtras] = useState<PlanExtras>({ complete: true, outdoors: true });
   const { setBusy, setError, goTo } = useScanStore.getState();
   const [failed, setFailed] = useState(false);
 
   const create = async () => {
     setBusy('Creating the plan');
     try {
-      await createPlan(review, target);
+      await createPlan(review, target, { ...extras, outdoors: extras.outdoors && bareSite });
       goTo({ name: 'home' });
       useViewStore.getState().setMode('design');
     } catch (e) {
@@ -166,6 +169,12 @@ function CreateBar({ review }: { review: ScanReview }) {
           </select>
         </label>
       )}
+      <div className="mb-2 flex gap-x-5 md:block">
+        <Extra testid="extra-complete" label="Finish the rooms" hint="Lamps, curtains, a rug, chairs" checked={extras.complete} onChange={(complete) => setExtras({ ...extras, complete })} />
+        {bareSite && (
+          <Extra testid="extra-outdoors" label="Garden and roof" hint="Untick for a flat" checked={extras.outdoors} onChange={(outdoors) => setExtras({ ...extras, outdoors })} />
+        )}
+      </div>
       {failed && (
         <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
           The scan could not be stored. Free some space in this browser and try again.
@@ -175,6 +184,16 @@ function CreateBar({ review }: { review: ScanReview }) {
         Create plan
       </PrimaryButton>
     </div>
+  );
+}
+
+function Extra({ label, hint, checked, onChange, testid }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void; testid: string }) {
+  return (
+    <label className="flex min-h-9 items-center gap-2.5 text-sm">
+      <input type="checkbox" checked={checked} data-testid={testid} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-sky-600" />
+      <span className="font-medium">{label}</span>
+      <span className="hidden truncate text-neutral-500 md:inline dark:text-neutral-400">{hint}</span>
+    </label>
   );
 }
 

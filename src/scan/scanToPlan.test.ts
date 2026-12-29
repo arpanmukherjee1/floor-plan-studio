@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { detectRooms } from '../geometry/rooms';
 import { dist } from '../geometry/vec';
+import { ScanPaints } from './convert/finishes';
 import { orientScan } from './files/orientScan';
 import { scanToPlan, scanToPlanPoint } from './scanToPlan';
 import { addBox, asScan, roomMesh } from './testing/boxRoomMesh';
@@ -29,7 +30,7 @@ describe.each(['room', 'walkthrough'] as const)('simulated walk, %s mode', (mode
       const p = scanToPlanPoint(toScanSpace(x, 0, z), plan.placement);
       return { x: p[0], y: p[2] };
     };
-  }, 60_000);
+  }, 200_000); // several seconds of ray tracing, much more on a busy machine
 
   it('gets every wall within 5 cm', () => {
     const walls = included(plan.walls);
@@ -87,6 +88,20 @@ describe.each(['room', 'walkthrough'] as const)('simulated walk, %s mode', (mode
     expect(plan.floorMaterialId).toBe('mat.wood.oak');
     const paints = plan.walls.flatMap((w) => [w.leftMaterialId, w.rightMaterialId]);
     expect(paints).toContain('mat.paint.sage');
+    const finish = (id: string) => plan.items.find((i) => i.catalogItemId === id)?.finish?.body;
+    expect(finish('sofa.3seat')).toBe('mat.fabric.gray');
+    expect(finish('wardrobe')).toBe('mat.lacquer.white');
+    expect(finish('dining.table')).toBe('mat.wood.oakveneer');
+  });
+});
+
+describe('scanned colours', () => {
+  it('keeps to the palette when it is close and makes a paint when it is not', () => {
+    const paints = new ScanPaints();
+    expect(paints.match([240, 238, 232])).toBe('mat.paint.white');
+    const blue = paints.match([150, 185, 215]);
+    expect(paints.made).toMatchObject([{ id: blue, category: 'paint', flatColor: '#96b9d7' }]);
+    expect(paints.match([153, 186, 213])).toBe(blue); // the next wall in the same colour
   });
 });
 
@@ -111,6 +126,13 @@ describe('meshes from other apps', () => {
     const angled = plan.walls.filter((w) => Math.abs(w.start.x - w.end.x) > 0.2 && Math.abs(w.start.y - w.end.y) > 0.2);
     expect(angled).toHaveLength(1);
     expect(Math.abs(Math.abs((angled[0].end.y - angled[0].start.y) / (angled[0].end.x - angled[0].start.x)) - 1)).toBeLessThan(0.05);
+  });
+
+  it('keeps a real step in a wall, such as a chimney breast', () => {
+    const plan = scanToPlan(asScan(roomMesh([[0, 0], [1.5, 0], [1.5, 0.12], [3, 0.12], [3, 0], [5, 0], [5, 4], [0, 4]], 2.6, [], { noise: 0.005 })));
+    const faces = included(plan.walls).filter((w) => w.start.y === w.end.y && w.start.y < 1).map((w) => w.start.y);
+    expect(Math.max(...faces) - Math.min(...faces)).toBeCloseTo(0.12, 1);
+    expect(roomsOf(plan).length).toBeGreaterThanOrEqual(1);
   });
 
   it('works without a ceiling and says the height is a guess', () => {

@@ -1,3 +1,4 @@
+import { grown } from './blockGrid';
 import type { DepthFusion } from './depthFusion';
 
 /**
@@ -19,7 +20,7 @@ const MIN_PIECE_AREA = 0.12; // m²
 export function extractSurface(fusion: DepthFusion): TriangleSoup {
   const cells = collectCells(fusion);
   const links = linkNeighbours(fusion, cells);
-  const field = smoothField(cells.value, links, 3);
+  const field = smoothField(cells.value.subarray(0, cells.n), links, 3);
   return dropSmallPieces(buildQuads(cells, links, field, fusion.settings.voxel), fusion.settings.voxel);
 }
 
@@ -27,25 +28,27 @@ interface Cells {
   n: number;
   /** grid cell -> compact index, -1 when unused */
   id: Int32Array;
-  x: number[];
-  y: number[];
-  z: number[];
-  value: number[];
+  /** x, y, z of every cell. */
+  at: Int16Array;
+  value: Float32Array;
 }
 
 function collectCells({ surface, weight, distanceSum }: DepthFusion): Cells {
-  const c: Cells = { n: 0, id: new Int32Array(surface.cellCount + 4096 * 512).fill(-1), x: [], y: [], z: [], value: [] };
+  const c: Cells = { n: 0, id: new Int32Array(surface.cellCount + 4096 * 512).fill(-1), at: new Int16Array(0), value: new Float32Array(0) };
   const add = (cell: number, x: number, y: number, z: number, value: number) => {
     if (cell >= c.id.length) {
       const old = c.id;
       c.id = new Int32Array(Math.floor(Math.max(old.length * 1.5, cell + 1))).fill(-1);
       c.id.set(old);
     }
-    c.id[cell] = c.n++;
-    c.x.push(x);
-    c.y.push(y);
-    c.z.push(z);
-    c.value.push(value);
+    const j = c.n++;
+    c.id[cell] = j;
+    c.at = grown(c.at, c.n * 3);
+    c.value = grown(c.value, c.n);
+    c.at[j * 3] = x;
+    c.at[j * 3 + 1] = y;
+    c.at[j * 3 + 2] = z;
+    c.value[j] = value;
   };
   for (let b = 0, blocks = surface.blockCount; b < blocks; b++) {
     const [ox, oy, oz] = surface.origin(b);
@@ -64,7 +67,7 @@ function closePinholes(grid: DepthFusion['surface'], c: Cells, add: (cell: numbe
   for (let j = 0; j < c.n; j++)
     for (const [ax, ay, az] of AXES)
       for (const s of [1, -1]) {
-        const x = c.x[j] + ax * s, y = c.y[j] + ay * s, z = c.z[j] + az * s;
+        const x = c.at[j * 3] + ax * s, y = c.at[j * 3 + 1] + ay * s, z = c.at[j * 3 + 2] + az * s;
         const cell = grid.cell(x, y, z, true);
         if (cell < 0 || (cell < c.id.length && c.id[cell] >= 0)) continue;
         const e = candidates.get(cell);
@@ -88,7 +91,7 @@ function linkNeighbours({ surface }: DepthFusion, c: Cells): Links {
   const prev = empty();
   for (let j = 0; j < c.n; j++)
     AXES.forEach(([ax, ay, az], a) => {
-      const cell = surface.cell(c.x[j] + ax, c.y[j] + ay, c.z[j] + az);
+      const cell = surface.cell(c.at[j * 3] + ax, c.at[j * 3 + 1] + ay, c.at[j * 3 + 2] + az);
       const o = cell < 0 || cell >= c.id.length ? -1 : c.id[cell];
       if (o >= 0) {
         next[a][j] = o;
@@ -99,7 +102,7 @@ function linkNeighbours({ surface }: DepthFusion, c: Cells): Links {
 }
 
 /** Average with neighbours. The extra last entry is NaN and marks missing cells. */
-function smoothField(value: number[], { next, prev }: Links, passes: number): Float32Array {
+function smoothField(value: Float32Array, { next, prev }: Links, passes: number): Float32Array {
   const n = value.length;
   let field = new Float32Array(n + 1);
   field.set(value);
@@ -156,7 +159,7 @@ function buildQuads(c: Cells, { next, prev }: Links, field: Float32Array, voxel:
     }
     if (!m) continue;
     vertexOf[j] = vertices.length / 3;
-    vertices.push((c.x[j] + x / m) * voxel, (c.y[j] + y / m) * voxel, (c.z[j] + z / m) * voxel);
+    vertices.push((c.at[j * 3] + x / m) * voxel, (c.at[j * 3 + 1] + y / m) * voxel, (c.at[j * 3 + 2] + z / m) * voxel);
   }
 
   for (let j = 0; j < n; j++)
