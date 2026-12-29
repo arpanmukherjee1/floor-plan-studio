@@ -20,3 +20,4 @@ coverage
 # agent worktrees
 .claude/worktrees
 shots
+*.tsbuildinfo
