@@ -42,7 +42,7 @@ export class ScanPaints {
     if (!c) return undefined;
     const id = closest(c, [...PAINTS, ...this.made]);
     const def = [...PAINTS, ...this.made].find((m) => m.id === id)!;
-    if (Math.sqrt(difference(lab(c), lab(fromHex(def.flatColor)))) < 9) return id;
+    if (isClose(c, def)) return id;
     const plain = PAINTS[0];
     const color = toHex(c);
     const paint = { ...plain, id: newId(), name: `Scanned paint${this.made.length ? ` ${this.made.length + 1}` : ''}`, flatColor: color, pbr: { ...plain.pbr!, baseColor: color } };
@@ -61,7 +61,9 @@ export function closestFinish(itemId: Id, c: Rgb | undefined): Record<string, Id
   if (!c || !body || itemId.startsWith('bed')) return undefined; // what shows of a bed is its bedding
   const options = FABRICS.some((m) => m.id === body) ? FABRICS : [...VENEERS, ...LACQUERS].some((m) => m.id === body) ? [...VENEERS, ...LACQUERS] : null;
   if (!options) return undefined;
-  const id = closest(c, options);
+  // Tops catch more light than the ceiling that sets white, so oak can read as maple: near enough stays the usual finish.
+  const usual = options.find((m) => m.id === body);
+  const id = usual && isClose(c, usual) ? usual.id : closest(c, options);
   return { body: id, ...(legs === body && { legs: id }) };
 }
 
@@ -70,6 +72,8 @@ export function isSamePaint(a: Rgb, b: Rgb): boolean {
   const [p, q] = [lab(a), lab(b)];
   return Math.hypot(p[1] - q[1], p[2] - q[2]) < 7 && Math.abs(p[0] - q[0]) < 20;
 }
+
+const isClose = (c: Rgb, m: MaterialDef): boolean => Math.sqrt(difference(lab(c), lab(fromHex(m.flatColor)))) < 9;
 
 function closest(c: Rgb, options: MaterialDef[]): Id {
   const target = lab(c);

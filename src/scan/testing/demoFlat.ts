@@ -39,7 +39,7 @@ export interface Box {
 
 export const WALL: Box['color'] = [236, 231, 220];
 const SAGE: Box['color'] = [150, 166, 141];
-export const OAK: Box['color'] = [196, 157, 106];
+export const OAK: Box['color'] = [184, 151, 111]; // mat.wood.oakveneer
 const WALNUT: Box['color'] = [96, 63, 45];
 const LINEN: Box['color'] = [139, 143, 148];
 const SHEET: Box['color'] = [232, 226, 214];

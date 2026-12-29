@@ -150,7 +150,7 @@ test('GLB contains garden, roof and custom objects', async ({ page }) => {
   const names: string[] = gltf.nodes.map((n: { name?: string }) => n.name ?? '');
   for (const n of ['Garden', 'Roof', 'Ground', 'Base', name]) expect(names.some((x) => x === n || x.startsWith(`${n.replace(/ /g, '_')}`) || x.startsWith(n)), n).toBe(true);
   expect(gltf.extensionsUsed ?? []).not.toContain('EXT_mesh_gpu_instancing');
-  expect(buf.length).toBeLessThan(200e6);
+  expect(buf.length).toBeLessThan(150e6);
 });
 
 test('the project left behind by "New project" can be opened again', async ({ page }) => {

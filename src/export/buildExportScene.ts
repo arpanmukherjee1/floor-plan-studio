@@ -1,3 +1,4 @@
+import { weld } from './weld';
 import { Group } from 'three';
 import { wellsOf } from '../geometry/stairwell';
 import { texturesReady } from '../render3d/materials';
@@ -34,6 +35,7 @@ export async function buildExportScene(project: Project): Promise<Group> {
     root.add(fg);
   }
   root.add(await buildExportSite(project));
+  weld(root);
   await texturesReady();
   return root;
 }
