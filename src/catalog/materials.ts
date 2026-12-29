@@ -1,5 +1,8 @@
 import type { MaterialDef } from '../types/model';
 
+/** Scans whose grain runs up the image. Rotated so grain follows U, as metricBoxUV and buildPart expect. */
+const GRAIN_ALONG_V = new Set(['oak_veneer_01', 'walnut_veneer', 'wood_floor']);
+
 /**
  * Built-in material palette. Stable string ids (not UUID) so they're shared across projects
  * and survive export/import. User-created materials use UUIDs (added in M5).
@@ -100,6 +103,7 @@ function tex(
 ): MaterialDef {
   const d = m(id, name, category, color, roughness, 0);
   d.pbr = { ...d.pbr!, textureSet, tileSize: tile, normalScale: 1 };
+  if (GRAIN_ALONG_V.has(textureSet)) d.pbr.textureRotation = 90;
   return d;
 }
 

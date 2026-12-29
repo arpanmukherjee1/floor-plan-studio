@@ -25,7 +25,7 @@ and is referenced by id.
 | `render3d/edit/` | Selecting, moving and re-finishing in 3D | `EditLayer.tsx` |
 | `render3d/cameras/` | Orbit, first-person, camera bridge | `cameraBridge.tsx` |
 | `site/` | Outdoors: ground, zones, fences, roof (2D, 3D and panel) | `Site3D.tsx`, `SiteLayer2D.tsx`, `SitePanel.tsx` |
-| `objects/` | Object Studio: modeller for custom furniture | `ObjectStudio.tsx`, `buildPart.ts` |
+| `objects/` | Object Studio: modeller for custom furniture (map in `objects/README.md`) | `ObjectStudio.tsx`, `buildPart.ts` |
 | `scan/` | Phone scan capture, import, mesh -> plan | `ScanStudio.tsx`, `scanToPlan.ts` |
 | `components/` | App chrome and panels | `shell/`, `panels/` |
 | `export/` | JSON, PDF, GLB | |
