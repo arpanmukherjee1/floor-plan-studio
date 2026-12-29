@@ -15,7 +15,8 @@ export function CatalogPanel() {
   const tool = useSelectionStore((s) => s.tool);
   const startPlacing = useSelectionStore((s) => s.startPlacing);
   const stopPlacing = useSelectionStore((s) => s.stopPlacing);
-  const uploaded = useProjectStore((s) => s.doc.uploadedAssets);
+  const assets = useProjectStore((s) => s.doc.uploadedAssets);
+  const uploaded = assets.filter((a) => a.mime !== 'model/x-fpscan'); // room scans are not furniture
 
   const q = query.trim().toLowerCase();
   const groups = catalogByCategory()

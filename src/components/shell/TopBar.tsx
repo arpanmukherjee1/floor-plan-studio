@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Box, HelpCircle, Moon, PencilRuler, Plus, Redo2, Ruler, StickyNote, Sun, Undo2 } from 'lucide-react';
+import { Box, HelpCircle, Moon, PencilRuler, Plus, Redo2, Ruler, ScanLine, StickyNote, Sun, Undo2 } from 'lucide-react';
 import { useProjectStore } from '../../state/projectStore';
 import { useSettingsStore } from '../../state/settingsStore';
 import { useViewStore } from '../../state/viewStore';
@@ -41,6 +41,9 @@ export function TopBar() {
         </ModeBtn>
         <ModeBtn active={mode === 'walkthrough'} testid="mode-walkthrough" onClick={() => setMode('walkthrough')}>
           <Box size={15} /> Walkthrough
+        </ModeBtn>
+        <ModeBtn active={mode === 'scan'} testid="mode-scan" onClick={() => setMode('scan')}>
+          <ScanLine size={15} /> Scan
         </ModeBtn>
       </div>
 

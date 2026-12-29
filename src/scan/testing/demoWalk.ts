@@ -1,0 +1,195 @@
+import type { DepthFrame, DepthFusion } from '../capture/depthFusion';
+import { lookAt, multiply, perspective, type Mat4 } from '../capture/matrix';
+import { encodeSheet, makeShot, MAX_PAGES, PhotoPicker, type PhotoSet, type Shot } from '../capture/photoSet';
+import { DEMO, demoFlatBoxes, type Box } from './demoFlat';
+import { castRay, shadeHit } from './raycast';
+import type { MarkerKind } from '../types';
+
+/**
+ * Simulated phone walk through the demo flat: camera poses along a path plus depth images with the kinds of
+ * error a phone has (noise growing with distance, a bias per frame, flying pixels at edges, tracking jitter).
+ * Feeds the same recorder a real phone feeds. No substitute for trying a real phone.
+ */
+
+const FRAME_SECONDS = 0.15;
+const TAN_X = 0.38;
+const TAN_Y = 0.68;
+const EYE = 1.45;
+const START = [2.6, EYE, 2.1] as const;
+/** The scan's axes start wherever the phone points, so they never line up with the walls. */
+export const DEMO_TURN = (17 * Math.PI) / 180;
+
+/** Stations: stand here and turn; yaw in degrees, 0 looks towards +z, 90 towards +x. */
+const STATIONS = [
+  { x: 2.6, z: 2.1, from: 180, to: 540 },
+  { x: 3.9, z: 2.8, from: 180, to: 420 },
+  { x: 1.6, z: 3.3, from: 60, to: 330 },
+  { x: 4.5, z: 3.4, from: 50, to: 130 },
+  { x: 5.9, z: 2.9, from: 90, to: 470 },
+  { x: 6.1, z: 1.2, from: 110, to: -190 },
+];
+
+export interface DemoFrame extends DepthFrame {
+  seconds: number;
+  worldPose: Mat4;
+}
+
+/** Repeatable random numbers, so tests see the same walk every time. */
+export function seededRandom(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function cameraPath(): { eye: number[]; yaw: number; pitch: number }[] {
+  const out: { eye: number[]; yaw: number; pitch: number }[] = [];
+  const DEG = Math.PI / 180;
+  let step = 0;
+  const add = (x: number, z: number, yaw: number) => {
+    const pitch = -4 + 27 * Math.sin((step++ * 2 * Math.PI) / 34);
+    out.push({ eye: [x, EYE + 0.03 * Math.sin(step / 5), z], yaw: yaw * DEG, pitch: pitch * DEG });
+  };
+  STATIONS.forEach((s, i) => {
+    const before = STATIONS[i - 1];
+    if (before) {
+      const steps = Math.ceil(Math.hypot(s.x - before.x, s.z - before.z) / 0.1);
+      const turn = ((s.from - before.to + 540) % 360) - 180;
+      for (let k = 1; k <= steps; k++) {
+        const f = k / steps;
+        add(before.x + (s.x - before.x) * f, before.z + (s.z - before.z) * f, before.to + turn * f);
+      }
+    }
+    const count = Math.ceil(Math.abs(s.to - s.from) / 4.5);
+    for (let k = 0; k <= count; k++) add(s.x, s.z, s.from + ((s.to - s.from) * k) / count);
+  });
+  return out;
+}
+
+/** Demo world -> scan space (phone start position and heading). */
+const worldToScan = ((): Float32Array => {
+  const c = Math.cos(DEMO_TURN);
+  const s = Math.sin(DEMO_TURN);
+  const [x, y, z] = START;
+  return Float32Array.from([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, -(c * x + s * z), -y, s * x - c * z, 1]);
+})();
+
+/** Centre of a real-world point in scan space; tests and demo markers use it. */
+export function toScanSpace(x: number, y: number, z: number): [number, number, number] {
+  const m = worldToScan;
+  return [m[0] * x + m[8] * z + m[12], y + m[13], m[2] * x + m[10] * z + m[14]];
+}
+
+export function* demoFrames(seed = 7): Generator<DemoFrame, void> {
+  const boxes = demoFlatBoxes();
+  const random = seededRandom(seed);
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+  const projection = perspective(TAN_X, TAN_Y);
+  for (const { eye, yaw, pitch } of cameraPath()) {
+    const target = [eye[0] + Math.sin(yaw) * Math.cos(pitch), eye[1] + Math.sin(pitch), eye[2] + Math.cos(yaw) * Math.cos(pitch)];
+    const worldPose = lookAt(eye, target);
+    const jitter = [gauss() * 0.004, gauss() * 0.004, gauss() * 0.004];
+    const pose = multiply(worldToScan, worldPose);
+    for (let k = 0; k < 3; k++) pose[12 + k] += jitter[k];
+    const bias = 1 + gauss() * 0.004;
+    const ripple = random() * 6;
+    const trueDepth = (u: number, v: number) => {
+      const hit = castRay(boxes, eye, rayDirection(worldPose, u, v));
+      return hit ? hit.t : 0;
+    };
+    const depthAt = (u: number, v: number) => {
+      // phones deliver about 90x160 readings per image
+      const pu = (Math.floor(u * 90) + 0.5) / 90;
+      const pv = (Math.floor(v * 160) + 0.5) / 160;
+      let z = trueDepth(pu, pv);
+      if (!z) return 0;
+      if (random() < 0.06) z = (z + (trueDepth(pu + 1 / 90, pv) || z)) / 2;
+      return z * (bias + 0.004 * Math.sin(pu * 7 + ripple) * Math.cos(pv * 9 + ripple)) + gauss() * (0.004 + 0.0035 * z * z);
+    };
+    yield { depthAt, projection, pose, worldPose, seconds: FRAME_SECONDS };
+  }
+}
+
+export const demoFrameCount = (): number => cameraPath().length;
+
+/** Unnormalised: one unit along it is one metre of depth. */
+function rayDirection(M: Mat4, u: number, v: number): [number, number, number] {
+  const x = (2 * u - 1) * TAN_X;
+  const y = (1 - 2 * v) * TAN_Y;
+  return [M[0] * x + M[4] * y - M[8], M[1] * x + M[5] * y - M[9], M[2] * x + M[6] * y - M[10]];
+}
+
+/** Colour every pixel of what the simulated camera sees; y counts from the top. */
+export function traceView(boxes: Box[], pose: Mat4, w: number, h: number, put: (x: number, y: number, rgb: number[]) => void): void {
+  const eye = [pose[12], pose[13], pose[14]];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const dir = rayDirection(pose, (x + 0.5) / w, (y + 0.5) / h);
+      put(x, y, shadeHit(castRay(boxes, eye, dir), eye, dir));
+    }
+}
+
+/** Photos of the demo flat, traced in plain JavaScript. */
+export class DemoPhotos implements PhotoSet {
+  shots: Shot[] = [];
+  readonly photo = { w: 200, h: 360 };
+  readonly sheet = { w: 200 * 8, h: 360 * 4 };
+  private readonly pages: Uint8Array[] = [];
+  private readonly boxes: Box[] = demoFlatBoxes();
+  private readonly picker = new PhotoPicker();
+  private readonly random = seededRandom(3);
+
+  get pageCount(): number {
+    return this.pages.length;
+  }
+
+  consider(fusion: DepthFusion, frame: DemoFrame): void {
+    if (this.shots.length >= 32 * MAX_PAGES) return;
+    const accept = this.picker.consider(fusion, frame.pose, frame.seconds);
+    if (!accept) return;
+    const slot = this.shots.length % 32;
+    const page = Math.floor(this.shots.length / 32);
+    if (page >= this.pages.length) this.pages.push(new Uint8Array(this.sheet.w * this.sheet.h * 4));
+    const x = (slot % 8) * this.photo.w;
+    const y = Math.floor(slot / 8) * this.photo.h;
+    this.trace(this.pages[page], x, y, frame.worldPose, 0.92 + this.random() * 0.16);
+    this.shots.push(makeShot(frame.pose, frame.projection, fusion.depth, { x, y, page }));
+    accept();
+  }
+
+  private trace(px: Uint8Array, x0: number, y0: number, pose: Mat4, exposure: number): void {
+    const { w, h } = this.photo;
+    traceView(this.boxes, pose, w, h, (x, y, rgb) => {
+      const row = h - 1 - y; // row 0 is the bottom, as in WebGL
+      const q = ((y0 + row) * this.sheet.w + x0 + x) * 4;
+      for (let c = 0; c < 3; c++) px[q + c] = Math.min(255, rgb[c] * exposure);
+      px[q + 3] = 255;
+    });
+  }
+
+  readThumbs(): Uint8Array[] {
+    const w = this.sheet.w >> 2;
+    const h = this.sheet.h >> 2;
+    return this.pages.map((full) => {
+      const small = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          for (let c = 0; c < 4; c++) small[(y * w + x) * 4 + c] = full[((y * 4 + 1) * this.sheet.w + x * 4 + 1) * 4 + c];
+      return small;
+    });
+  }
+
+  encodePage(page: number): Promise<Blob> {
+    if (typeof document === 'undefined') return Promise.resolve(new Blob([])); // unit tests
+    return encodeSheet(this.pages[page].slice(), this, page);
+  }
+}
+
+/** What a person would point out during the walk, in demo world coordinates. */
+export const DEMO_MARKERS: { kind: MarkerKind; label: string; at: [number, number, number] }[] = [
+  { kind: 'door', label: 'Front door', at: [1.05, 1.1, 4.2] },
+  { kind: 'furniture', label: 'Nightstand', at: [8.3, 0.5, 2.9] },
+];
