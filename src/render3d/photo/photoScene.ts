@@ -153,20 +153,24 @@ function surrounds(mesh: Mesh, points: Vector3[]): boolean {
 function convertMaterial(m: Material, balance: Balance): Material {
   if (isGlass(m)) {
     const g = m as MeshPhysicalMaterial;
+    const water = !!g.normalMap;
+    // Light crosses water on its way down too, but sunlight skips the surface (see visibleToShadowRays).
+    const clear = (1 - g.opacity) ** (water ? 2 : 1);
     // thickness 0 = thin pane: no refraction offset, no caustics to wait for
     return new MeshPhysicalMaterial({
-      color: g.color.clone().lerp(new Color('#ffffff'), 1 - g.opacity),
+      color: g.color.clone().lerp(new Color('#ffffff'), clear),
       transmission: 1,
       roughness: 0,
-      ior: 1.5,
+      ior: water ? 1.33 : 1.5,
       thickness: 0,
       side: g.side,
-      normalMap: g.normalMap, // ripples on water
-      normalScale: g.normalScale.clone(),
+      normalMap: g.normalMap,
+      normalScale: g.normalScale.clone().multiplyScalar(0.5), // steep ripples would mirror the fence in dark patches
     });
   }
   if (isLeaf(m)) {
     const leaf = MeshStandardMaterial.prototype.copy.call(new MeshPhysicalMaterial(), m as MeshStandardMaterial) as MeshPhysicalMaterial;
+    leaf.color.multiplyScalar(1 / (1 - LEAF_TRANSMISSION)); // light let through comes on top of the light bounced back
     // thin and rough: light comes out on the other side in all directions
     return Object.assign(leaf, { transmission: LEAF_TRANSMISSION, thickness: 0, roughness: 1, roughnessMap: null, metalness: 0, metalnessMap: null, normalMap: null });
   }
