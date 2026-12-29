@@ -15,6 +15,7 @@ contracts between modules and "how do I add…" recipes.
 | Typecheck / unit tests | `npx tsc -b` / `npx vitest run` |
 | End-to-end tests | `node scripts/gpu-lock.mjs npx playwright test [file]` |
 | Look at the result | `node scripts/snap.mjs --out shots/x.png --cam 1,1.6,1:4,1.1,5.5` (options at the top of the file) |
+| Look at furniture | `node scripts/catalog-sheet.mjs --ids sofa.3seat,vase --out shots/x.png` (also writes thumbnails) |
 
 Second checkout or parallel agent: set `FP_PORT` to a free port first.
 

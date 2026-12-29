@@ -1,6 +1,8 @@
-import { Box3, type Group } from 'three';
+import { Box3, Mesh, type Group } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { getRepository } from '../persistence/repo';
+
+/** GLB models the user uploaded: parsing, measuring and a cache in front of IndexedDB. */
 
 const loader = new GLTFLoader();
 
@@ -17,6 +19,19 @@ export function measureFootprint(scene: Group): { w: number; d: number; h: numbe
     h: Math.max(b.max.y - b.min.y, 0.05),
     d: Math.max(b.max.z - b.min.z, 0.05),
   };
+}
+
+/** Copy that stands on the floor with its footprint centred on the origin. Shares geometry with the original. */
+export function groundedClone(original: Group): Group {
+  const s = original.clone(true);
+  const b = new Box3().setFromObject(s);
+  s.position.x -= (b.min.x + b.max.x) / 2;
+  s.position.y -= b.min.y;
+  s.position.z -= (b.min.z + b.max.z) / 2;
+  s.traverse((o) => {
+    if (o instanceof Mesh) o.castShadow = o.receiveShadow = true;
+  });
+  return s;
 }
 
 // --- suspense cache: assetId -> parsed scene ------------------------------------

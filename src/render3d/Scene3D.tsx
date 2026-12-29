@@ -80,6 +80,19 @@ function fpSpawn(floor: Floor | undefined): { start: [number, number]; look: [nu
   return { start: [c.x - look[0] * back, c.y - look[1] * back], look };
 }
 
+/** Lives inside the canvas, after everything else, so the items have asked for their models before it waits. */
+function ReadyFlag() {
+  useEffect(() => {
+    let live = true;
+    void texturesReady().then(() => live && (cameraBridge.ready = true));
+    return () => {
+      live = false;
+      cameraBridge.ready = false;
+    };
+  }, []);
+  return null;
+}
+
 export function Scene3D() {
   const quality = useViewStore((s) => s.threeD.quality);
   const cameraMode = useViewStore((s) => s.threeD.cameraMode);
@@ -93,15 +106,6 @@ export function Scene3D() {
   const addNote = useProjectStore((s) => s.addNote);
   const setTool = useSelectionStore((s) => s.setTool);
   const dark = useIsDark();
-
-  useEffect(() => {
-    let live = true;
-    void texturesReady().then(() => live && (cameraBridge.ready = true));
-    return () => {
-      live = false;
-      cameraBridge.ready = false;
-    };
-  }, []);
 
   const activeFloor = building.floors.find((f) => f.id === activeFloorId) ?? building.floors[0];
   const floors = showAll ? building.floors : activeFloor ? [activeFloor] : [];
@@ -184,6 +188,7 @@ export function Scene3D() {
         ) : (
           <FirstPersonControls segments={segments} eyeY={eyeY} start={fp.start} look={fp.look} />
         )}
+        <ReadyFlag />
       </Canvas>
       <PhotoView />
     </div>

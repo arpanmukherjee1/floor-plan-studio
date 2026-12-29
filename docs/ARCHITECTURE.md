@@ -14,12 +14,12 @@ and is referenced by id.
 | `types/` | Data model | `model.ts` |
 | `state/` | Stores: document, view, selection, settings | `projectStore.ts`, `viewStore.ts`, `selectionStore.ts` |
 | `geometry/` | Pure maths, no three.js, unit-tested | `walls`, `rooms`, `openings`, `subdivide`, `snapping`, `collision` |
-| `catalog/` | Material palette, furniture definitions, parametric builders | `materials.ts`, `defs.ts`, `registry.ts`, `builders/` |
+| `catalog/` | Material palette, furniture definitions, parametric builders | `materials.ts`, `defs/`, `registry.ts`, `placement.ts`, `builders/` |
 | `render2d/` | Konva plan editor | `Canvas2D.tsx`, `layers/` |
 | `render3d/` | Live 3D view | `Scene3D.tsx` |
 | `render3d/materials/` | MaterialDef -> three material, textures, metric UVs | `index.ts` |
 | `render3d/shell/` | Walls, floors, ceilings, trim, doors, windows | `buildShell.ts` (geometry), `BuildingShell.tsx` (view) |
-| `render3d/items/` | Furniture: scanned models, builders, uploads, custom objects | `Items3D.tsx` |
+| `render3d/items/` | Furniture: scanned models, builders, uploads, custom objects | `Items3D.tsx`, `buildItemObject.ts`, `thumbnails.ts`, `fixtures.ts` |
 | `render3d/lighting/` | Sun, sky, light probes, fixtures, post effects | `Lighting.tsx` |
 | `render3d/photo/` | Path-traced photo mode (WebGPU) | `PhotoView.tsx` |
 | `render3d/edit/` | Selecting, moving and re-finishing in 3D | `EditLayer.tsx` |
@@ -35,6 +35,11 @@ and is referenced by id.
 
 - **Items.** An item sits at its transform on the floor, faces +Z, origin at footprint centre. `source.kind` is
   `catalog`, `uploaded` or `custom`. Material slots are named (`body`, `legs`, …) and overridden per item in `materialOverrides`.
+- **Item objects.** `buildItemObject` makes the one three.js object used by the live view, the GLB export and the thumbnails.
+  The group carries `userData.ref`, every mesh `userData.slot`.
+- **Item height.** `catalog/placement.ts` `itemElevation` is the only place that works it out. `y = 0` always means "where it
+  belongs": wall and ceiling items have their height baked in, small `surface` items rest on the furniture below them.
+- **Lamps.** `getFixture(catalogId)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local. `lighting/` renders it.
 - **Wall faces.** `left` is the +perp side of start->end (`geometry/walls.ts`). Unset finish = automatic: room-facing sides
   get interior paint, the rest the site's facade material.
 - **Shell.** `buildShell(floor, options)` turns a storey into nodes of `{ ref, position, parts: [{ geometry, materialId, surface }] }`.
@@ -48,3 +53,17 @@ and is referenced by id.
 - **Scene readiness.** `cameraBridge.ready` turns true when textures, models and light probes are done. Snapshots wait for it.
 - **Photo mode** renders the same three.js scene as the live view. Mark helpers (gizmos, labels, catchers) with
   `userData.helper = true` and it skips them.
+
+## How do I add…
+
+**A furniture item**
+1. From a scan: put the glTF under `public/assets/models/<name>/` and add a `scanned(...)` line to the matching `catalog/defs/*.ts`.
+   `slots` rules split its single mesh into parts that can be refinished.
+2. Generated: write a builder in `catalog/builders/<category>.ts` using `kit.ts` and `shapes.ts`, export it in that file's
+   `...Builders` object, and add a `built(...)` line to the defs.
+3. Look at it: `node scripts/catalog-sheet.mjs --ids my.item --turn 0,2.6 --out shots/x.png`. Add `--set body=mat.fabric.blue` to try a finish.
+4. Save its thumbnail: `node scripts/catalog-sheet.mjs --ids my.item --write`.
+
+Never rename or remove a catalog id: saved projects refer to it.
+
+**A material.** Add a line to `catalog/materials.ts`. Greyscale texture sets are made by `scripts/make-textures.py`.

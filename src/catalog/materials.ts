@@ -5,7 +5,7 @@ const GRAIN_ALONG_V = new Set(['wood_floor', 'oak_veneer_01', 'walnut_veneer']);
 
 /**
  * Built-in material palette. Stable string ids (not UUID) so they're shared across projects
- * and survive export/import. User-created materials use UUIDs (added in M5).
+ * and survive export/import. User-created materials use UUIDs.
  */
 export const BUILTIN_MATERIALS: MaterialDef[] = [
   // paint: tinted over a real plaster relief so walls never read as flat colour
@@ -21,25 +21,27 @@ export const BUILTIN_MATERIALS: MaterialDef[] = [
   tex('mat.wood.herringbone', 'Herringbone Parquet', 'wood', 'herringbone_parquet', 1.6, '#a8794c', 0.55),
   tex('mat.wood.rustic', 'Rustic Boards', 'wood', 'wood_floor', 2.0, '#8b623c', 0.65),
   // wood veneers (furniture, doors, joinery)
-  tex('mat.wood.oakveneer', 'Oak Veneer', 'wood', 'oak_veneer_01', 1.2, '#c3a078', 0.55),
-  tex('mat.wood.walnut', 'Walnut', 'wood', 'walnut_veneer', 1.2, '#5b3a29', 0.5),
-  tex('mat.wood.maple', 'Maple', 'wood', 'white_maple_veneer', 1.2, '#d9b486', 0.5),
-  tex('mat.wood.black', 'Black Oak', 'wood', 'black_oak_veneer', 1.2, '#2b2623', 0.5),
-  tex('mat.wood.deck', 'Timber Decking', 'wood', 'wood_floor_deck', 2.0, '#8a6b4d', 0.8),
+  veneer('mat.wood.oakveneer', 'Oak Veneer', 'oak_veneer_01', '#b98f63', 90),
+  veneer('mat.wood.walnut', 'Walnut', 'walnut_veneer', '#6d4830', 90),
+  veneer('mat.wood.maple', 'Maple', 'white_maple_veneer', '#d8bd95'),
+  veneer('mat.wood.black', 'Black Oak', 'black_oak_veneer', '#2e2a27'),
+  tinted('mat.wood.deck', 'Timber Decking', 'wood', 'wood_floor_deck', 2.0, '#8a6344', 0.8),
   // tile and stone
-  tex('mat.tile.white', 'White Metro Tile', 'tile', 'long_white_tiles', 1.2, '#eceae6', 0.25),
-  tex('mat.tile.square', 'Square Wall Tile', 'tile', 'square_tiled_wall', 1.2, '#d9d6cf', 0.3),
+  tex('mat.tile.white', 'White Metro Tile', 'tile', 'metro_white', 1.2, '#eceae6', 0.2),
+  tex('mat.tile.square', 'White Square Tile', 'tile', 'square_white', 1.0, '#e6e4df', 0.2),
   tex('mat.tile.slate', 'Large Grey Tile', 'tile', 'large_grey_tiles', 2.4, '#54595f', 0.4),
-  tex('mat.tile.terrazzo', 'Terrazzo', 'tile', 'terrazzo_tiles', 1.6, '#cfc9bf', 0.35),
-  tex('mat.tile.marble', 'Marble Tile', 'tile', 'marble_tiles', 1.6, '#dcd8d0', 0.25),
-  tex('mat.stone.marble', 'Marble', 'stone', 'marble_01', 1.8, '#e8e6e1', 0.18),
-  tex('mat.stone.granite', 'Granite', 'stone', 'granite_tile', 1.2, '#6f6b67', 0.3),
-  tex('mat.stone.concrete', 'Polished Concrete', 'stone', 'concrete_floor_02', 2.5, '#b5b5b0', 0.6),
-  tex('mat.stone.microcement', 'Microcement', 'stone', 'brushed_concrete', 2.5, '#a7a39c', 0.65),
-  tex('mat.stone.slate', 'Slate', 'stone', 'slate_floor', 2.0, '#4b4f52', 0.55),
+  tex('mat.tile.terrazzo', 'Terrazzo', 'tile', 'terrazzo_white', 1.2, '#cfc9bf', 0.35),
+  tex('mat.tile.marble', 'Marble Tile', 'tile', 'marble_tile_white', 1.2, '#dcdcda', 0.2),
+  tex('mat.tile.mosaic', 'Stone Mosaic', 'tile', 'marble_tiles', 1.0, '#a59b8b', 0.5),
+  tex('mat.tile.terracotta', 'Terracotta Tile', 'tile', 'terrazzo_tiles', 1.6, '#8c6450', 0.6),
+  tex('mat.stone.marble', 'White Marble', 'stone', 'marble_white', 1.8, '#e6e6e4', 0.18),
+  tinted('mat.stone.granite', 'Dark Granite', 'stone', 'terrazzo_white', 0.5, '#3a3a3b', 0.25),
+  tex('mat.stone.concrete', 'Polished Concrete', 'stone', 'concrete_smooth', 2.5, '#aeada9', 0.5),
+  tinted('mat.stone.microcement', 'Microcement', 'stone', 'brushed_concrete', 2.5, '#a7a39c', 0.65),
+  tinted('mat.stone.slate', 'Slate', 'stone', 'slate_floor', 2.0, '#4b4f52', 0.55),
   // facades
   tex('mat.plaster.stucco', 'White Stucco', 'stone', 'white_stucco', 2.0, '#e6e2da', 0.9),
-  tex('mat.plaster.clay', 'Clay Plaster', 'stone', 'clay_plaster', 2.0, '#c2a88b', 0.9),
+  tinted('mat.plaster.clay', 'Clay Plaster', 'stone', 'clay_plaster', 2.0, '#c2a88b', 0.9),
   tex('mat.brick.red', 'Red Brick', 'stone', 'red_brick', 2.0, '#9a5842', 0.85),
   tex('mat.brick.white', 'White Brick', 'stone', 'white_bricks', 2.0, '#d8d4cc', 0.8),
   tex('mat.stone.stacked', 'Stacked Stone', 'stone', 'stacked_stone_wall', 2.0, '#8d8273', 0.9),
@@ -49,22 +51,28 @@ export const BUILTIN_MATERIALS: MaterialDef[] = [
   tex('mat.ground.asphalt', 'Asphalt', 'stone', 'asphalt_02', 3.0, '#4c4c4d', 0.9),
   tex('mat.paving.concrete', 'Concrete Pavers', 'stone', 'concrete_pavers', 2.0, '#a7a49d', 0.8),
   tex('mat.paving.patterned', 'Patterned Paving', 'stone', 'patterned_paving', 2.0, '#98897a', 0.8),
+  tex('mat.paving.limestone', 'Limestone Paving', 'stone', 'marble_01', 2.4, '#b39b76', 0.7),
   // roofing
   tex('mat.roof.clay', 'Clay Roof Tiles', 'stone', 'clay_roof_tiles', 2.0, '#a2583d', 0.8),
   tex('mat.roof.grey', 'Grey Roof Tiles', 'stone', 'grey_roof_tiles', 2.0, '#55585c', 0.75),
   // upholstery: photo weave, tinted
   fabric('mat.fabric.gray', 'Gray Linen', 'rough_linen', '#8b8f94'),
-  fabric('mat.fabric.blue', 'Blue Wool', 'poly_wool_herringbone', '#4a6f98'),
-  fabric('mat.fabric.cream', 'Cream Bouclé', 'wool_boucle', '#ece4d4'),
+  fabric('mat.fabric.blue', 'Blue Wool', 'poly_wool_herringbone', '#3f5f82'),
+  fabric('mat.fabric.cream', 'Cream Bouclé', 'curly_teddy_natural', '#dfd5c3', 0.35),
   fabric('mat.fabric.charcoal', 'Charcoal Linen', 'rough_linen', '#45484d'),
   fabric('mat.fabric.velvet', 'Emerald Velvet', 'velour_velvet', '#2f6b55'),
-  fabric('mat.fabric.teddy', 'Teddy Fleece', 'curly_teddy_natural', '#e0d3bd'),
+  fabric('mat.fabric.teddy', 'Teddy Fleece', 'curly_teddy_natural', '#c9b08c', 0.6),
+  fabric('mat.fabric.white', 'White Cotton', 'rough_linen', '#f1efea'),
+  fabric('mat.fabric.sand', 'Sand Linen', 'rough_linen', '#cdbb9f'),
+  fabric('mat.fabric.rust', 'Rust Velvet', 'velour_velvet', '#8c4a34'),
+  fabric('mat.fabric.check', 'Wool Check', 'wool_boucle', '#b9b0a2', 0.35),
+  fabric('mat.fabric.olive', 'Olive Velvet', 'velour_velvet', '#6d6b45'),
   tex('mat.leather.brown', 'Brown Leather', 'fabric', 'brown_leather', 0.6, '#6b4128', 0.5),
   tex('mat.leather.white', 'White Leather', 'fabric', 'leather_white', 0.6, '#e6e1d8', 0.45),
   // metal
-  m('mat.metal.steel', 'Brushed Steel', 'metal', '#b4b8bc', 0.32, 1),
-  m('mat.metal.black', 'Matte Black Metal', 'metal', '#1f2123', 0.5, 0.7),
-  m('mat.metal.brass', 'Brass', 'metal', '#c29a56', 0.28, 1),
+  m('mat.metal.steel', 'Brushed Steel', 'metal', '#c6c9cb', 0.36, 0.9),
+  m('mat.metal.black', 'Matte Black Metal', 'metal', '#2b2d2f', 0.55, 0.45),
+  m('mat.metal.brass', 'Brass', 'metal', '#cfa965', 0.28, 0.95),
   m('mat.metal.chrome', 'Chrome', 'metal', '#e6e8ea', 0.06, 1),
   m('mat.metal.copper', 'Copper', 'metal', '#c0754f', 0.3, 1),
   // ceramic, lacquer, plastic
@@ -114,9 +122,31 @@ function paint(id: string, name: string, color: string): MaterialDef {
   return d;
 }
 
-function fabric(id: string, name: string, textureSet: string, color: string): MaterialDef {
-  const d = tex(id, name, 'fabric', textureSet, 0.5, color, 0.95);
-  d.pbr = { ...d.pbr!, tint: true, sheen: 0.4 };
+/** Photo texture recoloured: its light and dark, our hue. */
+function tinted(
+  id: string,
+  name: string,
+  category: MaterialDef['category'],
+  textureSet: string,
+  tile: number,
+  color: string,
+  roughness: number,
+): MaterialDef {
+  const d = tex(id, name, category, textureSet, tile, color, roughness);
+  d.pbr = { ...d.pbr!, tint: true };
+  return d;
+}
+
+/** Furniture veneer. `rotation` turns scans whose grain runs along V, so grain always follows U. */
+function veneer(id: string, name: string, textureSet: string, color: string, rotation = 0): MaterialDef {
+  const d = tinted(id, name, 'wood', textureSet, 1.2, color, 0.5);
+  d.pbr = { ...d.pbr!, textureRotation: rotation };
+  return d;
+}
+
+function fabric(id: string, name: string, textureSet: string, color: string, tile = 0.5): MaterialDef {
+  const d = tinted(id, name, 'fabric', textureSet, tile, color, 0.95);
+  d.pbr = { ...d.pbr!, sheen: 0.15, normalScale: 1.6 };
   return d;
 }
 
@@ -126,17 +156,45 @@ function gloss(id: string, name: string, color: string, roughness: number): Mate
   return d;
 }
 
+/** Surface that gives off light itself. */
+function glow(id: string, name: string, color: string, intensity: number): MaterialDef {
+  const d = m(id, name, 'other', color, 0.6, 0);
+  d.pbr = { ...d.pbr!, emissive: color, emissiveIntensity: intensity };
+  return d;
+}
+
 function glass(id: string, name: string, color: string, opacity: number): MaterialDef {
   const d = m(id, name, 'glass', color, 0.03, 0);
   d.pbr = { ...d.pbr!, transmission: 1 };
   return { ...d, transparent: true, opacity };
 }
 
+/**
+ * Finishes for parts nobody recolours (bulbs, screens, book pages). Builders name them directly;
+ * they are left out of the palette the user picks from.
+ */
+const FIXED_MATERIALS: MaterialDef[] = [
+  glow('mat.fixed.bulb', 'Bulb', '#ffd9a3', 6),
+  glow('mat.fixed.shadeinner', 'Lit Shade Lining', '#ffe3bd', 1.1),
+  glow('mat.fixed.lampshade', 'Lit Linen Shade', '#ffe6c4', 0.75),
+  glow('mat.fixed.opal', 'Lit Opal Glass', '#fff0d8', 1.4),
+  glow('mat.fixed.led', 'LED Strip', '#fff3df', 4),
+  m('mat.fixed.mirror', 'Mirror', 'glass', '#f2f5f5', 0.015, 1),
+  gloss('mat.fixed.screen', 'Screen', '#08090b', 0.08),
+  gloss('mat.fixed.darkglass', 'Appliance Glass', '#0d0e10', 0.06),
+  m('mat.fixed.rubber', 'Black Rubber', 'other', '#1a1b1c', 0.75, 0),
+  m('mat.fixed.greyplastic', 'Grey Plastic', 'other', '#6f7276', 0.5, 0),
+  m('mat.fixed.paper', 'Paper', 'other', '#f2ecdf', 0.95, 0),
+  m('mat.fixed.wax', 'Wax', 'other', '#f0e8d8', 0.5, 0),
+  tinted('mat.fixed.soil', 'Soil', 'stone', 'gravel_floor_02', 0.6, '#3b2c21', 1),
+  tex('mat.fixed.bark', 'Bark', 'wood', 'bark_brown_02', 0.6, '#5c4636', 0.95),
+];
+
 export const DEFAULT_WALL_MATERIAL_ID = 'mat.paint.white';
 export const DEFAULT_FLOOR_MATERIAL_ID = 'mat.wood.oak';
 export const DEFAULT_CEILING_MATERIAL_ID = 'mat.paint.white';
 
-const BUILTIN_BY_ID = new Map(BUILTIN_MATERIALS.map((mat) => [mat.id, mat]));
+const BUILTIN_BY_ID = new Map([...BUILTIN_MATERIALS, ...FIXED_MATERIALS].map((mat) => [mat.id, mat]));
 
 /** Look up a material by id from a project's materials, falling back to built-ins. */
 export function findMaterial(materials: MaterialDef[], id: string | undefined): MaterialDef | undefined {
