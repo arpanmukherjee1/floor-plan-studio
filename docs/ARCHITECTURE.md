@@ -52,7 +52,9 @@ and is referenced by id.
 - **Wood grain** follows U in every wood material, so builders only choose the grain axis.
 - **Scene readiness.** `cameraBridge.ready` turns true when textures, models and light probes are done. Snapshots wait for it.
 - **Photo mode** renders the same three.js scene as the live view. Mark helpers (gizmos, labels, catchers) with
-  `userData.helper = true` and it skips them.
+  `userData.helper = true` and it skips them. `photoScene.ts` makes the tracer's copy (only plants in view, leaves that let
+  light through), `lightSampling.ts` aims at windows and lamps, `grainFilter.ts` removes the grain. Leaf materials carry
+  `userData.translucent`; meshes that swap geometry with distance carry `userData.lod`, so that is not taken for an edit.
 - **Picking in 3D.** Tag the outermost object of an entity with `userData.ref = {type, id}`; tag wall faces, floors and
   ceilings with `userData.surface` (`left`, `right`, `floor`, `ceiling`). Optional `userData.slot` names an item's material
   slot, so painting hits that part. An item's tagged object must carry its transform directly: dragging moves that object.
