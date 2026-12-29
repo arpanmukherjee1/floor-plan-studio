@@ -1,7 +1,9 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { Group } from 'three';
+import { useFrame } from '@react-three/fiber';
 import { useProjectStore } from '../../state/projectStore';
 import { useViewStore } from '../../state/viewStore';
+import { cameraBridge } from '../cameras/cameraBridge';
 import { Cutaway } from './Cutaway';
 import { useEditStore } from './editStore';
 import { EditTools } from './EditTools';
@@ -20,6 +22,7 @@ export function EditLayer({ children }: { children: ReactNode }) {
     () => (showAllFloors ? allFloors : allFloors.filter((f) => f.id === activeFloorId)),
     [allFloors, showAllFloors, activeFloorId],
   );
+  useReportFirstPicture();
   const orbiting = cameraMode === 'orbit' && render === 'live';
   return (
     <>
@@ -28,4 +31,16 @@ export function EditLayer({ children }: { children: ReactNode }) {
       {orbiting && editing && <EditTools root={root} />}
     </>
   );
+}
+
+/** Surfaces are black until their textures reach the GPU; the 3D controls keep a veil up until then. */
+function useReportFirstPicture() {
+  const waited = useRef(0);
+  const shown = useRef(false);
+  useFrame(() => {
+    if (shown.current || !cameraBridge.ready || waited.current++ < 3) return;
+    shown.current = true;
+    useEditStore.getState().setSceneShown(true);
+  });
+  useEffect(() => () => useEditStore.getState().setSceneShown(false), []);
 }

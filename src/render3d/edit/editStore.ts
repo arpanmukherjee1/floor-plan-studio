@@ -22,6 +22,8 @@ export interface EditStore {
   blocked: boolean;
   /** Leave out outer walls that stand between a raised camera and the rooms. */
   cutaway: boolean;
+  /** Textures and models have arrived at least once since the 3D view opened. */
+  sceneShown: boolean;
 
   /** Select a wall side, floor or ceiling as the finish target. */
   setSurface: (s: Surface | null) => void;
@@ -31,6 +33,7 @@ export interface EditStore {
   setPlacingRotation: (r: number) => void;
   setBlocked: (b: boolean) => void;
   toggleCutaway: () => void;
+  setSceneShown: (b: boolean) => void;
 }
 
 export const useEditStore = create<EditStore>()((set, get) => ({
@@ -41,12 +44,14 @@ export const useEditStore = create<EditStore>()((set, get) => ({
   placingRotation: 0,
   blocked: false,
   cutaway: true,
+  sceneShown: false,
 
   setSurface: (surface) => set({ surface }),
   setBrush: (brushMaterialId) => set({ brushMaterialId }),
   setDragMaterial: (dragMaterialId) => set({ dragMaterialId }),
   setReplacing: (replacingItemId) => set({ replacingItemId }),
   setPlacingRotation: (placingRotation) => set({ placingRotation }),
+  setSceneShown: (sceneShown) => set({ sceneShown }),
   toggleCutaway: () => set((s) => ({ cutaway: !s.cutaway })),
   setBlocked: (blocked) => {
     if (get().blocked !== blocked) set({ blocked });

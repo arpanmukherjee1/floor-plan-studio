@@ -19,6 +19,7 @@ export function Walkthrough3DControls() {
 
   return (
     <>
+      <LoadingVeil />
       <div data-ui-overlay className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
         <Segmented
           className={`${FLOATING} !bg-panel`}
@@ -72,6 +73,21 @@ export function Walkthrough3DControls() {
         {walking ? <Hint>Click to look around, W A S D to walk, Esc to let go</Hint> : editing && !photo && <SelectionBar />}
       </div>
     </>
+  );
+}
+
+/** Covers the first seconds of the 3D view, while textures load, then fades. */
+function LoadingVeil() {
+  const shown = useEditStore((s) => s.sceneShown);
+  return (
+    <div
+      data-ui-overlay
+      data-testid="loading-veil"
+      aria-hidden={shown}
+      className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-app text-muted transition-opacity duration-300 ${shown ? 'opacity-0' : 'opacity-100'}`}
+    >
+      Loading materials…
+    </div>
   );
 }
 

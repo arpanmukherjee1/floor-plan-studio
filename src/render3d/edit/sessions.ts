@@ -55,7 +55,9 @@ export function moveSession(root: Object3D, o: Object3D, item: PlacedItem, floor
   const start = { x: p.x, y: p.y, z: p.z, r: rotationY };
   let now = { ...start };
   const hitsSomething = obstacles(root, floor, item.id);
-  let wallGrab: { along: number; y: number } | null = null;
+  // where the item was grabbed, seen from its own origin: sideways and out from its back
+  const held = rotate({ x: grab.x - p.x, y: grab.z - p.z }, -rotationY);
+  const out = held.y - (e.cz - e.d / 2);
 
   return {
     move(ray, pick, { alt }) {
@@ -63,12 +65,15 @@ export function moveSession(root: Object3D, o: Object3D, item: PlacedItem, floor
         const hit = pick(o);
         const wall = wallOf(hit, floor);
         if (!hit || !wall) return;
-        const at = { x: hit.point.x, y: hit.point.z };
-        const dir = normalize(sub(wall.end, wall.start));
-        wallGrab ??= { along: dot(sub({ x: now.x, y: now.z }, at), dir), y: now.y - hit.point.y };
-        const m = mountOnWall({ x: at.x + dir.x * wallGrab.along, y: at.y + dir.y * wallGrab.along }, wall, sideOf({ x: ray.origin.x, y: ray.origin.z }, wall), e.w, e.d);
+        if (Math.abs(hit.normal.y) > 0.5) return; // top of the wall
+        // follow the pointer at the depth of the grabbed point, not at the wall behind it
+        const front = new Plane().setFromNormalAndCoplanarPoint(hit.normal, hit.point.clone().addScaledVector(hit.normal, out));
+        const at = ray.intersectPlane(front, new Vector3()) ?? hit.point;
+        const right = rotate({ x: 1, y: 0 }, facing({ x: hit.normal.x, y: hit.normal.z }));
+        const shift = e.cx - held.x;
+        const m = mountOnWall({ x: at.x + right.x * shift, y: at.z + right.y * shift }, wall, sideOf({ x: ray.origin.x, y: ray.origin.z }, wall), e.w, e.d);
         const c = rotate({ x: e.cx, y: e.cz }, m.rotation);
-        const y = Math.min(floor.height - e.bottom - e.h, Math.max(-e.bottom, hit.point.y + wallGrab.y));
+        const y = Math.min(floor.height - e.bottom - e.h, Math.max(-e.bottom, at.y + start.y - grab.y));
         now = { x: m.center.x - c.x, z: m.center.y - c.y, y: centimetres(y), r: m.rotation };
       } else {
         const hit = mount === 'surface' ? pick(o) : null;

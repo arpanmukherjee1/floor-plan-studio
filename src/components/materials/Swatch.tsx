@@ -3,8 +3,8 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { getRepository } from '../../persistence/repo';
 import type { MaterialDef } from '../../types/model';
 
-/** Small preview made by scripts/make-swatches.mjs; the full photo is several MB. */
-const setImage = (set: string) => `url("${import.meta.env.BASE_URL}assets/textures/${set}/swatch.jpg")`;
+/** Small previews made by scripts/make-swatches.mjs; the full photo is several MB. */
+const setImage = (set: string, file: 'swatch' | 'relief') => `url("${import.meta.env.BASE_URL}assets/textures/${set}/${file}.jpg")`;
 
 /** Metals, lacquer and glass have no photo: a gradient hints at how they catch light. */
 function sheen(m: MaterialDef): string | undefined {
@@ -21,7 +21,7 @@ export function swatchStyle(m: MaterialDef | undefined, uploadedUrl?: string): C
   if (set && m.category !== 'paint')
     return {
       backgroundColor: base,
-      backgroundImage: setImage(set),
+      backgroundImage: setImage(set, m.pbr?.tint ? 'relief' : 'swatch'),
       backgroundSize: 'cover',
       backgroundBlendMode: m.pbr?.tint ? 'soft-light' : 'normal',
     };

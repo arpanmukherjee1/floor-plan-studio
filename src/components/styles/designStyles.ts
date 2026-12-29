@@ -46,7 +46,7 @@ export const DESIGN_STYLES: DesignStyle[] = [
     id: 'industrial',
     name: 'Industrial',
     tagline: 'Brick, concrete, black steel and leather',
-    wall: 'mat.brick.white',
+    wall: 'mat.brick.red',
     floor: 'mat.stone.concrete',
     wetFloor: 'mat.stone.microcement',
     ceiling: 'mat.paint.white',

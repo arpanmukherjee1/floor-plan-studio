@@ -6,6 +6,16 @@ import { call, getState, waitBootstrapped } from './helpers';
 
 type XYZ = [number, number, number];
 
+async function enter3D(page: Page) {
+  await call(page, 'setQuality', 'flat');
+  await page.getByTestId('mode-walkthrough').click();
+  await expect.poll(async () => call(page, 'cameraReady')).toBe(true);
+  await expect.poll(async () => call(page, 'sceneReady'), { timeout: 30_000 }).toBe(true);
+  await expect(page.getByTestId('loading-veil')).toHaveCSS('opacity', '0', { timeout: 30_000 });
+  await call(page, 'setCamera', [0, 8, 3], [0, 0, 0]);
+  await page.waitForTimeout(500); // orbit damping settles
+}
+
 /** A 6 x 4 m room centred on the origin, seen from above so the near wall hides nothing, in 3D. */
 async function openRoom(page: Page, withSofa = true) {
   await page.goto('/?e2e=1');
@@ -20,12 +30,7 @@ async function openRoom(page: Page, withSofa = true) {
     await page.mouse.click(c.x, c.y);
     await call(page, 'setTool', 'select');
   }
-  await call(page, 'setQuality', 'flat');
-  await page.getByTestId('mode-walkthrough').click();
-  await expect.poll(async () => call(page, 'cameraReady')).toBe(true);
-  await expect.poll(async () => call(page, 'sceneReady'), { timeout: 30_000 }).toBe(true);
-  await call(page, 'setCamera', [0, 8, 3], [0, 0, 0]);
-  await page.waitForTimeout(500); // orbit damping settles
+  await enter3D(page);
 }
 
 async function at(page: Page, p: XYZ) {
@@ -73,6 +78,16 @@ test('select, move with wall snapping, rotate, undo', async ({ page }) => {
   expect((await floor(page)).items).toHaveLength(2);
   await page.keyboard.press('Delete');
   expect((await floor(page)).items).toHaveLength(1);
+});
+
+test('turn an item with the ring', async ({ page }) => {
+  await openRoom(page);
+  await click3D(page, SEAT);
+  const r = 1.28; // ring radius of the 2.1 x 0.9 sofa
+  await drag3D(page, [0, 0.03, r], [r, 0.03, 0]);
+  expect((await floor(page)).items[0].transform.rotationY).toBeCloseTo(-Math.PI / 2, 1);
+  await call(page, 'undo');
+  expect((await floor(page)).items[0].transform.rotationY).toBe(0);
 });
 
 test('dragging empty space still orbits', async ({ page }) => {
@@ -169,4 +184,50 @@ test('pictures: selection and placement in realistic quality', async ({ page }) 
   await page.getByTestId('tab-materials').click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'test-results/edit3d-wall.png' });
+});
+
+/** Adds items to the room's project and reopens it in 3D. `items` override a copy of the sofa. */
+async function addItems(page: Page, items: object[], customObjects: object[] = []) {
+  const project = (await call(page, 'getProject')) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const placed = project.building.floors[0].items;
+  placed.push(...items.map((it) => ({ ...placed[0], ...it })));
+  project.customObjects = customObjects;
+  await call(page, 'loadProject', project); // goes back to the plan
+  await enter3D(page);
+}
+const spot = (x: number, y: number, z: number) => ({ position: { x, y, z }, rotationY: 0, scale: { x: 1, y: 1, z: 1 } });
+
+test('overlapping furniture is flagged while dragging', async ({ page }) => {
+  await openRoom(page);
+  await addItems(page, [{ id: 'sofa2', transform: spot(0, 0, 1.3) }]);
+  await click3D(page, SEAT);
+  const from = await at(page, SEAT);
+  const to = await at(page, [0, 0.45, 1]);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await expect(page.getByTestId('selection-bar')).toContainText('Overlaps');
+  await page.mouse.up();
+});
+
+// Needs a real src/objects/CustomObject3D.tsx (no catalog item hangs on a wall): enable once it draws.
+test.fixme('wall-mounted objects slide along the wall', async ({ page }) => {
+  await openRoom(page);
+  const part = {
+    id: 'p', name: 'Board', shape: 'box', size: { x: 0.8, y: 0.6, z: 0.05 }, position: { x: 0, y: 0.3, z: 0 }, rotation: { x: 0, y: 0, z: 0 },
+    materialId: 'mat.wood.walnut', bevel: 0, subdivision: 0, taper: 0, twist: 0, bend: 0,
+  };
+  await addItems(
+    page,
+    [{ id: 'art1', source: { kind: 'custom', customObjectId: 'art' }, materialOverrides: {}, transform: spot(-1.5, 1.4, -1.925) }],
+    [{ id: 'art', name: 'Picture', mount: 'wall', parts: [part] }],
+  );
+  const art: XYZ = [-1.5, 1.7, -1.9];
+  await click3D(page, art);
+  await expect(page.getByTestId('selection-bar')).toContainText('Picture');
+  await drag3D(page, art, [1, 1.9, -1.9]);
+  const moved = (await floor(page)).items[1].transform.position;
+  expect(moved.x).toBeCloseTo(1, 1);
+  expect(moved.y).toBeCloseTo(1.6, 1);
+  expect(moved.z).toBeCloseTo(-1.925, 2); // still flat on the wall
 });

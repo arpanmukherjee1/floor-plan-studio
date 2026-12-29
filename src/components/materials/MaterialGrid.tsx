@@ -64,7 +64,7 @@ export function MaterialGrid({
         {shown.map((g) => (
           <div key={g.key} className="mb-4">
             <h4 className="mb-1.5 text-xs font-medium text-muted">{g.label}</h4>
-            <div className="grid grid-cols-4 gap-x-2 gap-y-2.5">
+            <div className="grid grid-cols-4 items-start gap-x-2 gap-y-2.5">
               {g.items.map((m) => (
                 <button
                   key={m.id}
@@ -88,7 +88,7 @@ export function MaterialGrid({
                       value === m.id ? 'outline-2 outline-offset-2 outline-accent' : 'group-hover:shadow-md'
                     }`}
                   />
-                  <span className="mt-1 block truncate text-2xs leading-tight text-muted group-hover:text-ink">{m.name}</span>
+                  <span className="mt-1 line-clamp-2 text-2xs leading-tight text-muted group-hover:text-ink">{m.name}</span>
                 </button>
               ))}
             </div>

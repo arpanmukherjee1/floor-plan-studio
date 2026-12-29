@@ -50,6 +50,6 @@ test('on a phone the side panel is a sheet', async ({ page }) => {
   expect(overflow).toBe(false);
   await page.keyboard.press('Escape');
   await page.getByTestId('mode-walkthrough').click();
-  await page.waitForTimeout(2500);
+  await expect(page.getByTestId('loading-veil')).toHaveCSS('opacity', '0', { timeout: 30_000 });
   await page.screenshot({ path: 'test-results/phone-3d.png' });
 });
