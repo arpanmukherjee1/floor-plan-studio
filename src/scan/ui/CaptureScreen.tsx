@@ -3,6 +3,7 @@ import { Check, DoorOpen, Grid2x2, MapPin, Sofa, Undo2, X, type LucideIcon } fro
 import type { CaptureSession } from '../capture/captureSession';
 import { guidance, type Guidance } from '../capture/guidance';
 import { startPhoneCapture } from '../capture/phoneSession';
+import type { Tracking } from '../capture/poseTracker';
 import { reviewScan } from '../files/openScan';
 import { useScanStore } from '../scanStore';
 import { startDemoCapture } from '../testing/demoSession';
@@ -35,6 +36,7 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
   useEffect(() => {
     let live = true;
     let last = 0;
+    let over = false; // ended before the session was handed to us
     const { goTo, setError } = useScanStore.getState();
     const fail = (message: string) => {
       if (!live) return;
@@ -42,18 +44,20 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
       setError(message);
     };
 
-    const onFrame = (lost: boolean) => {
+    const onFrame = (tracking: Tracking) => {
       const s = session.current;
       if (!s || !live || performance.now() - last < REFRESH_MS) return;
       last = performance.now();
       const { fusion, distance } = s.recorder;
-      setStatus({ ...guidance(fusion, { lost, distance }), distance, canMark: !lost && !!fusion.aim });
+      setStatus({ ...guidance(fusion, { tracking, distance }), distance, canMark: tracking === 'ok' && !!fusion.aim });
       drawMiniMap(map.current!, s.recorder);
     };
 
     const onEnd = async () => {
       const s = session.current;
-      if (!s || !live) return;
+      if (!s) return void (over = true);
+      if (!live) return s.dispose();
+      const awake = await navigator.wakeLock?.request('screen').catch(() => null); // building takes a while
       setBuilding('Building the scan');
       try {
         if (s.recorder.fusion.pointCount < 500) throw new Error('Nothing was captured. Move slowly, in good light, and point at the walls.');
@@ -68,6 +72,7 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
       } catch (e) {
         fail(e instanceof Error ? e.message : 'The scan could not be built.');
       } finally {
+        void awake?.release();
         s.dispose();
       }
     };
@@ -78,6 +83,7 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
       (s) => {
         session.current = s;
         if (!live) s.stop();
+        if (over) void onEnd();
       },
       (e: unknown) => fail(e instanceof Error ? e.message : String(e)),
     );

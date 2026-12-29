@@ -1,9 +1,12 @@
 import { CameraPhotos, type CameraImage } from './cameraPhotos';
 import { createContext, type CaptureOptions, type CaptureSession } from './captureSession';
 import { PointsView } from './pointsView';
+import { PoseTracker, type Tracking } from './poseTracker';
 import { ScanRecorder } from './recorder';
 
 /** Runs a scan on an Android phone: WebXR AR session with depth sensing and, if allowed, camera photos. */
+
+const NO_DEPTH_AFTER = 8000; // ms of good tracking without a single depth image
 
 /** WebXR raw camera access, not yet in the type definitions. */
 type CameraView = XRView & { camera?: { width: number; height: number } };
@@ -11,11 +14,16 @@ type CameraBinding = XRWebGLBinding & { getCameraImage?: (camera: NonNullable<Ca
 
 /** Why this device cannot scan, or null when it can. */
 export async function phoneScanProblem(): Promise<string | null> {
+  if (isAppleMobile()) return 'iPhone and iPad browsers have no access to the depth sensor. Scan with a LiDAR app and open its file here; the steps are below.';
   if (!window.isSecureContext) return 'Scanning needs an https:// address. Open the published version of this app on your phone.';
   if (!navigator.xr) return 'This browser cannot scan. Open this page in Chrome on an Android phone.';
   const ok = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
   return ok ? null : 'This device has no AR support. Open this page in Chrome on an Android phone.';
 }
+
+/** iPads call themselves Macs, but no Mac has a touch screen. */
+export const isAppleMobile = (n: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> = navigator): boolean =>
+  /iPhone|iPad|iPod/.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1);
 
 export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd }: CaptureOptions): Promise<CaptureSession> {
   const problem = await phoneScanProblem();
@@ -46,10 +54,13 @@ export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd 
     const photos = new CameraPhotos(gl);
     const recorder = new ScanRecorder(mode, photos);
     const points = new PointsView(gl);
+    const tracker = new PoseTracker();
     recorder.compass.start();
 
     let running = true;
     let lastDepth = 0;
+    let trackedSince = 0;
+    let anyDepth = false;
     let cost = 0; // average ms per depth image, so slow phones scan less often instead of stuttering
 
     const draw = (time: number, frame: XRFrame) => {
@@ -59,18 +70,23 @@ export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd 
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const pose = frame.getViewerPose(space);
-      const lost = !pose || pose.emulatedPosition;
-      if (!pose) return onFrame(true);
+      if (!pose) {
+        tracker.lose(time);
+        return onFrame('lost');
+      }
       const view = pose.views[0] as CameraView;
-      const M = view.transform.matrix;
+      const { pose: M, steady } = tracker.follow(time, view.transform.matrix, pose.emulatedPosition);
       const P = view.projectionMatrix;
+      trackedSince ||= time;
+      const tracking: Tracking = !steady ? 'lost' : !anyDepth && time - trackedSince > NO_DEPTH_AFTER ? 'no-depth' : 'ok';
 
-      if (!lost && time - lastDepth > Math.max(80, cost * 2.5)) {
+      if (steady && time - lastDepth > Math.max(80, cost * 2.5)) {
         const seconds = (time - lastDepth) / 1000;
         const began = performance.now();
         lastDepth = time;
         const info = frame.getDepthInformation(view);
         if (info) {
+          anyDepth = true;
           recorder.addFrame({ depthAt: safeDepth(info), projection: P, pose: M });
           photos.consider(recorder.fusion, P, M, seconds, () => cameraImage(binding, view));
           cost += (performance.now() - began - cost) * 0.2;
@@ -80,8 +96,11 @@ export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd 
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
       gl.viewport(area.x, area.y, area.width, area.height);
       points.draw(recorder.fusion, P, M, area.height);
-      onFrame(lost);
+      onFrame(tracking);
     };
+    space.addEventListener('reset', (e) => {
+      if (!tracker.rebase(e.transform?.matrix)) void session.end().catch(() => undefined); // keep what fits together
+    });
     session.addEventListener('end', () => {
       running = false;
       recorder.compass.stop();
@@ -119,8 +138,9 @@ function cameraImage(binding: CameraBinding | null, view: CameraView): CameraIma
 function startFailure(e: unknown): string {
   const name = e instanceof Error ? e.name : '';
   if (name === 'NotSupportedError')
-    return 'AR depth is not available. Update Chrome and "Google Play Services for AR" from the Play Store, then try again.';
+    return 'AR depth is not available. Update Chrome and "Google Play Services for AR" from the Play Store and try again. If that does not help, this phone cannot measure depth.';
   if (name === 'NotAllowedError' || name === 'SecurityError')
     return "Camera or AR access is blocked. Allow both in Chrome's site settings, then try again.";
+  if (name === 'InvalidStateError') return 'Another AR session is still open. Close it, reload this page and try again.';
   return `Scanning could not start: ${e instanceof Error ? e.message : String(e)}`;
 }

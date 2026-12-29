@@ -43,7 +43,7 @@ export function startDemoCapture({ mode, canvas, onFrame, onEnd }: CaptureOption
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       points.draw(recorder.fusion, latest.projection, latest.pose, canvas.height * 0.6);
     }
-    onFrame(false);
+    onFrame('ok');
     requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
