@@ -13,6 +13,7 @@ import { openSampleProject } from '../lib/sample';
 import { DEFAULT_CEILING_MATERIAL_ID, DEFAULT_FLOOR_MATERIAL_ID } from '../catalog/materials';
 import type { Id, OpeningKind, Vec2, Wall } from '../types/model';
 import { SiteLayer2D } from '../site/SiteLayer2D';
+import { addDraftPoint, finishDraft } from '../site/siteTools';
 import { ScanLayer2D } from '../scan/ScanLayer2D';
 import { GridLayer } from './layers/GridLayer';
 import { RoomsLayer } from './layers/RoomsLayer';
@@ -75,10 +76,14 @@ export function Canvas2D() {
   const walls = useProjectStore((s) => getFloor(s.doc, activeFloorId)?.walls ?? EMPTY);
   const floorEmpty = useProjectStore((s) => {
     const f = getFloor(s.doc, activeFloorId);
+    if (s.doc.site.zones.length || s.doc.site.fences.length) return false;
     return !f || (f.walls.length === 0 && f.items.length === 0 && f.notes.length === 0);
   });
   const selection = useSelectionStore((s) => s.selection);
   const colors = useCanvasColors();
+
+  const drawing = tool === 'wall' || tool === 'room' || tool === 'zone' || tool === 'fence';
+  const outlined = drawing && tool !== 'wall'; // shapes that only exist as a draft until finished
 
   // ---- sizing + initial centering ------------------------------------------------
   useLayoutEffect(() => {
@@ -225,6 +230,14 @@ export function Canvas2D() {
     sel.setDraftWall(null);
   };
 
+  // ---- site zones and fences (shapes are committed by site/siteTools) ---------------
+  const sitePoint = (kind: 'zone' | 'fence', shift: boolean) => {
+    const world = getWorld();
+    const last = useSelectionStore.getState().draftWall?.at(-1) ?? null;
+    if (!world || (last && dist(last, world) * view.zoom < 8)) return; // second half of a double click
+    addDraftPoint(kind, snap(world, { lastPoint: last, ortho: shift }).point);
+  };
+
   // ---- opening + item placement ---------------------------------------------------
   const placeOpening = (kind: OpeningKind) => {
     const world = getWorld();
@@ -295,7 +308,7 @@ export function Canvas2D() {
   const onMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
     const w = getWorld();
     if (!w) return;
-    if (tool === 'wall' || tool === 'room') {
+    if (drawing) {
       const draft = useSelectionStore.getState().draftWall;
       const last = draft && draft.length ? draft[draft.length - 1] : null;
       setCursor(snap(w, { lastPoint: last, ortho: e.evt.shiftKey }).point);
@@ -333,6 +346,7 @@ export function Canvas2D() {
   const onClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
     if (tool === 'wall') placeWallPoint(e.evt.shiftKey);
     else if (tool === 'room') roomPoint(e.evt.shiftKey);
+    else if (tool === 'zone' || tool === 'fence') sitePoint(tool, e.evt.shiftKey);
     else if (tool === 'door' || tool === 'window') placeOpening(tool);
     else if (tool === 'place') placeItem();
     else if (tool === 'note') placeNote();
@@ -342,6 +356,7 @@ export function Canvas2D() {
     const drafting = useSelectionStore.getState().draftWall;
     if (tool === 'wall' && drafting) finishWall();
     else if (tool === 'room' && drafting) finishRoom();
+    else if ((tool === 'zone' || tool === 'fence') && drafting) finishDraft(tool);
   };
 
   const onDragEnd = (e: Konva.KonvaEventObject<DragEvent>) => {
@@ -388,10 +403,9 @@ export function Canvas2D() {
   const handlePoints = uniqueEndpoints(selectedWalls);
   const draftLast = draftWall && draftWall.length ? draftWall[draftWall.length - 1] : null;
   const handleR = 6 / view.zoom;
-  const drawing = tool === 'wall' || tool === 'room';
 
   const cursorClass =
-    tool === 'pan' ? 'cursor-grab active:cursor-grabbing' : tool === 'wall' ? 'cursor-crosshair' : 'cursor-default';
+    tool === 'pan' ? 'cursor-grab active:cursor-grabbing' : drawing ? 'cursor-crosshair' : 'cursor-default';
 
   return (
     <div
@@ -453,8 +467,8 @@ export function Canvas2D() {
               );
             })()}
 
-          {/* manual-room outline so far */}
-          {tool === 'room' && draftWall && draftWall.length > 1 && (
+          {/* room, zone or fence outline so far */}
+          {outlined && draftWall && draftWall.length > 1 && (
             <Line
               points={draftWall.flatMap((p) => [p.x, p.y])}
               stroke={colors.draft}
@@ -472,8 +486,8 @@ export function Canvas2D() {
               listening={false}
             />
           )}
-          {/* room closing hint */}
-          {tool === 'room' && draftWall && draftWall.length >= 2 && cursor && (
+          {/* closing hint */}
+          {outlined && tool !== 'fence' && draftWall && draftWall.length >= 2 && cursor && (
             <Line
               points={[cursor.x, cursor.y, draftWall[0].x, draftWall[0].y]}
               stroke={colors.draft}

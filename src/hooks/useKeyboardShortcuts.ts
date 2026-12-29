@@ -66,7 +66,12 @@ function deleteSelection() {
   const fid = useViewStore.getState().activeFloorId;
   const sel = useSelectionStore.getState();
   if (fid && sel.selection.length) {
-    useProjectStore.getState().deleteEntities(fid, sel.selection);
+    const site = sel.selection.filter((r) => r.type === 'zone' || r.type === 'fence').map((r) => r.id);
+    const project = useProjectStore.getState();
+    project.beginHistoryGroup();
+    if (site.length < sel.selection.length) project.deleteEntities(fid, sel.selection);
+    if (site.length) project.removeSiteEntities(site);
+    project.endHistoryGroup();
     sel.clearSelection();
   }
 }
