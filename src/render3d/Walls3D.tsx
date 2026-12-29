@@ -1,9 +1,11 @@
 import { memo, useMemo } from 'react';
+import { BoxGeometry } from 'three';
 import { splitWallIntoBoxes } from '../geometry/buildScene';
 import { normalize, sub } from '../geometry/vec';
 import { wallAngle, wallConnections, wallLength } from '../geometry/walls';
 import { DEFAULT_WALL_MATERIAL_ID, findMaterial } from '../catalog/materials';
 import type { Floor, MaterialDef, Quality } from '../types/model';
+import { metricBoxUV } from './materials';
 import { ColorMaterial, SurfaceMaterial } from './materials3d';
 
 const BASEBOARD_COLOR = '#e7e2d7'; // painted skirting trim
@@ -51,7 +53,7 @@ export const Walls3D = memo(function Walls3D({
                 castShadow
                 receiveShadow
               >
-                <boxGeometry args={[boxLen, bh, w.thickness]} />
+                <primitive object={metricBoxUV(new BoxGeometry(boxLen, bh, w.thickness))} attach="geometry" />
                 <SurfaceMaterial def={wallMat} quality={quality} />
               </mesh>
               {touchesFloor && (

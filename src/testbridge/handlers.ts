@@ -5,6 +5,9 @@ import { getRepository } from '../persistence/repo';
 import { getFloor, useProjectStore } from '../state/projectStore';
 import { useSelectionStore, type Tool } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
+import { cameraBridge } from '../render3d/cameras/cameraBridge';
+import { migrate } from '../persistence/migrations/migrate';
+import { createSampleProject } from '../sample/sampleProject';
 import { fpState } from '../render3d/fpState';
 import type { CameraMode, EditorMode, Quality, Units } from '../types/model';
 import { registerDebug } from './debugApi';
@@ -63,6 +66,18 @@ export function registerDebugHandlers(): void {
   registerDebug('setQuality', (q) => useViewStore.getState().setQuality(q as Quality));
   registerDebug('toggleShowAll', () => useViewStore.getState().toggleShowAllFloors());
   registerDebug('toggleRoof', () => useViewStore.getState().toggleRoof());
+  // --- snapshots (scripts/snap.mjs)
+  registerDebug('loadProject', (p) => {
+    const project = p ? migrate(p) : createSampleProject();
+    useProjectStore.getState().loadProject(project);
+    useViewStore.getState().init(project);
+  });
+  registerDebug('getProject', () => useProjectStore.getState().toProject());
+  registerDebug('cameraReady', () => !!cameraBridge.set);
+  registerDebug('setCamera', (p, t) => cameraBridge.set?.(p as [number, number, number], t as [number, number, number]));
+  registerDebug('sceneReady', () => cameraBridge.ready);
+  registerDebug('setRender', (r) => useViewStore.getState().setRender(r as 'live' | 'photo'));
+  registerDebug('photoSamples', () => cameraBridge.photoSamples);
   registerDebug('cameraPos', () => ({ x: fpState.x, y: fpState.y, z: fpState.z, initialized: fpState.initialized }));
   registerDebug('setActiveFloor', (id) => useViewStore.getState().setActiveFloor(String(id)));
   registerDebug('addFloor', () => useProjectStore.getState().addFloor());

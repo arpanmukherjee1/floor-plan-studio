@@ -15,6 +15,8 @@ const wall = z.object({
   end: vec2,
   thickness: z.number(),
   height: z.number(),
+  leftMaterialId: z.string().optional(),
+  rightMaterialId: z.string().optional(),
 });
 
 const opening = z.object({
@@ -28,6 +30,8 @@ const opening = z.object({
   flipHinge: z.boolean().optional(),
   flipFacing: z.boolean().optional(),
   catalogItemId: z.string().optional(),
+  style: z.string().optional(),
+  materialId: z.string().optional(),
 });
 
 const room = z.object({
@@ -46,6 +50,7 @@ const placedItem = z.object({
   source: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('catalog'), catalogItemId: z.string() }),
     z.object({ kind: z.literal('uploaded'), assetId: z.string() }),
+    z.object({ kind: z.literal('custom'), customObjectId: z.string() }),
   ]),
   transform,
   params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
@@ -75,6 +80,68 @@ const floor = z.object({
   items: z.array(placedItem),
   notes: z.array(pinnedNote),
   visible: z.boolean(),
+  scan: z
+    .object({ assetId: z.string(), offset: vec3, rotationY: z.number(), visible: z.boolean(), opacity: z.number() })
+    .optional(),
+});
+
+const customPart = z.object({
+  id: z.string(),
+  name: z.string(),
+  shape: z.enum(['box', 'cylinder', 'cone', 'sphere', 'torus', 'lathe', 'extrude', 'mesh']),
+  size: vec3,
+  position: vec3,
+  rotation: vec3,
+  materialId: z.string(),
+  bevel: z.number(),
+  subdivision: z.number().int().min(0).max(3),
+  taper: z.number(),
+  twist: z.number(),
+  bend: z.number(),
+  profile: z.array(vec2).optional(),
+  mesh: z.object({ positions: z.array(z.number()), faces: z.array(z.array(z.number().int())) }).optional(),
+  hidden: z.boolean().optional(),
+});
+
+const customObject = z.object({
+  id: z.string(),
+  name: z.string(),
+  parts: z.array(customPart),
+  mount: z.enum(['floor', 'wall', 'ceiling', 'surface']).optional(),
+  thumbnail: z.string().optional(),
+});
+
+const site = z.object({
+  groundMaterialId: z.string(),
+  facadeMaterialId: z.string(),
+  zones: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      kind: z.enum(['lawn', 'patio', 'deck', 'path', 'driveway', 'bed', 'gravel', 'pool']),
+      boundary: z.array(vec2),
+      materialId: z.string(),
+      height: z.number(),
+    }),
+  ),
+  fences: z.array(
+    z.object({
+      id: z.string(),
+      points: z.array(vec2),
+      height: z.number(),
+      style: z.enum(['slat', 'picket', 'hedge', 'wall']),
+      materialId: z.string(),
+    }),
+  ),
+  roof: z.object({
+    kind: z.enum(['none', 'flat', 'gable', 'hip']),
+    pitchDeg: z.number(),
+    overhang: z.number(),
+    materialId: z.string(),
+  }),
+  sky: z.enum(['day', 'sunset', 'garden', 'night']),
+  timeOfDay: z.number(),
+  northDeg: z.number(),
 });
 
 const materialDef = z
@@ -115,6 +182,8 @@ export const projectSchema = z.object({
   uploadedAssets: z.array(z.object({ id: z.string(), name: z.string() }).passthrough()),
   materials: z.array(materialDef),
   projectNotes: z.array(projectNote),
+  customObjects: z.array(customObject),
+  site,
   settings,
   thumbnailDataUrl: z.string().optional(),
 });

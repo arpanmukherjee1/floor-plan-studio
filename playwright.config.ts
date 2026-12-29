@@ -1,7 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Headless Chromium needs SwiftShader for WebGL (the 3D walkthrough) in CI/headless.
-const webglArgs = [
+const port = Number(process.env.FP_PORT ?? 5173);
+
+// Windows: use the real GPU (also enables WebGPU for the path tracer). Elsewhere/CI: SwiftShader.
+const useGpu = process.platform === 'win32' && !process.env.CI;
+const webglArgs = useGpu ? [
+  '--use-angle=d3d11',
+  '--enable-gpu',
+  '--ignore-gpu-blocklist',
+  '--enable-unsafe-webgpu',
+] : [
   '--use-gl=angle',
   '--use-angle=swiftshader',
   '--enable-unsafe-swiftshader',
@@ -21,7 +29,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   outputDir: 'test-results',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://localhost:${port}`,
     headless: true,
     screenshot: 'only-on-failure',
     trace: 'on-first-retry',
@@ -31,7 +39,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:5173',
+    url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     stdout: 'ignore',

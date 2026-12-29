@@ -29,6 +29,8 @@ export const CATEGORY_LABELS: Record<CatalogCategory, string> = {
   outdoor: 'Outdoor',
   decor: 'Decor',
   structural: 'Structural',
+  electronics: 'Electronics',
+  garden: 'Garden',
 };
 
 export function catalogByCategory(): Array<{ category: CatalogCategory; items: CatalogItemDef[] }> {

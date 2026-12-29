@@ -89,6 +89,7 @@ export const Items3D = memo(function Items3D({
             </Suspense>
           );
         }
+        if (it.source.kind !== 'catalog') return null;
         const def = getCatalogItem(it.source.catalogItemId);
         if (!def) return null;
         const prims = buildItemPrims(def, it, materials);

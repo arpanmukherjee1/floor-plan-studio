@@ -3,6 +3,7 @@ import {
   type Floor,
   type Project,
   type ProjectSettings,
+  type Site,
 } from '../types/model';
 import { newId } from './id';
 import { BUILTIN_MATERIALS } from '../catalog/materials';
@@ -16,6 +17,19 @@ export function defaultSettings(): ProjectSettings {
     snap: { grid: true, endpoint: true, angle: true, angleStepDeg: 15 },
     defaultWallThickness: 0.1,
     defaultWallHeight: 2.7,
+  };
+}
+
+export function defaultSite(): Site {
+  return {
+    groundMaterialId: 'mat.ground.grass',
+    facadeMaterialId: 'mat.plaster.stucco',
+    zones: [],
+    fences: [],
+    roof: { kind: 'none', pitchDeg: 30, overhang: 0.4, materialId: 'mat.roof.grey' },
+    sky: 'day',
+    timeOfDay: 15,
+    northDeg: 0,
   };
 }
 
@@ -52,6 +66,8 @@ export function createEmptyProject(name = 'Untitled Plan'): Project {
     uploadedAssets: [],
     materials: structuredClone(BUILTIN_MATERIALS),
     projectNotes: [],
+    customObjects: [],
+    site: defaultSite(),
     settings,
   };
 }

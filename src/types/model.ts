@@ -7,7 +7,7 @@
  *  - All ids are strings (crypto.randomUUID, except stable built-in catalog/material ids).
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export type Id = string;
 
@@ -37,6 +37,10 @@ export interface Wall {
   end: Vec2;
   thickness: number; // m
   height: number; // m (top of wall above floor)
+  /** Finish of each long face. `left` is the +perp(dir) side (see geometry/walls.ts wallQuad). Unset = auto:
+   *  faces that look into a room use the default interior paint, all others use site.facadeMaterialId. */
+  leftMaterialId?: Id;
+  rightMaterialId?: Id;
 }
 
 export type OpeningKind = 'door' | 'window' | 'opening';
@@ -52,6 +56,8 @@ export interface Opening {
   flipHinge?: boolean; // mirror door swing left/right
   flipFacing?: boolean; // mirror door swing in/out
   catalogItemId?: Id; // optional richer asset; otherwise a parametric frame
+  style?: string; // door: 'panel' | 'flush' | 'glazed' | 'sliding' · window: 'casement' | 'grid' | 'picture'
+  materialId?: Id; // frame/leaf finish
 }
 
 export interface Room {
@@ -76,7 +82,8 @@ export interface PinnedNote {
 
 export type ItemSource =
   | { kind: 'catalog'; catalogItemId: Id }
-  | { kind: 'uploaded'; assetId: Id };
+  | { kind: 'uploaded'; assetId: Id }
+  | { kind: 'custom'; customObjectId: Id }; // see CustomObject
 
 export interface PlacedItem {
   id: Id;
@@ -100,6 +107,18 @@ export interface Floor {
   items: PlacedItem[];
   notes: PinnedNote[];
   visible: boolean;
+  /** Phone scan shown as an underlay/reference for this floor. */
+  scan?: ScanRef;
+}
+
+/** A captured room mesh (GLB in uploadedAssets) aligned to the plan. */
+export interface ScanRef {
+  assetId: Id;
+  /** Plan-space placement of the scan's own origin, applied after rotation. */
+  offset: Vec3;
+  rotationY: number;
+  visible: boolean;
+  opacity: number; // 0..1
 }
 
 export interface Building {
@@ -137,6 +156,23 @@ export interface MaterialDef {
     metalness: number;
     map?: TextureRef;
     repeat?: Vec2;
+    /** Folder name in public/assets/textures (diff/nor/rough.jpg). See catalog/textureLibrary.ts. */
+    textureSet?: string;
+    /** User-supplied maps; take priority over textureSet. */
+    normalMap?: TextureRef;
+    roughnessMap?: TextureRef;
+    /** Real-world size of one texture repeat, in meters. */
+    tileSize?: number;
+    /** Texture rotation in degrees. */
+    textureRotation?: number;
+    normalScale?: number;
+    /** Multiply the photo texture by baseColor (true) or show it untinted (default). */
+    tint?: boolean;
+    clearcoat?: number;
+    sheen?: number;
+    transmission?: number;
+    emissive?: string;
+    emissiveIntensity?: number;
   };
   transparent?: boolean;
   opacity?: number; // 0..1 when transparent
@@ -159,7 +195,9 @@ export type CatalogCategory =
   | 'lighting'
   | 'outdoor'
   | 'decor'
-  | 'structural';
+  | 'structural'
+  | 'electronics'
+  | 'garden';
 
 export interface ParamSpec {
   key: string;
@@ -177,6 +215,20 @@ export type CatalogBuild =
   | { kind: 'parametric'; builderId: string; params: ParamSpec[]; footprint: { w: number; d: number } }
   | { kind: 'glb'; assetId: Id; footprint: { w: number; d: number } };
 
+/** Photo-scanned model shipped in public/assets/models. Rendered instead of the parametric builder. */
+export interface CatalogModel {
+  /** Folder + file name, e.g. "sofa_02". */
+  model: string;
+  /** Use only these root node names (packs such as plants hold several variants side by side). */
+  nodes?: string[];
+  /** Rotate the source so its front faces +Z, radians. */
+  yaw?: number;
+  /** Real size in meters after normalisation; the mesh is fitted to it. */
+  size: { w: number; h: number; d: number };
+}
+
+export type CatalogMount = 'floor' | 'wall' | 'ceiling' | 'surface';
+
 export interface CatalogItemDef {
   id: Id; // stable, e.g. "sofa.3seat"
   category: CatalogCategory;
@@ -184,7 +236,89 @@ export interface CatalogItemDef {
   build: CatalogBuild;
   defaultMaterials?: Record<string, Id>;
   tags?: string[];
+  model?: CatalogModel;
+  mount?: CatalogMount; // default 'floor'
 }
+
+// ---------------------------------------------------------------------------
+// Custom objects (built in the Object Studio, src/objects)
+// ---------------------------------------------------------------------------
+
+export type PartShape = 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'lathe' | 'extrude' | 'mesh';
+
+/** One editable solid. Geometry is derived by objects/buildPart.ts; nothing generated is stored. */
+export interface CustomPart {
+  id: Id;
+  name: string;
+  shape: PartShape;
+  size: Vec3; // overall bounding size, m
+  position: Vec3; // part centre, object-local, +Y up, y=0 is the floor
+  rotation: Vec3; // euler XYZ, radians
+  materialId: Id;
+  bevel: number; // edge radius, m
+  subdivision: number; // Catmull-Clark levels, 0..3
+  taper: number; // -1..1, top scale = 1 - taper
+  twist: number; // radians over the height
+  bend: number; // radians over the height
+  /** lathe: (radius, height) silhouette 0..1; extrude: outline 0..1. */
+  profile?: Vec2[];
+  /** shape 'mesh': editable cage (quads/triangles/ngons), normalised to -0.5..0.5. */
+  mesh?: { positions: number[]; faces: number[][] };
+  hidden?: boolean;
+}
+
+export interface CustomObject {
+  id: Id;
+  name: string;
+  parts: CustomPart[];
+  mount?: CatalogMount;
+  thumbnail?: string; // data URL
+}
+
+// ---------------------------------------------------------------------------
+// Site (everything outside the walls)
+// ---------------------------------------------------------------------------
+
+export type SiteZoneKind = 'lawn' | 'patio' | 'deck' | 'path' | 'driveway' | 'bed' | 'gravel' | 'pool';
+
+export interface SiteZone {
+  id: Id;
+  name: string;
+  kind: SiteZoneKind;
+  boundary: Vec2[];
+  materialId: Id;
+  height: number; // m above ground (deck/patio); water depth for a pool
+}
+
+export type RoofKind = 'none' | 'flat' | 'gable' | 'hip';
+
+export interface RoofSettings {
+  kind: RoofKind;
+  pitchDeg: number;
+  overhang: number; // m
+  materialId: Id;
+}
+
+export interface FenceRun {
+  id: Id;
+  points: Vec2[];
+  height: number;
+  style: 'slat' | 'picket' | 'hedge' | 'wall';
+  materialId: Id;
+}
+
+export interface Site {
+  groundMaterialId: Id;
+  facadeMaterialId: Id;
+  zones: SiteZone[];
+  fences: FenceRun[];
+  roof: RoofSettings;
+  sky: SkyPreset;
+  timeOfDay: number; // 0..24, drives the sun
+  northDeg: number; // clockwise from plan -Y
+}
+
+export type SkyPreset = 'day' | 'sunset' | 'garden' | 'night';
 
 // ---------------------------------------------------------------------------
 // Uploaded assets (custom GLB/GLTF) — bytes stored separately in IndexedDB
@@ -256,6 +390,8 @@ export interface Project {
   uploadedAssets: UploadedAsset[];
   materials: MaterialDef[];
   projectNotes: ProjectNote[];
+  customObjects: CustomObject[];
+  site: Site;
   settings: ProjectSettings;
   thumbnailDataUrl?: string;
 }
@@ -272,13 +408,14 @@ export interface ProjectSummary {
 // View / editor enums + selection
 // ---------------------------------------------------------------------------
 
-export type EditorMode = 'design' | 'walkthrough';
+/** design = 2D plan · walkthrough = 3D · objects = Object Studio · scan = phone capture/import */
+export type EditorMode = 'design' | 'walkthrough' | 'objects' | 'scan';
 export type CameraMode = 'firstPerson' | 'orbit';
 export type Quality = 'realistic' | 'flat';
 export type Theme = 'light' | 'dark' | 'system';
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
-export type EntityType = 'wall' | 'room' | 'opening' | 'item' | 'note';
+export type EntityType = 'wall' | 'room' | 'opening' | 'item' | 'note' | 'zone' | 'fence';
 
 export interface EntityRef {
   type: EntityType;

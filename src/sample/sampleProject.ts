@@ -1,5 +1,5 @@
 import { BUILTIN_MATERIALS } from '../catalog/materials';
-import { defaultSettings } from '../lib/factory';
+import { defaultSettings, defaultSite } from '../lib/factory';
 import { newId } from '../lib/id';
 import {
   SCHEMA_VERSION,
@@ -94,6 +94,8 @@ export function createSampleProject(): Project {
         { id: newId(), text: 'Measure for blinds', done: false },
       ] },
     ],
+    customObjects: [],
+    site: defaultSite(),
     settings: defaultSettings(),
   };
 }

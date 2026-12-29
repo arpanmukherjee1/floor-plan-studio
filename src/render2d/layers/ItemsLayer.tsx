@@ -6,7 +6,8 @@ import { useViewStore } from '../../state/viewStore';
 import { getCatalogItem } from '../../catalog/registry';
 import { itemDims } from '../../catalog/builders';
 import { findMaterial } from '../../catalog/materials';
-import type { CatalogCategory, MaterialDef, PlacedItem } from '../../types/model';
+import { customObjectSize } from '../../objects/bounds';
+import type { CatalogCategory, CustomObject, MaterialDef, PlacedItem } from '../../types/model';
 import { useCanvasColors } from '../colors';
 
 const CAT_COLOR: Record<CatalogCategory, string> = {
@@ -23,15 +24,22 @@ const CAT_COLOR: Record<CatalogCategory, string> = {
   outdoor: '#7faE7f',
   decor: '#9ec4a0',
   structural: '#888888',
+  electronics: '#3f4650',
+  garden: '#6f9a5b',
 };
 
-function footprintOf(item: PlacedItem, uploaded: { id: string; footprint?: { w: number; d: number } }[]) {
+function footprintOf(
+  item: PlacedItem,
+  uploaded: { id: string; footprint?: { w: number; d: number } }[],
+  customs: CustomObject[],
+) {
   const src = item.source;
   if (src.kind === 'catalog') {
     const def = getCatalogItem(src.catalogItemId);
     if (def) return itemDims(def, item);
     return { w: 0.6, d: 0.6 };
   }
+  if (src.kind === 'custom') return customObjectSize(customs.find((c) => c.id === src.customObjectId));
   const a = uploaded.find((u) => u.id === src.assetId);
   return a?.footprint ?? { w: 0.6, d: 0.6 };
 }
@@ -55,6 +63,7 @@ export function ItemsLayer() {
   const zoom = useViewStore((s) => s.twoD.zoom);
   const floor = useProjectStore((s) => getFloor(s.doc, activeFloorId));
   const uploaded = useProjectStore((s) => s.doc.uploadedAssets);
+  const customs = useProjectStore((s) => s.doc.customObjects);
   const materials = useProjectStore((s) => s.doc.materials);
   const selection = useSelectionStore((s) => s.selection);
   const colors = useCanvasColors();
@@ -93,7 +102,7 @@ export function ItemsLayer() {
   return (
     <>
       {floor.items.map((it) => {
-        const fp = footprintOf(it, uploaded);
+        const fp = footprintOf(it, uploaded, customs);
         const w = fp.w * it.transform.scale.x;
         const d = fp.d * it.transform.scale.z;
         const sel = selectedIds.has(it.id);
@@ -120,7 +129,7 @@ export function ItemsLayer() {
               strokeWidth={(sel ? 2 : 1) / zoom}
               perfectDrawEnabled={false}
             />
-            {/* front indicator */}
+            {/* back edge: furniture faces local +Z (plan +y) */}
             <Line
               points={[-w / 2, -d / 2, w / 2, -d / 2]}
               stroke={sel ? colors.wallSelected : '#ffffff'}

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
@@ -15,6 +15,8 @@ import { Rooms3D } from './Rooms3D';
 import { Openings3D } from './Openings3D';
 import { Items3D } from './Items3D';
 import { Notes3D } from './Notes3D';
+import { CameraBridge, cameraBridge } from './cameras/cameraBridge';
+import { texturesReady } from './materials';
 import { OrbitCamera } from './cameras/OrbitCamera';
 import { FirstPersonControls } from './cameras/FirstPersonControls';
 
@@ -89,6 +91,15 @@ export function Scene3D() {
   const setTool = useSelectionStore((s) => s.setTool);
   const dark = useIsDark();
 
+  useEffect(() => {
+    let live = true;
+    void texturesReady().then(() => live && (cameraBridge.ready = true));
+    return () => {
+      live = false;
+      cameraBridge.ready = false;
+    };
+  }, []);
+
   const activeFloor = building.floors.find((f) => f.id === activeFloorId) ?? building.floors[0];
   const floors = showAll ? building.floors : activeFloor ? [activeFloor] : [];
 
@@ -120,6 +131,7 @@ export function Scene3D() {
         }}
       >
         <color attach="background" args={[bg]} />
+        <CameraBridge />
         <Lighting quality={quality} />
 
         {/* ground */}

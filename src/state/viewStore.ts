@@ -12,6 +12,10 @@ export interface View3D {
   quality: Quality;
   showAllFloors: boolean;
   showRoof: boolean; // force ceilings/roof on (also always on in first-person)
+  /** live = real-time walkthrough · photo = progressive path tracing of the current view */
+  render: 'live' | 'photo';
+  /** Allow selecting/moving things and changing finishes directly in 3D. */
+  editing: boolean;
 }
 
 export interface ViewStore {
@@ -31,6 +35,8 @@ export interface ViewStore {
   setQuality: (q: Quality) => void;
   toggleShowAllFloors: () => void;
   toggleRoof: () => void;
+  setRender: (r: View3D['render']) => void;
+  setEditing3D: (on: boolean) => void;
   toggleNotesPanel: () => void;
   toggleHelp: () => void;
   setHelp: (open: boolean) => void;
@@ -42,7 +48,7 @@ export const useViewStore = create<ViewStore>()((set) => ({
   mode: 'design',
   activeFloorId: null,
   twoD: { panX: 0, panY: 0, zoom: DEFAULT_ZOOM },
-  threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false },
+  threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: false },
   notesPanelOpen: false,
   helpOpen: false,
 
@@ -51,7 +57,7 @@ export const useViewStore = create<ViewStore>()((set) => ({
       mode: 'design',
       activeFloorId: p.building.floors[0]?.id ?? null,
       twoD: { panX: 0, panY: 0, zoom: DEFAULT_ZOOM },
-      threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false },
+      threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: false },
     }),
   setMode: (m) => set({ mode: m }),
   setActiveFloor: (id) => set({ activeFloorId: id }),
@@ -60,6 +66,8 @@ export const useViewStore = create<ViewStore>()((set) => ({
   setCameraMode: (m) => set((s) => ({ threeD: { ...s.threeD, cameraMode: m } })),
   setQuality: (q) => set((s) => ({ threeD: { ...s.threeD, quality: q } })),
   toggleShowAllFloors: () => set((s) => ({ threeD: { ...s.threeD, showAllFloors: !s.threeD.showAllFloors } })),
+  setRender: (render) => set((s) => ({ threeD: { ...s.threeD, render } })),
+  setEditing3D: (editing) => set((s) => ({ threeD: { ...s.threeD, editing } })),
   toggleRoof: () => set((s) => ({ threeD: { ...s.threeD, showRoof: !s.threeD.showRoof } })),
   toggleNotesPanel: () => set((s) => ({ notesPanelOpen: !s.notesPanelOpen })),
   toggleHelp: () => set((s) => ({ helpOpen: !s.helpOpen })),

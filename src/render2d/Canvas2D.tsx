@@ -250,7 +250,9 @@ export function Canvas2D() {
       ? ({ kind: 'catalog', catalogItemId: sel.placingCatalogId } as const)
       : sel.placingAssetId
         ? ({ kind: 'uploaded', assetId: sel.placingAssetId } as const)
-        : null;
+        : sel.placingCustomId
+          ? ({ kind: 'custom', customObjectId: sel.placingCustomId } as const)
+          : null;
     if (!world || !activeFloorId || !source) return;
     const st = useProjectStore.getState();
     const g = st.settings.snap.grid ? st.settings.gridSize : 0;

@@ -4,6 +4,7 @@ import {
   SCHEMA_VERSION,
   type Building,
   type ChecklistItem,
+  type CustomObject,
   type EntityRef,
   type Floor,
   type Id,
@@ -17,6 +18,10 @@ import {
   type ProjectSettings,
   type Room,
   type SaveStatus,
+  type FenceRun,
+  type Site,
+  type SiteZone,
+  type ScanRef,
   type SnapSettings,
   type UploadedAsset,
   type Wall,
@@ -32,6 +37,8 @@ export interface ProjectDoc {
   materials: MaterialDef[];
   projectNotes: ProjectNote[];
   uploadedAssets: UploadedAsset[];
+  customObjects: CustomObject[];
+  site: Site;
 }
 
 /** Untracked metadata. */
@@ -51,6 +58,8 @@ function toDoc(p: Project): ProjectDoc {
     materials: p.materials,
     projectNotes: p.projectNotes,
     uploadedAssets: p.uploadedAssets,
+    customObjects: p.customObjects,
+    site: p.site,
   };
 }
 
@@ -136,6 +145,22 @@ export interface ProjectState {
   addUploadedAsset: (asset: UploadedAsset) => void;
   updateUploadedAsset: (id: Id, patch: Partial<Omit<UploadedAsset, 'id'>>) => void;
   removeUploadedAsset: (id: Id) => void;
+
+  // custom objects (Object Studio)
+  upsertCustomObject: (obj: CustomObject) => void;
+  /** Removes the object and every placed instance of it. */
+  removeCustomObject: (id: Id) => void;
+
+  // site (outdoors)
+  updateSite: (patch: Partial<Omit<Site, 'zones' | 'fences'>>) => void;
+  addZone: (zone: Omit<SiteZone, 'id'>) => Id;
+  updateZone: (id: Id, patch: Partial<Omit<SiteZone, 'id'>>) => void;
+  addFence: (fence: Omit<FenceRun, 'id'>) => Id;
+  updateFence: (id: Id, patch: Partial<Omit<FenceRun, 'id'>>) => void;
+  removeSiteEntities: (ids: Id[]) => void;
+
+  // phone scan underlay
+  setFloorScan: (floorId: Id, scan: ScanRef | undefined) => void;
 
   // settings (not tracked by history)
   setUnits: (u: ProjectSettings['units']) => void;
@@ -226,6 +251,8 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         uploadedAssets: doc.uploadedAssets,
         materials: doc.materials,
         projectNotes: doc.projectNotes,
+        customObjects: doc.customObjects,
+        site: doc.site,
         settings,
       };
     },
@@ -520,6 +547,53 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
     removeUploadedAsset: (id) =>
       edit((d) => {
         d.uploadedAssets = d.uploadedAssets.filter((x) => x.id !== id);
+      }),
+
+    upsertCustomObject: (obj) =>
+      edit((d) => {
+        const i = d.customObjects.findIndex((o) => o.id === obj.id);
+        if (i >= 0) d.customObjects[i] = obj;
+        else d.customObjects.push(obj);
+      }),
+    removeCustomObject: (id) =>
+      edit((d) => {
+        d.customObjects = d.customObjects.filter((o) => o.id !== id);
+        for (const f of d.building.floors)
+          f.items = f.items.filter((it) => !(it.source.kind === 'custom' && it.source.customObjectId === id));
+      }),
+
+    updateSite: (patch) => edit((d) => void Object.assign(d.site, patch)),
+    addZone: (zone) => {
+      const id = newId();
+      edit((d) => void d.site.zones.push({ ...zone, id }));
+      return id;
+    },
+    updateZone: (id, patch) =>
+      edit((d) => {
+        const z = d.site.zones.find((x) => x.id === id);
+        if (z) Object.assign(z, patch);
+      }),
+    addFence: (fence) => {
+      const id = newId();
+      edit((d) => void d.site.fences.push({ ...fence, id }));
+      return id;
+    },
+    updateFence: (id, patch) =>
+      edit((d) => {
+        const f = d.site.fences.find((x) => x.id === id);
+        if (f) Object.assign(f, patch);
+      }),
+    removeSiteEntities: (ids) =>
+      edit((d) => {
+        const gone = new Set(ids);
+        d.site.zones = d.site.zones.filter((z) => !gone.has(z.id));
+        d.site.fences = d.site.fences.filter((f) => !gone.has(f.id));
+      }),
+
+    setFloorScan: (floorId, scan) =>
+      edit((d) => {
+        const f = floorOf(d, floorId);
+        if (f) f.scan = scan;
       }),
 
     setUnits: (u) => setSettings({ units: u }),

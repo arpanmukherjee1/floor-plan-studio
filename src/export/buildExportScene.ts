@@ -115,7 +115,7 @@ export async function buildExportScene(project: Project): Promise<Group> {
         } catch {
           // skip assets that can't be loaded
         }
-      } else {
+      } else if (it.source.kind === 'catalog') {
         const def = getCatalogItem(it.source.catalogItemId);
         if (def) {
           for (const p of buildItemPrims(def, it, materials)) {

@@ -16,3 +16,7 @@ dist-ssr
 playwright-report
 test-results
 coverage
+
+# agent worktrees
+.claude/worktrees
+shots

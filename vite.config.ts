@@ -3,14 +3,20 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 // https://vite.dev / https://vitest.dev
+// Parallel checkouts set FP_PORT so their dev servers and e2e runs don't collide.
+const port = Number(process.env.FP_PORT ?? 5173);
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: 5173,
+    port,
     strictPort: true,
+    watch: { ignored: ['**/.claude/**', '**/test-results/**', '**/playwright-report/**'] },
+    // git worktrees under .claude/worktrees resolve node_modules from the main checkout
+    fs: { allow: ['.', '../../..'].slice(0, process.cwd().includes('worktrees') ? 2 : 1) },
   },
   preview: {
-    port: 5173,
+    port,
     strictPort: true,
   },
   build: {
@@ -21,6 +27,6 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
-    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
+    exclude: ['e2e/**', 'node_modules/**', 'dist/**', '.claude/**'],
   },
 });
