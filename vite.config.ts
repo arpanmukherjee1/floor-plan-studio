@@ -8,6 +8,15 @@ const port = Number(process.env.FP_PORT ?? 5173);
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Reached only through lazy chunks: named here so the dev server doesn't discover them late and reload the page.
+  optimizeDeps: {
+    include: [
+      'three', 'three/webgpu', 'three/tsl', 'three-gpu-pathtracer/webgpu', 'postprocessing', 'n8ao',
+      'three-gpu-pathtracer/src/objects/PhysicalCamera.js',
+      'three-gpu-pathtracer/src/webgpu/compute/targets.js',
+      'three-gpu-pathtracer/src/webgpu/compute/UnpackAuxKernel.js',
+    ],
+  },
   server: {
     port,
     strictPort: true,

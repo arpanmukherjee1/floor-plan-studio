@@ -1,196 +1,119 @@
+/** The live 3D view: puts the building, site, lighting, cameras and overlays together. */
 import { useEffect, useMemo } from 'react';
-import { ACESFilmicToneMapping } from 'three';
-import { Canvas } from '@react-three/fiber';
-import { ContactShadows } from '@react-three/drei';
+import { Canvas, useThree } from '@react-three/fiber';
+import { PCFShadowMap, type PerspectiveCamera } from 'three';
 import { wallCollisionSegments } from '../geometry/collision';
-import { polygonCentroid } from '../geometry/rooms';
 import { useProjectStore } from '../state/projectStore';
 import { useSelectionStore } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
-import type { Floor } from '../types/model';
-import { useIsDark } from '../render2d/colors';
-import { Lighting } from './lighting/Lighting';
-import { BuildingShell } from './shell/BuildingShell';
-import { Items3D } from './items/Items3D';
-import { EditLayer } from './edit/EditLayer';
-import { PhotoView } from './photo/PhotoView';
 import { Site3D } from '../site/Site3D';
 import { ScanUnderlay3D } from '../scan/ScanUnderlay3D';
-import { Notes3D } from './Notes3D';
-import { CameraBridge, cameraBridge } from './cameras/cameraBridge';
-import { texturesReady } from './materials';
-import { OrbitCamera } from './cameras/OrbitCamera';
+import { CameraBridge } from './cameras/cameraBridge';
+import { useCameraStore } from './cameras/cameraStore';
 import { FirstPersonControls } from './cameras/FirstPersonControls';
+import { OrbitCamera } from './cameras/OrbitCamera';
+import { TouchStick } from './cameras/TouchStick';
+import { EYE_HEIGHT, planBounds, walkStart } from './cameras/viewpoints';
+import { EditLayer } from './edit/EditLayer';
+import { Items3D } from './items/Items3D';
+import { Lighting } from './lighting/Lighting';
+import { LightingPanel } from './lighting/LightingPanel';
+import { installRoomShader } from './lighting/roomShader';
+import { Notes3D } from './Notes3D';
+import { PhotoView } from './photo/PhotoView';
+import { BuildingShell } from './shell/BuildingShell';
 
-function bounds(floors: Floor[]) {
-  let minX = Infinity;
-  let minZ = Infinity;
-  let maxX = -Infinity;
-  let maxZ = -Infinity;
-  let has = false;
-  for (const f of floors)
-    for (const w of f.walls)
-      for (const p of [w.start, w.end]) {
-        minX = Math.min(minX, p.x);
-        minZ = Math.min(minZ, p.y);
-        maxX = Math.max(maxX, p.x);
-        maxZ = Math.max(maxZ, p.y);
-        has = true;
-      }
-  if (!has) return { cx: 0, cz: 0, size: 6 };
-  return {
-    cx: (minX + maxX) / 2,
-    cz: (minZ + maxZ) / 2,
-    size: Math.max(maxX - minX, maxZ - minZ, 4),
-  };
-}
-
-/**
- * A pleasant first-person spawn: stand near the back of the largest room (or, lacking a
- * detected room, the wall bounds) and look across its longer axis for depth — not into a wall.
- */
-function fpSpawn(floor: Floor | undefined): { start: [number, number]; look: [number, number] } {
-  // Pick the region: largest room polygon, else the wall bounding box.
-  let pts: { x: number; y: number }[] = [];
-  let center: { x: number; y: number } | null = null;
-  if (floor && floor.rooms.length) {
-    const room = floor.rooms.reduce((a, b) => (b.areaSqm > a.areaSqm ? b : a));
-    pts = room.boundary;
-    center = polygonCentroid(room.boundary);
-  } else if (floor) {
-    for (const w of floor.walls) pts.push(w.start, w.end);
-  }
-  if (pts.length === 0) return { start: [0, 0], look: [1, 0] };
-
-  let minX = Infinity;
-  let minZ = Infinity;
-  let maxX = -Infinity;
-  let maxZ = -Infinity;
-  for (const p of pts) {
-    minX = Math.min(minX, p.x);
-    minZ = Math.min(minZ, p.y);
-    maxX = Math.max(maxX, p.x);
-    maxZ = Math.max(maxZ, p.y);
-  }
-  const c = center ?? { x: (minX + maxX) / 2, y: (minZ + maxZ) / 2 };
-  const wide = maxX - minX >= maxZ - minZ;
-  const look: [number, number] = wide ? [1, 0] : [0, 1];
-  const halfLen = (wide ? maxX - minX : maxZ - minZ) / 2;
-  const back = Math.max(0, halfLen - 0.7);
-  return { start: [c.x - look[0] * back, c.y - look[1] * back], look };
-}
-
-/** Lives inside the canvas, after everything else, so the items have asked for their models before it waits. */
-function ReadyFlag() {
-  useEffect(() => {
-    let live = true;
-    void texturesReady().then(() => live && (cameraBridge.ready = true));
-    return () => {
-      live = false;
-      cameraBridge.ready = false;
-    };
-  }, []);
-  return null;
-}
+installRoomShader();
 
 export function Scene3D() {
-  const quality = useViewStore((s) => s.threeD.quality);
-  const cameraMode = useViewStore((s) => s.threeD.cameraMode);
-  const showAll = useViewStore((s) => s.threeD.showAllFloors);
-  const showRoof = useViewStore((s) => s.threeD.showRoof);
+  const { quality, cameraMode, showAllFloors, showRoof } = useViewStore((s) => s.threeD);
   const activeFloorId = useViewStore((s) => s.activeFloorId);
-  const building = useProjectStore((s) => s.doc.building);
-  const materials = useProjectStore((s) => s.doc.materials);
-  const site = useProjectStore((s) => s.doc.site);
+  const { building, materials, site } = useProjectStore((s) => s.doc);
   const tool = useSelectionStore((s) => s.tool);
-  const addNote = useProjectStore((s) => s.addNote);
-  const setTool = useSelectionStore((s) => s.setTool);
-  const dark = useIsDark();
 
   const activeFloor = building.floors.find((f) => f.id === activeFloorId) ?? building.floors[0];
-  const floors = showAll ? building.floors : activeFloor ? [activeFloor] : [];
-
-  const b = useMemo(() => bounds(floors), [floors]);
+  const floors = useMemo(
+    () => (showAllFloors ? building.floors : activeFloor ? [activeFloor] : []),
+    [showAllFloors, building.floors, activeFloor],
+  );
+  const bounds = useMemo(() => planBounds(floors), [floors]);
   const segments = useMemo(
     () => (activeFloor ? wallCollisionSegments(activeFloor.walls, activeFloor.openings) : []),
     [activeFloor],
   );
+  const walk = useMemo(() => walkStart(activeFloor), [activeFloor]);
 
   const covered = cameraMode === 'firstPerson' || showRoof;
-  const fp = useMemo(() => fpSpawn(activeFloor), [activeFloor]);
-  const elev = activeFloor?.elevation ?? 0;
-  const eyeY = elev + 1.6;
-  const orbitTarget: [number, number, number] = [b.cx, elev + 1, b.cz];
-  const orbitInitial: [number, number, number] = [b.cx + b.size, elev + b.size * 0.9 + 2, b.cz + b.size];
-
-  const bg = quality === 'realistic' ? '#aacbe6' : dark ? '#15181d' : '#e9edf2';
+  const elevation = activeFloor?.elevation ?? 0;
+  const { cx, cz, size } = bounds;
+  const orbitStart: [number, number, number] = [cx + size * 0.75, elevation + size * 0.75 + 2, cz + size];
 
   return (
     <div data-testid="scene-3d" className="relative h-full w-full">
       <Canvas
-        shadows={quality === 'realistic'}
-        dpr={[1, 2]}
-        camera={{ position: orbitInitial, fov: 55, near: 0.05, far: 400 }}
-        gl={{
-          antialias: true,
-          toneMapping: ACESFilmicToneMapping,
-          toneMappingExposure: quality === 'realistic' ? 1.1 : 1,
-        }}
+        shadows={{ type: PCFShadowMap }}
+        dpr={1} // FrameLoop picks the resolution
+        camera={{ position: orbitStart, fov: 60, near: 0.05, far: 400 }}
+        gl={{ antialias: quality === 'flat', powerPreference: 'high-performance' }}
       >
-        <color attach="background" args={[bg]} />
+        {quality === 'flat' && <color attach="background" args={['#c9dcea']} />}
         <CameraBridge />
-        <Lighting quality={quality} />
-
-        {/* Soft contact shadows ground furniture; far<ceiling so it captures items, not the roof. */}
-        {quality === 'realistic' && (
-          <ContactShadows
-            position={[b.cx, elev + 0.035, b.cz]}
-            scale={Math.max(b.size * 2.4, 12)}
-            resolution={512}
-            far={2.3}
-            blur={2.6}
-            opacity={0.55}
-            color="#2c2620"
-            frames={1}
-          />
-        )}
+        <FieldOfView />
+        <Lighting quality={quality} site={site} floors={floors} activeFloor={activeFloor} covered={covered} />
 
         <EditLayer>
           <Site3D site={site} building={building} materials={materials} quality={quality} showRoof={covered} />
-        {floors.map((f) => (
-          <group key={f.id}>
-            <BuildingShell floor={f} materials={materials} site={site} quality={quality} showCeiling={covered} />
-            <Items3D floor={f} materials={materials} quality={quality} />
-            <ScanUnderlay3D floor={f} />
-            <Notes3D floor={f} />
-          </group>
-        ))}
+          {floors.map((f) => (
+            <group key={f.id}>
+              <BuildingShell floor={f} materials={materials} site={site} quality={quality} showCeiling={covered} />
+              <Items3D floor={f} materials={materials} quality={quality} />
+              <ScanUnderlay3D floor={f} />
+              <Notes3D floor={f} />
+            </group>
+          ))}
         </EditLayer>
-
-        {/* invisible catcher to drop notes onto the floor in 3D note mode */}
-        {tool === 'note' && activeFloor && (
-          <mesh
-            rotation={[-Math.PI / 2, 0, 0]}
-            position={[b.cx, elev + 0.03, b.cz]}
-            onClick={(e) => {
-              e.stopPropagation();
-              addNote(activeFloor.id, { position: { x: e.point.x, y: e.point.z }, title: 'Note', body: '' });
-              setTool('select');
-            }}
-          >
-            <planeGeometry args={[400, 400]} />
-            <meshBasicMaterial transparent opacity={0} />
-          </mesh>
-        )}
+        {tool === 'note' && activeFloor && <NoteCatcher floorId={activeFloor.id} y={elevation + 0.03} />}
 
         {cameraMode === 'orbit' ? (
-          <OrbitCamera target={orbitTarget} initial={orbitInitial} />
+          <OrbitCamera target={[cx, elevation + 1, cz]} initial={orbitStart} floorY={elevation} />
         ) : (
-          <FirstPersonControls segments={segments} eyeY={eyeY} start={fp.start} look={fp.look} />
+          <FirstPersonControls segments={segments} eyeY={elevation + EYE_HEIGHT} start={walk.start} look={walk.look} />
         )}
-        <ReadyFlag />
       </Canvas>
+      {cameraMode === 'firstPerson' && <TouchStick />}
+      <LightingPanel />
       <PhotoView />
     </div>
+  );
+}
+
+function FieldOfView() {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const fov = useCameraStore((s) => s.fov);
+  useEffect(() => {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }, [camera, fov]);
+  return null;
+}
+
+/** Invisible floor that turns a click into a pinned note while the note tool is on. */
+function NoteCatcher({ floorId, y }: { floorId: string; y: number }) {
+  const addNote = useProjectStore((s) => s.addNote);
+  const setTool = useSelectionStore((s) => s.setTool);
+  return (
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, y, 0]}
+      userData={{ helper: true }}
+      onClick={(e) => {
+        e.stopPropagation();
+        addNote(floorId, { position: { x: e.point.x, y: e.point.z }, title: 'Note', body: '' });
+        setTool('select');
+      }}
+    >
+      <planeGeometry args={[400, 400]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
   );
 }

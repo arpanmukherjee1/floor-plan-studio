@@ -1,22 +1,28 @@
+/** Imperative access to the live 3D camera for snapshots, tests, saved views and the photo renderer. */
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
+import { Vector3, type PerspectiveCamera, type Scene } from 'three';
 import { fpState } from '../fpState';
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
-/** Imperative access to the live 3D view for snapshots, tests, saved views and the photo renderer. */
 export const cameraBridge: {
   set: ((position: V3, target: V3) => void) | null;
+  get: (() => { position: V3; target: V3 }) | null;
+  /** The live three.js scene and camera, for the photo renderer. */
+  live: { scene: Scene; camera: PerspectiveCamera } | null;
   /** Samples per pixel reached by the photo render, null when it isn't running. Set by render3d/photo. */
   photoSamples: number | null;
-  /** False while textures, models or light probes are still being prepared. Set by Scene3D. */
+  /** False while textures, models or light probes are still being prepared. Set by render3d/lighting. */
   ready: boolean;
-} = { set: null, photoSamples: null, ready: false };
+} = { set: null, get: null, live: null, photoSamples: null, ready: false };
+
+type Orbit = { target?: Vector3; update?: () => void } | null;
 
 export function CameraBridge() {
   const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as unknown as { target?: { set: (...v: V3) => void }; update?: () => void } | null;
-  const invalidate = useThree((s) => s.invalidate);
+  const scene = useThree((s) => s.scene);
+  const controls = useThree((s) => s.controls) as unknown as Orbit;
   useEffect(() => {
     cameraBridge.set = (p, t) => {
       camera.position.set(...p);
@@ -26,11 +32,15 @@ export function CameraBridge() {
         controls.update?.();
       }
       [fpState.x, fpState.y, fpState.z] = p;
-      invalidate();
     };
+    cameraBridge.get = () => {
+      const target = controls?.target ?? camera.getWorldDirection(new Vector3()).multiplyScalar(3).add(camera.position);
+      return { position: camera.position.toArray() as V3, target: target.toArray() as V3 };
+    };
+    cameraBridge.live = { scene, camera: camera as PerspectiveCamera };
     return () => {
-      cameraBridge.set = null;
+      cameraBridge.set = cameraBridge.get = cameraBridge.live = null;
     };
-  }, [camera, controls, invalidate]);
+  }, [scene, camera, controls]);
   return null;
 }

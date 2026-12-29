@@ -1,0 +1,59 @@
+/**
+ * A cheap fingerprint of everything visible in the scene. Lets shadows, light probes, the photo renderer
+ * and the frame loop notice any change, whichever module made it, without being told.
+ */
+import type { Light, Material, Mesh, Object3D } from 'three';
+
+const f = new Float32Array(1);
+const u = new Uint32Array(f.buffer);
+
+export interface SceneSignature {
+  /** Everything that affects light: geometry, placement, finishes, lights. */
+  content: number;
+  /** The above plus helpers such as selection outlines. */
+  view: number;
+}
+
+export function sceneSignature(root: Object3D): SceneSignature {
+  let content = 17;
+  let view = 17;
+  let helper = 0;
+  const mix = (n: number) => {
+    if (helper) view = (Math.imul(view, 31) + n) | 0;
+    else content = (Math.imul(content, 31) + n) | 0;
+  };
+  const mixFloat = (n: number) => {
+    f[0] = n;
+    mix(u[0]);
+  };
+  const mixMaterial = (m: Material) => {
+    mix(m.id);
+    mix(m.version);
+    mixFloat(m.opacity);
+    const c = m as Material & { color?: { getHex(): number }; emissive?: { getHex(): number }; emissiveIntensity?: number };
+    if (c.color?.getHex) mix(c.color.getHex());
+    if (c.emissive?.getHex) mix(c.emissive.getHex() + Math.round((c.emissiveIntensity ?? 0) * 100));
+  };
+  const visit = (o: Object3D) => {
+    if (!o.visible) return;
+    const isHelper = !!o.userData.helper;
+    if (isHelper) helper++;
+    const mesh = o as Mesh;
+    const light = o as Light;
+    if (mesh.isMesh || (o as { isLine?: boolean }).isLine || (o as { isSprite?: boolean }).isSprite) {
+      mix(mesh.geometry?.id ?? 0);
+      const e = o.matrixWorld.elements;
+      for (let i = 0; i < 15; i++) if (i % 4 !== 3) mixFloat(e[i]);
+      if (Array.isArray(mesh.material)) mesh.material.forEach(mixMaterial);
+      else if (mesh.material) mixMaterial(mesh.material);
+    } else if (light.isLight && !('isLightProbeGrid' in light)) {
+      mixFloat(light.intensity);
+      mix(light.color.getHex());
+      for (let i = 12; i < 15; i++) mixFloat(o.matrixWorld.elements[i]);
+    }
+    for (const c of o.children) visit(c);
+    if (isHelper) helper--;
+  };
+  visit(root);
+  return { content, view: (Math.imul(view, 31) + content) | 0 };
+}

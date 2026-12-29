@@ -1,20 +1,37 @@
-import { useEffect } from 'react';
+/** Doll-house / orbit camera. One finger or left drag turns, two fingers or right drag moves, pinch or wheel zooms. */
+import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import type { ComponentRef } from 'react';
 
-/** Doll-house / orbit camera. */
-export function OrbitCamera({
-  target,
-  initial,
-}: {
-  target: [number, number, number];
-  initial: [number, number, number];
-}) {
-  const { camera } = useThree();
+type V3 = [number, number, number];
+
+export function OrbitCamera({ target, initial, floorY }: { target: V3; initial: V3; floorY: number }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
+
+  // Only when entering this mode or changing floor: editing walls must not move the view.
   useEffect(() => {
     camera.position.set(...initial);
-    camera.lookAt(...target);
+    controls.current?.target.set(...target);
+    controls.current?.update();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return <OrbitControls makeDefault target={target} enableDamping maxPolarAngle={Math.PI / 2 - 0.02} minDistance={1} maxDistance={80} />;
+  }, [camera, floorY]);
+
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      enableDamping
+      dampingFactor={0.12}
+      // Slightly below the horizon, so a camera at eye height can look up at a ceiling...
+      maxPolarAngle={Math.PI * 0.68}
+      minDistance={0.3}
+      maxDistance={90}
+      onChange={() => {
+        // ...without ever going underground.
+        if (camera.position.y < 0.25) camera.position.y = 0.25;
+      }}
+    />
+  );
 }

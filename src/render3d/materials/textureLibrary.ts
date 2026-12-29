@@ -30,6 +30,8 @@ export async function texturesReady(): Promise<void> {
   while (pending.size) await Promise.all(pending);
 }
 
+export const texturesPending = (): boolean => pending.size > 0;
+
 export function track(p: Promise<unknown>): void {
   const done: Promise<void> = p.then(
     () => undefined,

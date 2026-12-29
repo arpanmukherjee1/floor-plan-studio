@@ -2,7 +2,7 @@ import {
   DoubleSide,
   LinearSRGBColorSpace,
   MathUtils,
-  MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshPhysicalMaterial,
   SRGBColorSpace,
   Vector2,
@@ -55,13 +55,14 @@ export function getMaterial(def: MaterialDef | undefined, quality: Quality, doub
     mat = quality === 'flat' ? flat(d) : realistic(d);
     mat.name = d.name;
     if (double) mat.side = DoubleSide;
+    mat.shadowSide = DoubleSide; // thin walls and ledges must not let sunlight through their joints
     cache.set(key, mat);
   }
   return mat;
 }
 
 function flat(d: MaterialDef): Material {
-  return new MeshBasicMaterial({ color: d.flatColor, transparent: !!d.transparent, opacity: d.opacity ?? 1 });
+  return new MeshLambertMaterial({ color: d.flatColor, transparent: !!d.transparent, opacity: d.opacity ?? 1 });
 }
 
 function realistic(d: MaterialDef): Material {
