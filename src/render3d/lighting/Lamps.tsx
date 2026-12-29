@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { PointLight } from 'three';
 import type { Floor } from '../../types/model';
-import { getFixture } from '../items/fixtures';
+import { useProjectStore } from '../../state/projectStore';
 import { lampsOf, nearestLamps, type Lamp } from './lampPlan';
 import { lightingState } from './lightingStore';
 
@@ -17,7 +17,9 @@ export const LAMP_SCALE = 0.075;
 
 export function Lamps({ floors }: { floors: Floor[] }) {
   const camera = useThree((s) => s.camera);
-  const lamps = useMemo(() => lampsOf(floors, getFixture), [floors]);
+  const customObjects = useProjectStore((s) => s.doc.customObjects);
+  const materials = useProjectStore((s) => s.doc.materials);
+  const lamps = useMemo(() => lampsOf(floors, customObjects, materials), [floors, customObjects, materials]);
   const [chosen, setChosen] = useState<Lamp[]>([]);
   const wait = useRef(0);
 

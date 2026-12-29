@@ -1,6 +1,7 @@
 import { SCHEMA_VERSION, type Project } from '../../types/model';
 import { toV1 } from './v1';
 import { toV2 } from './v2';
+import { toV3 } from './v3';
 
 /**
  * Bring a stored/imported project up to the current schema version. Migrations are
@@ -19,7 +20,11 @@ export function migrate(raw: unknown): Project {
     p = toV2(p);
     version = 2;
   }
-  // future: if (version < 3) { p = toV3(p); version = 3; }
+  if (version < 3) {
+    p = toV3(p);
+    version = 3;
+  }
+  // future: if (version < 4) { p = toV4(p); version = 4; }
 
   p.schemaVersion = SCHEMA_VERSION;
   return p as unknown as Project;

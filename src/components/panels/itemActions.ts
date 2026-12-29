@@ -4,6 +4,7 @@ import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
 import type { Id, ItemSource, PlacedItem } from '../../types/model';
+import { openFromRoom } from '../../objects/state/openFromRoom';
 import { usePanelStore } from './panelStore';
 
 const activeFloor = () => getFloor(useProjectStore.getState().doc, useViewStore.getState().activeFloorId);
@@ -92,4 +93,9 @@ export function startPlacingSource(source: ItemSource) {
     assetId: source.kind === 'uploaded' ? source.assetId : undefined,
     customId: source.kind === 'custom' ? source.customObjectId : undefined,
   });
+}
+
+/** Open a placed custom object in the Object Studio; saving it there comes back to this view. */
+export function editCustomObject(item: PlacedItem) {
+  if (item.source.kind === 'custom') openFromRoom(item.source.customObjectId);
 }

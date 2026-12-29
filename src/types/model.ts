@@ -7,7 +7,7 @@
  *  - All ids are strings (crypto.randomUUID, except stable built-in catalog/material ids).
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type Id = string;
 
@@ -165,6 +165,8 @@ export interface MaterialDef {
     tileSize?: number;
     /** Texture rotation in degrees. */
     textureRotation?: number;
+    /** Flip every other repeat, so a photo that isn't seamless shows no hard joints. */
+    mirrorRepeat?: boolean;
     normalScale?: number;
     /** Multiply the photo texture by baseColor (true) or show it untinted (default). */
     tint?: boolean;
@@ -264,6 +266,12 @@ export interface CustomPart {
   profile?: Vec2[];
   /** shape 'mesh': editable cage (quads/triangles/ngons), normalised to -0.5..0.5. */
   mesh?: { positions: number[]; faces: number[][] };
+  /** Soft, irregular folds in the surface, depth in m. For upholstery; needs subdivision to show. */
+  wrinkle?: number;
+  /** Texture placement on this part only, on top of the material's own. Shift in m, rotation in radians. */
+  texture?: { scale: number; rotation: number; x: number; y: number };
+  /** Parts with the same group name are selected and moved together. */
+  group?: string;
   hidden?: boolean;
 }
 

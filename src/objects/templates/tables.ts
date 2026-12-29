@@ -1,7 +1,7 @@
 import type { CustomPart, Vec2 } from '../../types/model';
 import { mergeCages, tubeCage } from '../geometry/cageShapes';
 import { roundedRect } from '../geometry/profile';
-import { makePart, meshPart } from '../model/partFactory';
+import { TURNED_LEG, bracket, makePart, meshPart } from '../model/partFactory';
 
 const WALNUT = 'mat.wood.walnut';
 const OAK = 'mat.wood.oakveneer';
@@ -27,6 +27,33 @@ export function table(): CustomPart[] {
         }),
       );
   return parts;
+}
+
+/** Round side table on four turned legs, with a small shelf between them. */
+export function sideTable(): CustomPart[] {
+  const h = 0.55, top = 0.024, reach = 0.155;
+  const legs = [0, 1, 2, 3].map((i) => {
+    const a = Math.PI / 4 + (i * Math.PI) / 2;
+    return makePart('lathe', [0.046, h - top, 0.046], { name: `Leg ${i + 1}`, mat: WALNUT, at: [Math.sin(a) * reach, (h - top) / 2, Math.cos(a) * reach], sub: 3, bevel: 0.0012, profile: TURNED_LEG });
+  });
+  return [
+    makePart('cylinder', [0.5, top, 0.5], { name: 'Top', mat: WALNUT, at: [0, h - top / 2, 0], bevel: 0.009 }),
+    makePart('cylinder', [0.37, 0.05, 0.37], { name: 'Apron', mat: WALNUT, at: [0, h - top - 0.025, 0], bevel: 0.003 }),
+    makePart('cylinder', [0.4, 0.016, 0.4], { name: 'Lower shelf', mat: WALNUT, at: [0, 0.17, 0], bevel: 0.005 }),
+    ...legs,
+  ];
+}
+
+/** Wall shelf: thick oak board on two forged brackets, with a rail that keeps things from falling. */
+export function wallShelf(): CustomPart[] {
+  const [w, d, t, y0] = [0.95, 0.23, 0.032, 0.19];
+  const x = w / 2 - 0.15;
+  return [
+    makePart('box', [w, t, d], { name: 'Board', mat: OAK, at: [0, y0 + t / 2, 0], bevel: 0.004 }),
+    ...[-1, 1].map((s) => ({ ...bracket(BLACK), name: s < 0 ? 'Bracket left' : 'Bracket right', position: { x: s * x, y: y0 - 0.09, z: -0.015 } })),
+    meshPart(tubeCage([[-w / 2 + 0.03, y0 + t, d / 2 - 0.02], [-w / 2 + 0.03, y0 + t + 0.032, d / 2 - 0.02], [-w / 2 + 0.042, y0 + t + 0.045, d / 2 - 0.02], [w / 2 - 0.042, y0 + t + 0.045, d / 2 - 0.02], [w / 2 - 0.03, y0 + t + 0.032, d / 2 - 0.02], [w / 2 - 0.03, y0 + t, d / 2 - 0.02]], 0.0035), { name: 'Rail', mat: BLACK }),
+    ...[-1, 1].flatMap((s) => [0.055, 0.145].map((y) => makePart('sphere', [0.009, 0.009, 0.005], { name: 'Screw', mat: 'mat.metal.steel', at: [s * x, y, -d / 2 + 0.022] }))),
+  ];
 }
 
 /** Open bookcase: black tube frame, five oak shelves. */

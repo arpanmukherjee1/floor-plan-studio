@@ -1,12 +1,11 @@
 import { Pencil, Replace } from 'lucide-react';
 import { getCatalogItem } from '../../../catalog/registry';
-import { itemName, itemSlots } from '../../../render3d/edit/finishes';
+import { finishRows, itemName } from '../../../render3d/edit/finishes';
 import { useProjectStore } from '../../../state/projectStore';
-import { useViewStore } from '../../../state/viewStore';
 import type { Floor, ParamSpec, PlacedItem, Transform } from '../../../types/model';
 import { MaterialField } from '../../materials/MaterialField';
 import { Button, NumberField, Section, SelectField, TextField, ToggleField } from '../../ui';
-import { startReplacing } from '../itemActions';
+import { editCustomObject, startReplacing } from '../itemActions';
 import { LengthField } from './LengthField';
 
 export function ItemProperties({ floor, item }: { floor: Floor; item: PlacedItem }) {
@@ -17,7 +16,7 @@ export function ItemProperties({ floor, item }: { floor: Floor; item: PlacedItem
 
   const def = item.source.kind === 'catalog' ? getCatalogItem(item.source.catalogItemId) : undefined;
   const params = def?.build.kind === 'parametric' ? def.build.params : [];
-  const slots = itemSlots(item, doc.customObjects);
+  const finishes = finishRows(item, doc.customObjects);
   const { position, rotationY, scale } = item.transform;
   const degrees = ((Math.round((rotationY * 180) / Math.PI) % 360) + 360) % 360;
 
@@ -30,21 +29,21 @@ export function ItemProperties({ floor, item }: { floor: Floor; item: PlacedItem
             <Replace size={14} /> Replace
           </Button>
           {item.source.kind === 'custom' && (
-            <Button className="flex-1" data-testid="prop-edit-custom" onClick={() => useViewStore.getState().setMode('objects')}>
+            <Button className="flex-1" data-testid="prop-edit-custom" onClick={() => editCustomObject(item)}>
               <Pencil size={14} /> Edit in Object Studio
             </Button>
           )}
         </div>
       </Section>
-      {slots.length > 0 && (
+      {finishes.length > 0 && (
         <Section title="Materials">
-          {slots.map((s, i) => (
+          {finishes.map((s, i) => (
             <MaterialField
-              key={s.key}
+              key={s.keys[0]}
               label={s.label}
-              testid={i === 0 ? 'prop-material' : `prop-material-${s.key}`}
+              testid={i === 0 ? 'prop-material' : `prop-material-${s.keys[0]}`}
               value={s.materialId}
-              onChange={(id) => set({ materialOverrides: { ...item.materialOverrides, [s.key]: id } })}
+              onChange={(id) => set({ materialOverrides: { ...item.materialOverrides, ...Object.fromEntries(s.keys.map((k) => [k, id])) } })}
             />
           ))}
         </Section>

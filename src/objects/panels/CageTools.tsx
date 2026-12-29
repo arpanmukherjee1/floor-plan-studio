@@ -3,9 +3,9 @@ import { Check } from 'lucide-react';
 import type { CustomPart } from '../../types/model';
 import { cageOf, type EditCage } from '../geometry/cage';
 import {
-  bevelFaces, deleteElements, extrudeFaces, fillHole, insetFaces, loopCut, selectedEdges, toggleCrease, type CageMode,
+  bevelFaces, deleteElements, extrudeFaces, fillHole, insetFaces, loopCut, selectedEdges, sewSeam, toggleCrease, type CageMode,
 } from '../geometry/cageOps';
-import { patchPart, saveCage } from '../state/objectActions';
+import { addPiping, patchPart, saveCage } from '../state/objectActions';
 import { useStudioStore } from '../state/studioStore';
 import { NumberField, Section, Segmented, Slider, TextButton, useLengthUnit } from './controls';
 
@@ -65,6 +65,8 @@ export function CageTools({ part }: { part: CustomPart }) {
             Loop cut
           </TextButton>
           <TextButton testid="cage-crease" disabled={!edges.length} onClick={() => run(toggleCrease(cage, edges))}>Sharp edge</TextButton>
+          <TextButton testid="cage-seam" title="Pull the edges into the padding, like a sewn channel" disabled={!edges.length} onClick={() => run(sewSeam(cage, edges, amount))}>Sewn seam</TextButton>
+          <TextButton testid="cage-piping" title="Add a cord along the edges" disabled={!edges.length} onClick={() => addPiping(part, edges)}>Piping</TextButton>
           <TextButton testid="cage-fill" disabled={cageMode !== 'edge' || cageSelection.size !== 1} onClick={() => run(fillHole(cage, [...cageSelection][0]), [])}>Fill hole</TextButton>
           <TextButton testid="cage-delete" disabled={!cageSelection.size} onClick={() => run(deleteElements(cage, cageMode, cageSelection), [])}>Delete</TextButton>
         </div>

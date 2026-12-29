@@ -8,12 +8,13 @@ import {
   boxSurface, cylinderSurface, extrudeSurface, heldBoxCage, latheSurface, sphereSurface, torusSurface, turnedCage,
 } from './geometry/shapes';
 import type { Surface } from './geometry/surface';
+import { wrinkled } from './geometry/wrinkle';
 import { smoothNormals, triangulate, type Axis } from './geometry/triangulate';
 
 /**
  * CustomPart -> geometry, centred on the part's origin, UVs in metres. Pure.
  *
- *   shape -> polygons -> (Catmull-Clark) -> triangles + UVs -> taper/twist/bend -> normals
+ *   shape -> polygons -> (Catmull-Clark) -> wrinkles -> triangles + UVs -> taper/twist/bend -> normals
  *
  * What `bevel` and `subdivision` mean depends on the shape:
  *  - box, cylinder, cone: bevel = rounded edge radius. With subdivision the cage is held `bevel`
@@ -24,12 +25,14 @@ import { smoothNormals, triangulate, type Axis } from './geometry/triangulate';
 
 export type PartShapeInput = Pick<
   CustomPart,
-  'shape' | 'size' | 'bevel' | 'subdivision' | 'taper' | 'twist' | 'bend' | 'profile' | 'mesh'
+  'shape' | 'size' | 'bevel' | 'subdivision' | 'taper' | 'twist' | 'bend' | 'profile' | 'mesh' | 'wrinkle' | 'texture'
 >;
 
-export function buildPart(part: PartShapeInput, uvOffset: readonly [number, number] = [0, 0]): BufferGeometry {
+/** `seed` varies what should differ between parts: the start in a wood texture (`uvOffset`) and the wrinkles. */
+export function buildPart(part: PartShapeInput, uvOffset: readonly [number, number] = [0, 0], seed = 1): BufferGeometry {
   const { size } = part;
-  const surface = shapeSurface(part);
+  let surface = shapeSurface(part);
+  if (part.wrinkle && part.subdivision) surface = wrinkled(surface, part.wrinkle, seed);
   const sides = [size.x, size.y, size.z];
   let tris = triangulate(surface, sides.indexOf(Math.max(...sides)) as Axis);
   if (isDeformed(part)) {
@@ -41,10 +44,23 @@ export function buildPart(part: PartShapeInput, uvOffset: readonly [number, numb
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(tris.positions), 3));
   g.setAttribute('normal', new BufferAttribute(smoothNormals(tris.positions, surface.smoothAngle), 3));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(tris.uvs.map((v, i) => v + uvOffset[i % 2])), 2));
+  g.setAttribute('uv', new BufferAttribute(placeTexture(tris.uvs, uvOffset, part.texture), 2));
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
+}
+
+/** Metric UVs through the part's own texture placement. Scale 2 = the picture is twice as large. */
+function placeTexture(uvs: number[], offset: readonly [number, number], t: PartShapeInput['texture']): Float32Array {
+  const { scale, rotation, x, y } = t ?? { scale: 1, rotation: 0, x: 0, y: 0 };
+  const c = Math.cos(rotation) / scale, s = Math.sin(rotation) / scale;
+  const out = new Float32Array(uvs.length);
+  for (let i = 0; i < uvs.length; i += 2) {
+    const u = uvs[i] - x, v = uvs[i + 1] - y;
+    out[i] = u * c + v * s + offset[0];
+    out[i + 1] = v * c - u * s + offset[1];
+  }
+  return out;
 }
 
 /** Shapes that can be open sheets and need both sides drawn. */

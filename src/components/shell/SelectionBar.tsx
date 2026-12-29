@@ -1,12 +1,12 @@
 // Bottom bar of the 3D view: actions for the selected item, or a hint about what a click will do.
-import { Copy, Replace, RotateCcw, RotateCw, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Copy, Pencil, Replace, RotateCcw, RotateCw, Trash2, TriangleAlert, X } from 'lucide-react';
 import { findMaterial } from '../../catalog/materials';
 import { useEditStore } from '../../render3d/edit/editStore';
 import { finishTarget, itemName, targetLabel } from '../../render3d/edit/finishes';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
-import { deleteSelection, duplicateSelection, rotateSelection, startReplacing } from '../panels/itemActions';
+import { deleteSelection, duplicateSelection, editCustomObject, rotateSelection, startReplacing } from '../panels/itemActions';
 import { usePanelStore } from '../panels/panelStore';
 import { Button, IconButton } from '../ui';
 import { Hint } from './Walkthrough3DControls';
@@ -47,6 +47,11 @@ export function SelectionBar() {
           <IconButton label="Duplicate (Ctrl+D)" data-testid="sel-duplicate" onClick={duplicateSelection}>
             <Copy size={16} />
           </IconButton>
+          {item.source.kind === 'custom' && (
+            <IconButton label="Edit in Object Studio" data-testid="sel-edit-custom" onClick={() => editCustomObject(item)}>
+              <Pencil size={16} />
+            </IconButton>
+          )}
           <IconButton label="Replace with another item" data-testid="sel-replace" onClick={() => startReplacing(item.id)}>
             <Replace size={16} />
           </IconButton>

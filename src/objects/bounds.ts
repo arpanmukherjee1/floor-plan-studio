@@ -35,6 +35,26 @@ export function partsExtents(parts: CustomPart[]): Extents {
   return { min: pick(Math.min, 'min'), max: pick(Math.max, 'max') };
 }
 
+/** Ceiling height wall and ceiling items are modelled for; `itemElevation` corrects for other rooms. */
+export const NOMINAL_CEILING = 2.7;
+const WALL_CENTRE = 1.5;
+
+/**
+ * How far a placed object is raised from where it was modelled, so `transform.y = 0` puts it where it
+ * belongs: lamps touch the ceiling, wall pieces hang at eye level. Part of the object, like `mountHeight`.
+ */
+export function mountLift(o: CustomObject): number {
+  if (o.mount !== 'ceiling' && o.mount !== 'wall') return 0;
+  const { min, max } = partsExtents(o.parts.filter((p) => !p.hidden));
+  return o.mount === 'ceiling' ? NOMINAL_CEILING - max[1] : WALL_CENTRE - (min[1] + max[1]) / 2;
+}
+
+/** Top of the object at a point (object-local), for small things set on it. 0 = nothing there. */
+export function surfaceHeightAt(o: CustomObject, x: number, z: number): number {
+  const over = o.parts.filter((p) => !p.hidden).map(partExtents).filter(({ min, max }) => x >= min[0] && x <= max[0] && z >= min[2] && z <= max[2]);
+  return Math.max(0, ...over.map((e) => e.max[1]));
+}
+
 /** Size of the object around its own origin (origin = footprint centre), for plan symbols and picking. */
 export function customObjectSize(o: CustomObject | undefined): { w: number; d: number; h: number } {
   const { min, max } = partsExtents((o?.parts ?? []).filter((p) => !p.hidden));

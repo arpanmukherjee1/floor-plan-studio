@@ -26,7 +26,7 @@ export async function buildExportScene(project: Project): Promise<Group> {
     shellGroup.position.y = floor.elevation;
     fg.add(shellGroup);
 
-    fg.add(...(await buildExportItems(floor, materials)));
+    fg.add(...(await buildExportItems(floor, materials, project.customObjects)));
     root.add(fg);
   }
   await texturesReady();

@@ -12,29 +12,29 @@ import { ShadowFloor } from './ShadowFloor';
  * make a penumbra and darken the floor under the object. Position in units of the object's reach.
  */
 const SOFTBOXES: { at: [number, number, number]; power: number }[] = [
-  { at: [-1.1, 2.4, 1.5], power: 0.5 },
-  { at: [-0.7, 2.5, 1.5], power: 0.42 },
-  { at: [-1.5, 2.3, 1.6], power: 0.42 },
-  { at: [-1.0, 2.5, 1.0], power: 0.42 },
-  { at: [-1.2, 2.3, 2.0], power: 0.42 },
-  { at: [0.9, 2.6, 0.5], power: 0.28 },
-  { at: [-0.4, 2.8, -0.9], power: 0.28 },
-  { at: [0.1, 2.8, 0.3], power: 0.34 },
+  { at: [-1.0, 2.5, 1.35], power: 0.39 },
+  { at: [-0.55, 2.6, 1.5], power: 0.33 },
+  { at: [-1.4, 2.35, 1.45], power: 0.33 },
+  { at: [-0.85, 2.6, 0.85], power: 0.33 },
+  { at: [-1.05, 2.35, 1.85], power: 0.33 },
+  { at: [0.55, 2.7, 0.75], power: 0.22 },
+  { at: [-0.35, 2.8, -0.5], power: 0.22 },
+  { at: [0.05, 2.8, 0.25], power: 0.27 },
 ];
 
 /** Photo-studio light: large overhead softbox, side strips for reflections, seamless floor. */
 export function StudioLighting({ object, dark, grid }: { object: CustomObject; dark: boolean; grid: boolean }) {
   // size of the shadow frustum follows the object, so small things get sharp enough shadows
-  const reach = useMemo(() => {
+  const { reach, back } = useMemo(() => {
     const { min, max } = partsExtents(object.parts.filter((p) => !p.hidden));
-    return Math.max(0.35, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.75);
+    return { reach: Math.max(0.35, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.75), back: min[2] };
   }, [object.parts]);
   const r = Math.ceil(reach * 4) / 4; // steps, so dragging doesn't rebuild the light every frame
   const backdrop = dark ? '#58595c' : '#e4e2de';
   return (
     <>
       <color attach="background" args={[backdrop]} />
-      <Environment resolution={256} files={assetUrl('hdri/suburban_garden_1k.hdr')} environmentIntensity={0.8}>
+      <Environment resolution={256} files={assetUrl('hdri/suburban_garden_1k.hdr')} environmentIntensity={0.7}>
         {/* a grey tent hides most of the garden; what is left gives reflections some life */}
         <mesh scale={60}>
           <sphereGeometry args={[1, 32, 16]} />
@@ -52,8 +52,8 @@ export function StudioLighting({ object, dark, grid }: { object: CustomObject; d
           intensity={power}
           color="#fff3e3"
           castShadow
-          shadow-mapSize={[1024, 1024]}
-          shadow-radius={8}
+          shadow-mapSize={[512, 512]} // coarse on purpose: the blur spans more of the floor
+          shadow-radius={11}
           shadow-bias={-0.0004}
           shadow-normalBias={0.008}
           shadow-camera-left={-r * 1.5}
@@ -65,7 +65,7 @@ export function StudioLighting({ object, dark, grid }: { object: CustomObject; d
         />
       ))}
 
-      <ShadowFloor opacity={dark ? 0.75 : 0.62} />
+      {object.mount !== 'ceiling' && <ShadowFloor opacity={dark ? 0.75 : 0.62} behind={object.mount === 'wall' ? back : undefined} />}
       {grid && (
         <Grid
           position={[0, 0.0012, 0]}

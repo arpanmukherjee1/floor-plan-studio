@@ -4,10 +4,10 @@ import { findMaterial } from '../../catalog/materials';
 import { getRepository } from '../../persistence/repo';
 import { useProjectStore } from '../../state/projectStore';
 import type { Id, MaterialCategory, MaterialDef, TextureRef } from '../../types/model';
-import { ColorField, SelectField, Slider } from '../panels/controls';
-import { copyMaterial, isBuiltin, TEXTURE_SETS, type Pbr } from './materialActions';
+import { ColorField, SelectField, Slider, TextButton } from '../panels/controls';
+import { copyMaterial, isBuiltin, lookup, TEXTURE_SETS, type Pbr } from './materialActions';
 import { MaterialSwatch } from './MaterialSwatch';
-import { uploadTexture } from './uploadTexture';
+import { reliefFromUpload, uploadPhoto, uploadRelief } from './uploadTexture';
 
 const CATEGORIES: MaterialCategory[] = ['wood', 'fabric', 'metal', 'stone', 'tile', 'paint', 'glass', 'plant', 'other'];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -28,18 +28,22 @@ export function MaterialEditor({ materialId, onChange }: { materialId: Id; onCha
     if (isBuiltin(def.id)) onChange?.(copyMaterial(def.id, change));
     else useProjectStore.getState().updateMaterial(def.id, change);
   };
-  const pbr = (change: Partial<Pbr>) => patch({ pbr: { ...p, ...change } });
+  // from the store, not this render: an upload finishes after other settings may have changed
+  const pbr = (change: Partial<Pbr>) => patch({ pbr: { ...p, ...lookup(def.id)?.pbr, ...change } });
   const color = (baseColor: string) => patch({ flatColor: baseColor, pbr: { ...p, baseColor } });
-  const upload = async (key: 'map' | 'normalMap' | 'roughnessMap', file: File) => {
+  const attempt = async (job: () => Promise<Partial<Pbr>>) => {
     setError('');
     try {
-      const ref = await uploadTexture(file);
-      // the relief of a bundled photo has nothing to do with the user's own picture
-      pbr(key === 'map' ? { map: ref, textureSet: undefined, tint: false } : { [key]: ref });
+      pbr(await job());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed');
     }
   };
+  const uploadColour = (file: File) => attempt(async () => {
+    const { ref, seamless } = await uploadPhoto(file);
+    // the relief of a bundled photo has nothing to do with the user's own picture
+    return { map: ref, textureSet: undefined, normalMap: undefined, roughnessMap: undefined, tint: false, mirrorRepeat: !seamless };
+  });
   const hasPhoto = !!(p.textureSet || p.map);
   const hasMaps = hasPhoto || !!(p.normalMap || p.roughnessMap);
   const glass = !!def.transparent;
@@ -74,24 +78,26 @@ export function MaterialEditor({ materialId, onChange }: { materialId: Id; onCha
         }}
       />
       <div className="my-1 grid grid-cols-3 gap-1.5">
-        <TextureSlot label="Colour" testid="upload-map" value={p.map} onFile={(f) => void upload('map', f)} onClear={() => pbr({ map: undefined })} />
-        <TextureSlot label="Relief" testid="upload-normal" value={p.normalMap} onFile={(f) => void upload('normalMap', f)} onClear={() => pbr({ normalMap: undefined })} />
-        <TextureSlot label="Roughness" testid="upload-roughness" value={p.roughnessMap} onFile={(f) => void upload('roughnessMap', f)} onClear={() => pbr({ roughnessMap: undefined })} />
+        <TextureSlot label="Colour" testid="upload-map" value={p.map} onFile={(f) => void uploadColour(f)} onClear={() => pbr({ map: undefined })} />
+        <TextureSlot label="Relief" testid="upload-normal" value={p.normalMap} hint="Upload a normal map, or any photo: light areas are raised, dark ones sink in" onFile={(f) => void attempt(async () => ({ normalMap: await uploadRelief(f) }))} onClear={() => pbr({ normalMap: undefined })} />
+        <TextureSlot label="Roughness" testid="upload-roughness" value={p.roughnessMap} onFile={(f) => void attempt(async () => ({ roughnessMap: (await uploadPhoto(f)).ref }))} onClear={() => pbr({ roughnessMap: undefined })} />
       </div>
       {error && <p data-testid="material-error" className="text-xs text-red-500">{error}</p>}
 
+      {p.map && !p.normalMap && (
+        <TextButton testid="relief-from-photo" onClick={() => void attempt(async () => ({ normalMap: await reliefFromUpload(p.map!), normalScale: 0.6 }))}>Make relief from the photo</TextButton>
+      )}
+
       {hasMaps && (
         <>
-          <Slider label="Tile size" testid="material-tile" min={0.05} max={4} step={0.05} value={p.tileSize ?? 1} onChange={(tileSize) => pbr({ tileSize })} format={(v) => `${v.toFixed(2)} m`} />
+          <Slider label="Photo width" testid="material-tile" min={0.02} max={4} step={0.01} value={p.tileSize ?? 1} onChange={(tileSize) => pbr({ tileSize })} format={(v) => `${v.toFixed(2)} m`} />
           <Slider label="Rotation" testid="material-rotation" min={0} max={360} step={5} value={p.textureRotation ?? 0} onChange={(textureRotation) => pbr({ textureRotation })} format={(v) => `${v}°`} />
-          <Slider label="Relief" testid="material-normal" min={0} max={2} step={0.05} value={p.normalScale ?? 1} onChange={(normalScale) => pbr({ normalScale })} />
+          <Slider label="Relief" testid="material-normal" min={0} max={3} step={0.05} value={p.normalScale ?? 1} onChange={(normalScale) => pbr({ normalScale })} />
+          <Check label="Mirror every other repeat (hides joints)" testid="material-mirror" checked={!!p.mirrorRepeat} onChange={(mirrorRepeat) => pbr({ mirrorRepeat })} />
         </>
       )}
       {hasPhoto && (
-        <label className="flex items-center gap-2 py-0.5 text-xs">
-          <input type="checkbox" data-testid="material-tint" checked={!!p.tint} onChange={(e) => pbr({ tint: e.target.checked })} className="accent-sky-500" />
-          Tint the photo with the colour
-        </label>
+        <Check label="Tint the photo with the colour" testid="material-tint" checked={!!p.tint} onChange={(tint) => pbr({ tint })} />
       )}
       <Slider label="Roughness" testid="material-roughness" min={0} max={1} step={0.01} value={p.roughness} onChange={(roughness) => pbr({ roughness })} />
       <Slider label="Metal" testid="material-metalness" min={0} max={1} step={0.01} value={p.metalness} onChange={(metalness) => pbr({ metalness })} />
@@ -110,7 +116,7 @@ export function MaterialEditor({ materialId, onChange }: { materialId: Id; onCha
         label="Glow"
         testid="material-emissive"
         min={0}
-        max={4}
+        max={6}
         step={0.05}
         value={p.emissiveIntensity ?? 0}
         onChange={(emissiveIntensity) => pbr({ emissiveIntensity, emissive: !p.emissive || p.emissive === BLACK ? p.baseColor : p.emissive })}
@@ -120,7 +126,16 @@ export function MaterialEditor({ materialId, onChange }: { materialId: Id; onCha
   );
 }
 
-function TextureSlot({ label, value, onFile, onClear, testid }: { label: string; value?: TextureRef; onFile: (f: File) => void; onClear: () => void; testid: string }) {
+function Check({ label, checked, onChange, testid }: { label: string; checked: boolean; onChange: (v: boolean) => void; testid: string }) {
+  return (
+    <label className="flex items-center gap-2 py-0.5 text-xs">
+      <input type="checkbox" data-testid={testid} checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-sky-500" />
+      {label}
+    </label>
+  );
+}
+
+function TextureSlot({ label, hint, value, onFile, onClear, testid }: { label: string; hint?: string; value?: TextureRef; onFile: (f: File) => void; onClear: () => void; testid: string }) {
   const input = useRef<HTMLInputElement>(null);
   const src = useTextureUrl(value);
   return (
@@ -128,7 +143,7 @@ function TextureSlot({ label, value, onFile, onClear, testid }: { label: string;
       <div className="relative">
         <button
           type="button"
-          title={`Upload ${label.toLowerCase()} image`}
+          title={hint ?? `Upload ${label.toLowerCase()} image`}
           onClick={() => input.current?.click()}
           className="flex h-14 w-full items-center justify-center overflow-hidden rounded border border-dashed border-neutral-300 hover:border-sky-500 dark:border-neutral-600"
         >

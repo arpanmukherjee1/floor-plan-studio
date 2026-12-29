@@ -38,8 +38,10 @@ and is referenced by id.
 - **Item objects.** `buildItemObject` makes the one three.js object used by the live view, the GLB export and the thumbnails.
   The group carries `userData.ref`, every mesh `userData.slot`.
 - **Item height.** `catalog/placement.ts` `itemElevation` is the only place that works it out. `y = 0` always means "where it
-  belongs": wall and ceiling items have their height baked in, small `surface` items rest on the furniture below them.
-- **Lamps.** `getFixture(catalogId)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local. `lighting/` renders it.
+  belongs": wall and ceiling items have their height baked in, small `surface` items rest on the furniture below them. Custom objects
+  follow the same rule through `objects/bounds.ts` (`mountLift`, `surfaceHeightAt`).
+- **Lamps.** `getFixture(item, …)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local: catalog lamps carry it in their
+  definition, custom objects get it from parts with a glowing material (`objects/glow.ts`). `lighting/` renders it.
 - **Wall faces.** `left` is the +perp side of start->end (`geometry/walls.ts`). Unset finish = automatic: room-facing sides
   get interior paint, the rest the site's facade material.
 - **Shell.** `buildShell(floor, options)` turns a storey into nodes of `{ ref, position, parts: [{ geometry, materialId, surface }] }`.

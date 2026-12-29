@@ -1,8 +1,10 @@
+import { useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useProjectStore } from '../../state/projectStore';
 import { useIsDark } from '../../render2d/colors';
 import type { CustomObject } from '../../types/model';
 import { CustomObject3D } from '../CustomObject3D';
+import { selectGrouped } from '../state/objectActions';
 import { useStudioStore } from '../state/studioStore';
 import { CageEditor3D } from './CageEditor3D';
 import { PartGizmo } from './PartGizmo';
@@ -14,6 +16,7 @@ import { StudioEffects, StudioLighting } from './StudioLighting';
 export function StudioViewport({ object }: { object: CustomObject }) {
   const materials = useProjectStore((s) => s.doc.materials);
   const { selected, select, showGrid, scope } = useStudioStore();
+  const lastClick = useRef(0);
   const parts = object.parts.filter((p) => selected.includes(p.id));
   const cagePart = scope === 'cage' && parts.length === 1 && parts[0].shape === 'mesh' ? parts[0] : null;
 
@@ -26,7 +29,7 @@ export function StudioViewport({ object }: { object: CustomObject }) {
         gl={{ antialias: false, powerPreference: 'high-performance' }}
         onPointerMissed={(e) => e.type === 'click' && !cagePart && select([])}
       >
-        <StudioCamera />
+        <StudioCamera object={object} />
         <StudioLighting object={object} dark={useIsDark()} grid={showGrid} />
         <CustomObject3D
           object={object}
@@ -35,13 +38,17 @@ export function StudioViewport({ object }: { object: CustomObject }) {
           onPartClick={(id, e) => {
             if (cagePart || e.delta > 4) return;
             e.stopPropagation();
-            select([id], e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey);
+            const add = e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey;
+            // a click takes the whole group, a double click the part inside it
+            if (e.timeStamp - lastClick.current < 350) select([id]);
+            else selectGrouped([id], add);
+            lastClick.current = e.timeStamp;
           }}
         />
         {cagePart ? <CageEditor3D part={cagePart} /> : (
           <>
             <SelectionOutline parts={parts} />
-            <PartGizmo parts={parts.filter((p) => !p.hidden)} />
+            <PartGizmo parts={parts.filter((p) => !p.hidden)} others={object.parts.filter((p) => !p.hidden && !parts.includes(p))} />
           </>
         )}
         <StudioEffects />

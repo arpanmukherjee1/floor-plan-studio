@@ -69,9 +69,9 @@ function closeStudioLater(): void {
 }
 
 /** Point the camera along `view` and back off until the box fills the frame. */
-function frame(camera: PerspectiveCamera, box: Box3, view: Vector3): void {
+export function frame(camera: PerspectiveCamera, box: Box3, view: Vector3): void {
   const centre = box.getCenter(new Vector3());
-  const tan = Math.tan((FOV * Math.PI) / 360) * 0.92;
+  const tan = Math.tan((camera.fov * Math.PI) / 360) * 0.92;
   const corners = Array.from({ length: 8 }, (_, i) =>
     new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z),
   );
@@ -83,7 +83,7 @@ function frame(camera: PerspectiveCamera, box: Box3, view: Vector3): void {
   // centre the silhouette, then take the distance the tightest corner needs
   const mid = (k: 'x' | 'y') => (Math.min(...local.map((c) => c[k])) + Math.max(...local.map((c) => c[k]))) / 2;
   const [mx, my] = [mid('x'), mid('y')];
-  const distance = Math.max(...local.map((c) => c.z + Math.max(Math.abs(c.x - mx), Math.abs(c.y - my)) / tan));
+  const distance = Math.max(...local.map((c) => c.z + Math.max(Math.abs(c.x - mx) / camera.aspect, Math.abs(c.y - my)) / tan));
   camera.position.copy(centre).addScaledVector(view.clone().normalize(), distance);
   camera.translateX(mx);
   camera.translateY(my);

@@ -7,7 +7,8 @@ import { ProfileEditor } from './panels/ProfileEditor';
 import { Toolbar } from './panels/Toolbar';
 import { createFromTemplate, currentObject, refreshThumbnail, useCurrentObject } from './state/objectActions';
 import { useStudioStore } from './state/studioStore';
-import { TEMPLATES } from './templates';
+import { objectThumbnail } from './preview/previews';
+import { objectFromTemplate, TEMPLATES } from './templates';
 import { useStudioShortcuts } from './useStudioShortcuts';
 import { StudioViewport } from './viewport/StudioViewport';
 
@@ -19,6 +20,10 @@ export function ObjectStudio() {
   useEffect(() => {
     // for e2e and snapshots
     registerDebug('studioTemplate', (id) => createFromTemplate(TEMPLATES.find((t) => t.id === id)!));
+    registerDebug('templatePicture', (id) => {
+      const { object, materials } = objectFromTemplate(TEMPLATES.find((t) => t.id === id)!);
+      return objectThumbnail(object, materials);
+    });
     registerDebug('studioObject', () => currentObject() ?? null);
     registerDebug('studioSet', (patch) => useStudioStore.setState(patch as object));
     // leaving through the top bar skips Save, so keep the library picture current here
