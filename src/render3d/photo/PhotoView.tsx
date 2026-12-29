@@ -59,7 +59,9 @@ function PhotoStageView() {
         (stage, n) => {
           if (stopped) return;
           cameraBridge.photoSamples = stage === 'rendering' || stage === 'done' ? n : cameraBridge.photoSamples;
-          set(stage === 'cleaning' ? { stage } : { stage, done: n });
+          const shown = usePhotoStore.getState();
+          const done = stage === 'cleaning' ? shown.done : n;
+          if (stage !== shown.stage || done !== shown.done) set({ stage, done }); // progress comes many times a second
         },
         (message) => !stopped && set({ stage: 'failed', message }),
       ).catch((e: unknown) => {

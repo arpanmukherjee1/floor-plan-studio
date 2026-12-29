@@ -7,7 +7,7 @@
  * copy taken around half time: grain changes between the two, shadows and reflections stay.
  *
  * Steps: `prepare` (lighting and its noise), `settle` (even out the noise estimate, tame stray bright pixels),
- * `blur` several times, `outline` (pixels mixing two surfaces take their light from both).
+ * `blur` several times, `outline` (pixels mixing two surfaces keep to the light of both).
  */
 
 /** What the tracer accumulates, straight from its storage textures. */
@@ -175,20 +175,23 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(p >= size)) { return; }
   let s0 = surfaceAt(p);
   let c0 = textureLoad(input, p, 0);
-  let l0 = lum(c0.rgb);
+  // Along an outline only few pixels are alike, so grain survives there. Their light lies between that of the
+  // surfaces on either side, two pixels away.
   var support = 0.0;
-  var sum = c0.rgb;
-  var total = 1.0;
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
-    let q = p + vec2i(x, y);
-    if ((x == 0 && y == 0) || any(q < vec2i(0)) || any(q >= size)) { continue; }
-    support += alike(s0, surfaceAt(q));
-    let c = textureLoad(input, q, 0);
-    let w = exp(-abs(lum(c.rgb) - l0) / (3.0 * c0.a + 0.02 * l0 + 1e-4));
-    sum += c.rgb * w * 4.0;
-    total += w * 4.0;
+  var low = vec3f(1e9);
+  var high = vec3f(0.0);
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+    if (x == 0 && y == 0) { continue; }
+    let q = clamp(p + vec2i(x, y), vec2i(0), size - 1);
+    if (max(abs(x), abs(y)) == 1) { support += alike(s0, surfaceAt(q)); continue; }
+    let beyond = clamp(q + vec2i(x, y) / 2, vec2i(0), size - 1);
+    if (alike(surfaceAt(q), surfaceAt(beyond)) < 0.8) { continue; } // on an outline itself
+    let c = textureLoad(input, q, 0).rgb;
+    low = min(low, c);
+    high = max(high, c);
   } }
-  let light = mix(sum / total, c0.rgb, smoothstep(0.5, 2.0, support));
+  let mixed = select(c0.rgb, clamp(c0.rgb, low, high), high.r > 0.0);
+  let light = mix(mixed, c0.rgb, smoothstep(1.0, 3.5, support));
   textureStore(result, p, vec4f(light * tint(s0), 1.0));
 }
 `;

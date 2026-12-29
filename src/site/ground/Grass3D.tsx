@@ -108,6 +108,7 @@ function buildPatches({ focus, blocked, zones, everywhere }: Grass3DProps): Inst
       mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(colors), 3);
       mesh.count = total;
       mesh.userData.total = total;
+      mesh.userData.lod = true;
       mesh.boundingSphere = new Sphere(new Vector3(mid.x, GROUND_Y, mid.y), PATCH * 0.75);
       mesh.receiveShadow = true;
       mesh.raycast = () => {}; // clicks go to the ground and zones beneath

@@ -14,7 +14,7 @@ export default defineConfig({
       'three', 'three/webgpu', 'three/tsl', 'three-gpu-pathtracer/webgpu', 'postprocessing', 'n8ao',
       'three-gpu-pathtracer/src/objects/PhysicalCamera.js',
       'three-gpu-pathtracer/src/webgpu/nodes/structs.wgsl.js',
-      'three-mesh-bvh', 'three-mesh-bvh/webgpu',
+      'three-mesh-bvh', 'three-mesh-bvh/webgpu', 'three-mesh-bvh/worker',
     ],
   },
   server: {

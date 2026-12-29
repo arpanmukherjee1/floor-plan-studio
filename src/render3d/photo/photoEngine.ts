@@ -2,11 +2,13 @@
  * Runs the WebGPU path tracer on a canvas. Loaded on demand by PhotoView; knows nothing about React.
  * Follows the live camera, restarts when the camera or scene changes, and reports progress.
  */
-import { ACESFilmicToneMapping, InstancedMesh, Mesh, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Scene } from 'three';
+import { ACESFilmicToneMapping, InstancedMesh, Mesh, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { WebGPUPathTracer, type OIDNDenoiser } from 'three-gpu-pathtracer/webgpu';
 import { PhysicalCamera } from 'three-gpu-pathtracer/src/objects/PhysicalCamera.js';
 import { acceleratedRaycast } from 'three-mesh-bvh';
+import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
+import BVHWorker from 'three-mesh-bvh/src/workers/generateMeshBVH.worker.js?worker';
 import type { CameraSetting } from '../lighting/exposure';
 import { inView, stillCovered, type Viewpoint } from './inView';
 import { aimAtWindows } from './lightSampling';
@@ -40,6 +42,13 @@ async function bufferLimits(): Promise<Record<string, number>> {
   return { maxStorageBufferBindingSize: limits.maxStorageBufferBindingSize, maxBufferSize: limits.maxBufferSize };
 }
 
+/** Builds search trees off the main thread. The package's own worker address gets lost in Vite's bundling. */
+class TreeWorker extends GenerateMeshBVHWorker {
+  getWorker(): Worker {
+    return new BVHWorker();
+  }
+}
+
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 export class PhotoEngine {
@@ -60,6 +69,7 @@ export class PhotoEngine {
   ) {
     this.denoiser = new PhotoDenoiser(renderer, tracer);
     tracer.maxBounces = MAX_BOUNCES;
+    tracer.setBVHWorker(TreeWorker);
     tracer.filterGlossyFactor = 1;
     tracer.targetFrameTime = 60; // the picture matters more than a fluid page here
     tracer.addEventListener('progress', (e) => {
@@ -116,7 +126,15 @@ export class PhotoEngine {
     aimAtWindows(this.tracer, sky);
     await this.tracer.setScene(this.built.scene, this.camera);
     previous?.dispose();
+    this.freeTextures();
     this.checkSize();
+  }
+
+  /** The tracer has copied every texture into one atlas; the single ones would only take up hundreds of megabytes. */
+  private freeTextures(): void {
+    const { textures } = (this.tracer as unknown as { _shadingModel: { textures: Texture[] } })._shadingModel;
+    const store = (this.renderer as unknown as { _textures?: { _destroyTexture?: (t: Texture) => void } })._textures;
+    textures.forEach((t) => store?._destroyTexture?.(t));
   }
 
   /** The camera left the part of the garden that was collected. */
@@ -179,7 +197,9 @@ export class PhotoEngine {
     setTimeout(() => {
       this.tracer.dispose();
       this.denoiser.dispose();
+      const { device } = this.renderer.backend as unknown as { device?: GPUDevice };
       this.renderer.dispose();
+      device?.destroy(); // now rather than when the garbage collector gets to it: this is close to a gigabyte
       this.built?.dispose();
     }, 500);
   }

@@ -2,10 +2,11 @@
  * Copies the live scene into one the path tracer understands: helpers left out, alpha glass turned into real
  * glass, leaves that let light through, the sun given its true (slightly soft) size, and the room's white balance
  * baked into the lights. Grass and far trees out of view are left out: they are most of the memory and time.
- * Geometry and textures are shared with the live scene, never modified.
+ * Geometry data and textures are shared with the live scene, never modified.
  */
 import {
   Box3,
+  BufferGeometry,
   Color,
   DataTexture,
   DataUtils,
@@ -23,7 +24,6 @@ import {
   RGBAFormat,
   Scene,
   Vector3,
-  type BufferGeometry,
   type Material,
   type Object3D,
   type Texture,
@@ -65,6 +65,7 @@ export function buildPhotoScene(live: Scene, balance: Balance, inView: InView): 
       // Plants that cast no shadow only matter where they can be seen.
       const copy = (o instanceof InstancedMesh && !o.castShadow ? seenInstances(o, inView, owned) : o.clone(false)) as Mesh<BufferGeometry, Material | Material[]> | null;
       if (!copy) return;
+      copy.geometry = ownGeometry(o.geometry);
       copy.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material as Material);
       copy.matrixAutoUpdate = false;
       copy.matrix.copy(o.matrixWorld);
@@ -85,6 +86,25 @@ export function buildPhotoScene(live: Scene, balance: Balance, inView: InView): 
   }
   return { scene, dispose: () => owned.forEach((d) => d.dispose()) };
 }
+
+const geometries = new WeakMap<BufferGeometry, BufferGeometry>();
+
+/**
+ * The tracer sorts the index and adds tangents, which would make the live view compile its shaders again. So it gets
+ * its own shell around the same data, kept for the next time because its search tree takes long to build.
+ */
+function ownGeometry(live: BufferGeometry): BufferGeometry {
+  const known = geometries.get(live);
+  if (known && known.attributes.position === live.attributes.position && known.userData.version === positionVersion(live)) return known;
+  const own = new BufferGeometry();
+  Object.assign(own.attributes, live.attributes);
+  own.index = live.index?.clone() ?? null;
+  own.groups = live.groups;
+  own.userData.version = positionVersion(live);
+  geometries.set(live, own);
+  return own;
+}
+const positionVersion = ({ attributes: { position } }: BufferGeometry) => ('version' in position ? position.version : position.data.version);
 
 const isGlass = (m: Material) => m.userData.transmission != null;
 /** Leaves: marked by `site/planting`, or by name in the plant scans. */
