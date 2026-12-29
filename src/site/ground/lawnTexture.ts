@@ -17,7 +17,8 @@ export function lawnTexture(): Texture {
   if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = PX;
-  const ctx = canvas.getContext('2d')!;
+  // kept in normal memory: a canvas on the graphics card turns blank when the card resets
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = 'hsl(80 34% 15%)';
   ctx.fillRect(0, 0, PX, PX);
   const r = seeded('lawn');

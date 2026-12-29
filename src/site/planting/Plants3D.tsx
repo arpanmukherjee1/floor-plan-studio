@@ -66,6 +66,7 @@ export function InstancedPlants({
       const k = 0.88 + r() * 0.24;
       m.setColorAt(i, new Color(k * (0.97 + r() * 0.08) + haze * 0.5, k + haze * 0.55, k * 0.98 + haze * 2));
     });
+    m.userData.lod = true;
     m.castShadow = shadows;
     m.receiveShadow = true;
     m.raycast = () => {}; // too many leaves to test; the bed or hedge body takes the click

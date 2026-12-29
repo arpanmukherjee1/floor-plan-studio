@@ -41,7 +41,8 @@ export function sceneSignature(root: Object3D): SceneSignature {
     const mesh = o as Mesh;
     const light = o as Light;
     if (mesh.isMesh || (o as { isLine?: boolean }).isLine || (o as { isSprite?: boolean }).isSprite) {
-      mix(mesh.geometry?.id ?? 0);
+      // Plants swap in a coarser shape when the camera steps back; that is no change of the scene.
+      mix(mesh.userData.lod ? 0 : (mesh.geometry?.id ?? 0));
       const e = o.matrixWorld.elements;
       for (let i = 0; i < 15; i++) if (i % 4 !== 3) mixFloat(e[i]);
       if (Array.isArray(mesh.material)) mesh.material.forEach(mixMaterial);

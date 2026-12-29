@@ -8,7 +8,7 @@ export const RESOLUTIONS: Record<Resolution, { label: string; size: [number, num
   '2k': { label: '2K', size: [2560, 1440] },
   '4k': { label: '4K', size: [3840, 2160] },
 };
-export const SAMPLE_STEPS = [64, 200, 500, 1500];
+export const SAMPLE_STEPS = [32, 96, 300, 1000];
 
 /** Aperture for each depth-of-field strength; null = everything sharp. */
 export type Blur = 'off' | 'soft' | 'strong';
@@ -29,7 +29,7 @@ interface PhotoStore {
 
 export const usePhotoStore = create<PhotoStore>()((set) => ({
   resolution: 'view',
-  samples: 200,
+  samples: 96,
   blur: 'off',
   denoise: true,
   stage: 'starting',

@@ -30,7 +30,7 @@ export function PhotoPanel({ save }: { save: (() => Promise<Blob>) | null }) {
         <p className="font-medium">{stage === 'unsupported' ? 'Photo mode needs WebGPU' : 'The photo could not be rendered'}</p>
         <p className="text-muted">
           {stage === 'unsupported'
-            ? 'This browser or graphics card does not offer it yet. A current Chrome or Edge on a computer usually does. The live view keeps working.'
+            ? 'This browser or graphics card does not offer it yet. A current Chrome or Edge on a computer usually does. If photos worked here before, reload the page. The live view keeps working.'
             : message || 'Try a smaller size, or close other tabs that use the graphics card.'}
         </p>
         <button data-testid="photo-close" onClick={close} className="self-end rounded-md bg-accent px-3 py-1.5 text-white hover:bg-accent-strong">

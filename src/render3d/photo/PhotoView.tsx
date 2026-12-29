@@ -3,27 +3,17 @@
  * The live view keeps handling mouse and touch underneath, so orbiting or walking reframes the photo.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Box3, Vector3 } from 'three';
 import { useProjectStore } from '../../state/projectStore';
 import { useViewStore } from '../../state/viewStore';
 import { cameraBridge } from '../cameras/cameraBridge';
 import { lightingState, useLightingStore } from '../lighting/lightingStore';
 import { sceneSignature } from '../lighting/sceneSignature';
+import { openSky } from './openSky';
 import { PhotoPanel } from './PhotoPanel';
 import type { PhotoEngine } from './photoEngine';
 import { F_STOPS, RESOLUTIONS, usePhotoStore } from './photoStore';
 
 const WATCH_MS = 400;
-
-function roomsBox(): Box3 {
-  const box = new Box3();
-  for (const f of useProjectStore.getState().doc.building.floors)
-    for (const p of f.rooms.flatMap((r) => r.boundary)) {
-      box.expandByPoint(new Vector3(p.x, f.elevation - 0.05, p.y));
-      box.expandByPoint(new Vector3(p.x, f.elevation + f.height + 0.05, p.y));
-    }
-  return box;
-}
 
 export function PhotoView() {
   const on = useViewStore((s) => s.threeD.render === 'photo');
@@ -66,11 +56,12 @@ function PhotoStageView() {
       const created = await PhotoEngine.create(
         canvas,
         live,
-        roomsBox(),
         (stage, n) => {
           if (stopped) return;
           cameraBridge.photoSamples = stage === 'rendering' || stage === 'done' ? n : cameraBridge.photoSamples;
-          set(stage === 'cleaning' ? { stage } : { stage, done: n });
+          const shown = usePhotoStore.getState();
+          const done = stage === 'cleaning' ? shown.done : n;
+          if (stage !== shown.stage || done !== shown.done) set({ stage, done }); // progress comes many times a second
         },
         (message) => !stopped && set({ stage: 'failed', message }),
       ).catch((e: unknown) => {
@@ -85,18 +76,31 @@ function PhotoStageView() {
       setEngine(created);
 
       let signature = 0;
+      let seenFrom = '';
+      let busy = false;
       let balance = lightingState.target.balance;
       const refresh = () => {
         if (!lightingState.baked) return; // the exposure is metered from the finished light bake
         created.setExposure(lightingState.target.exposure * 2 ** useLightingStore.getState().exposure);
+        // Collecting the scene takes seconds, so not while the camera moves.
+        const from = live.camera.matrixWorld.elements.join();
+        const moving = from !== seenFrom && seenFrom !== '';
+        seenFrom = from;
+        if (busy || moving) return;
         const now = sceneSignature(live.scene).content;
-        if (now === signature && balance === lightingState.target.balance) return;
+        if (now === signature && balance === lightingState.target.balance && !created.needsScene()) return;
         signature = now;
         balance = lightingState.target.balance;
-        created.setScene(lightingState.target).catch((e: unknown) => {
-          console.error('[photo]', e);
-          if (!stopped) set({ stage: 'failed', message: e instanceof Error ? e.message : String(e) });
-        });
+        busy = true;
+        created
+          .setScene(lightingState.target, openSky(useProjectStore.getState().doc.building))
+          .catch((e: unknown) => {
+            console.error('[photo]', e);
+            window.clearInterval(timer);
+            created.stop(); // or its progress would cover the message
+            if (!stopped) set({ stage: 'failed', message: e instanceof Error ? e.message : String(e) });
+          })
+          .finally(() => (busy = false));
       };
       refresh();
       timer = window.setInterval(refresh, WATCH_MS);

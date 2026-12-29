@@ -61,7 +61,9 @@ and is referenced by id.
 - **GLB export** draws shell and items itself and lets `buildExportSite.tsx` render the site's own React parts off screen.
   Leaves and pebbles are left out and other instanced meshes become plain ones.
 - **Photo mode** renders the same three.js scene as the live view. Mark helpers (gizmos, labels, catchers) with
-  `userData.helper = true` and it skips them.
+  `userData.helper = true` and it skips them. `photoScene.ts` makes the tracer's copy (only plants in view, leaves that let
+  light through), `lightSampling.ts` aims at windows and lamps, `grainFilter.ts` removes the grain. Leaf materials carry
+  `userData.translucent`; meshes that swap geometry with distance carry `userData.lod`, so that is not taken for an edit.
 - **Picking in 3D.** Tag the outermost object of an entity with `userData.ref = {type, id}`; tag wall faces, floors and
   ceilings with `userData.surface` (`left`, `right`, `floor`, `ceiling`). Optional `userData.slot` names an item's material
   slot, so painting hits that part. An item's tagged object must carry its transform directly: dragging moves that object.

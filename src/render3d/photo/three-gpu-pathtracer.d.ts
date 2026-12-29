@@ -8,19 +8,6 @@ declare module 'three-gpu-pathtracer/src/objects/PhysicalCamera.js' {
     apertureBlades: number;
   }
 }
-declare module 'three-gpu-pathtracer/src/webgpu/compute/targets.js' {
-  import type { StorageTexture } from 'three/webgpu';
-  export function createAuxImageTarget(name?: string): StorageTexture;
-}
-declare module 'three-gpu-pathtracer/src/webgpu/compute/UnpackAuxKernel.js' {
-  import type { ComputeNode, StorageArrayTexture, StorageTexture } from 'three/webgpu';
-  export class UnpackAuxKernel {
-    kernel: ComputeNode;
-    auxTarget: StorageArrayTexture;
-    albedoTarget: StorageTexture;
-    normalTarget: StorageTexture;
-    setWorkgroupSize(x: number, y: number, z: number): this;
-    getDispatchSize(width: number, height: number): number[];
-    dispose(): void;
-  }
+declare module 'three-gpu-pathtracer/src/webgpu/nodes/structs.wgsl.js' {
+  export const environmentSampleStruct: unknown;
 }
