@@ -41,6 +41,8 @@ describe('design styles', () => {
     expect(floor().rooms.every((r) => r.floorMaterialId === style.floor)).toBe(true);
     const sofa = floor().items.find((i) => i.source.kind === 'catalog' && i.source.catalogItemId.startsWith('sofa'))!;
     expect(Object.values(sofa.materialOverrides ?? {})).toContain('mat.leather.brown');
+    const bed = floor().items.find((i) => i.source.kind === 'catalog' && i.source.catalogItemId.startsWith('bed.'))!;
+    expect(bed.materialOverrides).not.toHaveProperty('sheets'); // linen stays linen
     useProjectStore.getState().undo();
     expect(floor().rooms[0].floorMaterialId).toBe('x');
     expect(floor().walls.every((w) => !w.leftMaterialId && !w.rightMaterialId)).toBe(true);

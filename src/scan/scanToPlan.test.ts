@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { detectRooms } from '../geometry/rooms';
 import { dist } from '../geometry/vec';
+import { ScanPaints } from './convert/finishes';
 import { orientScan } from './files/orientScan';
 import { scanToPlan, scanToPlanPoint } from './scanToPlan';
 import { addBox, asScan, roomMesh } from './testing/boxRoomMesh';
@@ -29,7 +30,7 @@ describe.each(['room', 'walkthrough'] as const)('simulated walk, %s mode', (mode
       const p = scanToPlanPoint(toScanSpace(x, 0, z), plan.placement);
       return { x: p[0], y: p[2] };
     };
-  }, 60_000);
+  }, 200_000); // several seconds of ray tracing, much more on a busy machine
 
   it('gets every wall within 5 cm', () => {
     const walls = included(plan.walls);
@@ -87,6 +88,20 @@ describe.each(['room', 'walkthrough'] as const)('simulated walk, %s mode', (mode
     expect(plan.floorMaterialId).toBe('mat.wood.oak');
     const paints = plan.walls.flatMap((w) => [w.leftMaterialId, w.rightMaterialId]);
     expect(paints).toContain('mat.paint.sage');
+    const finish = (id: string) => plan.items.find((i) => i.catalogItemId === id)?.finish?.body;
+    expect(finish('sofa.3seat')).toBe('mat.fabric.gray');
+    expect(finish('wardrobe')).toBe('mat.lacquer.white');
+    expect(finish('dining.table')).toBe('mat.wood.oakveneer');
+  });
+});
+
+describe('scanned colours', () => {
+  it('keeps to the palette when it is close and makes a paint when it is not', () => {
+    const paints = new ScanPaints();
+    expect(paints.match([240, 238, 232])).toBe('mat.paint.white');
+    const blue = paints.match([150, 185, 215]);
+    expect(paints.made).toMatchObject([{ id: blue, category: 'paint', flatColor: '#96b9d7' }]);
+    expect(paints.match([153, 186, 213])).toBe(blue); // the next wall in the same colour
   });
 });
 

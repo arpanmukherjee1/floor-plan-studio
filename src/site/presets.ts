@@ -123,8 +123,9 @@ const LAYOUTS: Record<PresetId, (f: Frame) => PresetLayout> = {
     // street side
     l.zone('path', door - 0.75, d, door + 0.75, front, { materialId: 'mat.tile.slate' });
     l.zone('gravel', door - 0.75 - 1.3, d, door - 0.75, front - 1.6);
-    l.zone('bed', door + 0.75, d + 0.45, w, d + 1.7);
-    l.zone('bed', -w, d + 0.45, door - 2.1, d + 1.7);
+    // no bed on a side where the door leaves no room for one
+    if (w > door + 1.1) l.zone('bed', door + 0.75, d + 0.45, w, d + 1.7);
+    if (door > -w + 2.5) l.zone('bed', -w, d + 0.45, door - 2.1, d + 1.7);
     l.tree(door + 3.2, d + 4.3, 1.2);
     l.tree(Math.max(-w - 1, door - 4.2), d + 4.6, 1.2);
     l.fence('slat', [[-w - 0.05, -d + 1], [left, -d + 1], [left, back], [right, back], [right, -d + 1], [w + 0.05, -d + 1]], { height: 1.8 });

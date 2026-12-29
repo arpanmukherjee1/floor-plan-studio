@@ -57,6 +57,12 @@ and is referenced by id.
   ceilings with `userData.surface` (`left`, `right`, `floor`, `ceiling`). Optional `userData.slot` names an item's material
   slot, so painting hits that part. An item's tagged object must carry its transform directly: dragging moves that object.
 
+## Scan to plan (`scan`)
+
+`scanToPlan.ts` runs the steps in `convert/` (levels, wall faces, walls, openings, furniture, finishes) and gives a draft that the
+review screen edits. `review/createPlan.ts` writes it into the project as one undo step; `completeRooms.ts` adds what a scan never
+holds (lamps, curtains, rug, chairs). `testing/` has simulated walks; `accuracy.test.ts` states the errors we accept, in metres.
+
 ## Editing in 3D (`render3d/edit`)
 
 `EditLayer` wraps the scene. `useEditPointer` turns pointer events into picks (`pick.ts`) and gestures (`sessions.ts`).

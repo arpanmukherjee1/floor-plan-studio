@@ -14,7 +14,7 @@ type CameraBinding = XRWebGLBinding & { getCameraImage?: (camera: NonNullable<Ca
 
 /** Why this device cannot scan, or null when it can. */
 export async function phoneScanProblem(): Promise<string | null> {
-  if (isAppleMobile()) return 'iPhone and iPad browsers have no access to the depth sensor. Scan with a LiDAR app and open its file here; the steps are below.';
+  if (isAppleMobile()) return 'iPhone and iPad browsers have no access to the depth sensor. Scan with a LiDAR app and open its file here.';
   if (!window.isSecureContext) return 'Scanning needs an https:// address. Open the published version of this app on your phone.';
   if (!navigator.xr) return 'This browser cannot scan. Open this page in Chrome on an Android phone.';
   const ok = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);

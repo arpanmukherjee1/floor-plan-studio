@@ -1,4 +1,6 @@
 import { BUILTIN_MATERIALS, DEFAULT_FLOOR_MATERIAL_ID } from '../../catalog/materials';
+import { getCatalogItem } from '../../catalog/registry';
+import { newId } from '../../lib/id';
 import type { Id, MaterialDef } from '../../types/model';
 
 /** Average scanned colours and the project materials closest to them. */
@@ -26,12 +28,42 @@ export function whiteBalance(ceiling: Rgb | undefined): (c: Rgb) => Rgb {
 export const toHex = (c: Rgb): string => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 
 const FLOORS = BUILTIN_MATERIALS.filter((m) =>
-  ['mat.wood.oak', 'mat.wood.herringbone', 'mat.wood.rustic', 'mat.tile.slate', 'mat.tile.terrazzo', 'mat.tile.marble', 'mat.stone.concrete', 'mat.stone.microcement', 'mat.stone.slate'].includes(m.id),
+  ['mat.wood.oak', 'mat.wood.herringbone', 'mat.wood.rustic', 'mat.tile.slate', 'mat.tile.terrazzo', 'mat.tile.marble', 'mat.tile.terracotta', 'mat.stone.concrete', 'mat.stone.microcement', 'mat.stone.slate'].includes(m.id),
 );
 const PAINTS = BUILTIN_MATERIALS.filter((m) => m.category === 'paint');
 
 export const closestFloor = (c: Rgb | undefined): Id => (c ? closest(c, FLOORS) : DEFAULT_FLOOR_MATERIAL_ID);
-export const closestPaint = (c: Rgb | undefined): Id | undefined => (c ? closest(c, PAINTS) : undefined);
+
+/** Wall paints of one scan: the palette's where one is close, otherwise a new paint in the colour of the photos. */
+export class ScanPaints {
+  readonly made: MaterialDef[] = [];
+
+  match(c: Rgb | undefined): Id | undefined {
+    if (!c) return undefined;
+    const id = closest(c, [...PAINTS, ...this.made]);
+    const def = [...PAINTS, ...this.made].find((m) => m.id === id)!;
+    if (Math.sqrt(difference(lab(c), lab(fromHex(def.flatColor)))) < 9) return id;
+    const plain = PAINTS[0];
+    const color = toHex(c);
+    const paint = { ...plain, id: newId(), name: `Scanned paint${this.made.length ? ` ${this.made.length + 1}` : ''}`, flatColor: color, pbr: { ...plain.pbr!, baseColor: color } };
+    this.made.push(paint);
+    return paint.id;
+  }
+}
+
+const FABRICS = BUILTIN_MATERIALS.filter((m) => m.category === 'fabric');
+const LACQUERS = BUILTIN_MATERIALS.filter((m) => m.id.startsWith('mat.lacquer.'));
+const VENEERS = BUILTIN_MATERIALS.filter((m) => ['mat.wood.oakveneer', 'mat.wood.walnut', 'mat.wood.maple', 'mat.wood.black'].includes(m.id));
+
+/** Finish for a piece of furniture in the colour it was scanned in: upholstery stays fabric, cabinets are wood or lacquer. */
+export function closestFinish(itemId: Id, c: Rgb | undefined): Record<string, Id> | undefined {
+  const { body, legs } = getCatalogItem(itemId)?.defaultMaterials ?? {};
+  if (!c || !body || itemId.startsWith('bed')) return undefined; // what shows of a bed is its bedding
+  const options = FABRICS.some((m) => m.id === body) ? FABRICS : [...VENEERS, ...LACQUERS].some((m) => m.id === body) ? [...VENEERS, ...LACQUERS] : null;
+  if (!options) return undefined;
+  const id = closest(c, options);
+  return { body: id, ...(legs === body && { legs: id }) };
+}
 
 /** Same paint under different light: close in hue, moderately different in brightness. */
 export function isSamePaint(a: Rgb, b: Rgb): boolean {
@@ -44,9 +76,7 @@ function closest(c: Rgb, options: MaterialDef[]): Id {
   let best = options[0];
   let least = Infinity;
   for (const m of options) {
-    const o = lab(fromHex(m.flatColor));
-    // hue matters more than brightness, which depends on the lamp
-    const d = 0.5 * (target[0] - o[0]) ** 2 + (target[1] - o[1]) ** 2 + (target[2] - o[2]) ** 2;
+    const d = difference(target, lab(fromHex(m.flatColor)));
     if (d < least) {
       least = d;
       best = m;
@@ -54,6 +84,9 @@ function closest(c: Rgb, options: MaterialDef[]): Id {
   }
   return best.id;
 }
+
+/** Squared; hue matters more than brightness, which depends on the lamp. */
+const difference = (a: Rgb, b: Rgb): number => 0.5 * (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 
 const fromHex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
 

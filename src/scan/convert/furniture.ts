@@ -1,6 +1,7 @@
 import { closestPointOnSegment, dist } from '../../geometry/vec';
 import type { Id, Vec2 } from '../../types/model';
 import type { ScanMarker } from '../types';
+import { medianColor, type Rgb } from './finishes';
 import { matchCatalog } from './furnitureMatch';
 import type { SurfaceSamples } from './surfaceSamples';
 import { median } from './wallFaces';
@@ -16,6 +17,8 @@ export interface FoundItem {
   size: { w: number; d: number; h: number };
   rotation: number;
   confidence: number;
+  /** As photographed, not corrected for the light. */
+  color?: Rgb;
 }
 
 /** `backs`: directions of the walls it touches when it could stand against either, being about square and in a corner. */
@@ -250,6 +253,7 @@ function measure(samples: SurfaceSamples, cells: HeightCell[], walls: WallSegmen
     size: alongX ? { w, d, h: height } : { w: d, d: w, h: height },
     rotation: Math.atan2(-front.x, front.y), // front (0,1) at 0; plan rotation r turns it to (-sin r, cos r)
     confidence: Math.min(0.97, match.fit * (marker ? 1 : 0.9)),
+    color: medianColor(samples.color, members),
     backs: squarish && !hasBack && walled.length === 2 ? walled.map((s) => s.normal) : [],
   };
 }

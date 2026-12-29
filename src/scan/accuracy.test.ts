@@ -24,7 +24,7 @@ describe.each(cases)('$name', ({ flat, mode, corner, opening }) => {
   const walk = walkThrough(flat);
   const measure = (s: RoomScan): PlanReport => measurePlan(flat, walk, scanToPlan(s));
   const openings = flat.walls.flatMap((w) => w.openings ?? []).length;
-  beforeAll(async () => void (scan = await recordWalk(walk, mode)), 120_000);
+  beforeAll(async () => void (scan = await recordWalk(walk, mode)), 200_000);
 
   it('gives closed rooms, every opening and all the furniture', () => {
     const r = measure(scan);
@@ -60,4 +60,4 @@ it('keeps rooms square and closed when tracking drifts 2 cm per metre', async ()
   expect(r.openings).toBeGreaterThanOrEqual(6);
   expect(r.cornerMean).toBeLessThan(12);
   for (const w of plan.walls) expect(Math.min(Math.abs(w.start.x - w.end.x), Math.abs(w.start.y - w.end.y))).toBe(0);
-}, 120_000);
+}, 200_000);

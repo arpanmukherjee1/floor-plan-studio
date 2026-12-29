@@ -10,6 +10,8 @@ import type { Floor, Id, PlacedItem, Vec2 } from '../../types/model';
 import { writeScanFile } from '../files/writeScanFile';
 import type { ScanReview } from '../scanStore';
 import type { DraftItem, PlanDraft, RoomScan } from '../types';
+import { layOutPreset } from '../../site/siteTools';
+import { completeRooms } from './completeRooms';
 import { draftRooms } from './draftOps';
 
 /** Writes a reviewed scan into the project as one undo step, with the mesh kept as Floor.scan. */
@@ -17,9 +19,16 @@ import { draftRooms } from './draftOps';
 export const SCAN_MIME = 'model/x-fpscan';
 export type PlanTarget = 'replace' | 'new';
 
+export interface PlanExtras {
+  /** Lamps, curtains, rugs and such, which a scan does not contain. */
+  complete: boolean;
+  /** A garden, a facade and a roof around the building. */
+  outdoors: boolean;
+}
+
 export const isEmptyFloor = (f: Floor | undefined): boolean => !f || (!f.walls.length && !f.items.length);
 
-export async function createPlan({ scan, file, draft }: ScanReview, target: PlanTarget): Promise<Id> {
+export async function createPlan({ scan, file, draft }: ScanReview, target: PlanTarget, extras: PlanExtras): Promise<Id> {
   const assetId = newId();
   const blob = draft.placement.scale === 1 ? file : await writeScanFile(scaleScan(scan, draft.placement.scale));
   await getRepository().putAssetBlob(assetId, blob);
@@ -32,9 +41,15 @@ export async function createPlan({ scan, file, draft }: ScanReview, target: Plan
     if (target === 'replace') clearFloor(current);
     store.updateFloor(floorId, { height: draft.height });
     store.addUploadedAsset({ id: assetId, name: scan.name, mime: SCAN_MIME, byteSize: blob.size, addedAt: new Date().toISOString() });
+    for (const p of draft.paints) if (draft.walls.some((w) => w.include && (w.leftMaterialId === p.id || w.rightMaterialId === p.id))) store.addMaterial(p);
     addWallsAndOpenings(floorId, draft);
     addRooms(floorId, draft);
     for (const item of draft.items) if (item.include) store.addItem(floorId, placeItem(item));
+    if (extras.complete) {
+      const floor = getFloor(useProjectStore.getState().doc, floorId)!;
+      for (const item of completeRooms(floor, floor.rooms)) store.addItem(floorId, item);
+    }
+    if (extras.outdoors) layOutPreset('modern');
     const { offset, rotation } = draft.placement;
     store.setFloorScan(floorId, { assetId, offset, rotationY: rotation, visible: false, opacity: 0.6 });
     if (scan.north) store.updateSite({ northDeg: northOnPlan(scan.north, rotation) });
@@ -122,6 +137,7 @@ function placeItem(i: DraftItem): Omit<PlacedItem, 'id'> {
     source: { kind: 'catalog', catalogItemId: i.catalogItemId },
     transform: { position: { x: i.center.x, y: 0, z: i.center.y }, rotationY: i.rotation, scale: { x, y: 1, z } },
     ...(Object.keys(params).length ? { params } : {}),
+    ...(i.finish ? { materialOverrides: i.finish } : {}),
   };
 }
 
