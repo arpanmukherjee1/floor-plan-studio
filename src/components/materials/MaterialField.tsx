@@ -3,11 +3,22 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { findMaterial } from '../../catalog/materials';
 import { useProjectStore } from '../../state/projectStore';
-import type { Id } from '../../types/model';
+import type { Id, MaterialDef } from '../../types/model';
 import { MaterialGrid } from './MaterialGrid';
 import { Swatch } from './Swatch';
 
-export function MaterialField({ label, value, onChange, testid = 'prop-material' }: { label: string; value: Id | undefined; onChange: (id: Id) => void; testid?: string }) {
+interface Props {
+  label: string;
+  value: Id | undefined;
+  onChange: (id: Id) => void;
+  testid?: string;
+  /** The one of several that is highlighted in the view. */
+  active?: boolean;
+  /** Limit what is offered, e.g. to roof coverings. */
+  only?: (m: MaterialDef) => boolean;
+}
+
+export function MaterialField({ label, value, onChange, testid = 'prop-material', active, only }: Props) {
   const [open, setOpen] = useState(false);
   const materials = useProjectStore((s) => s.doc.materials);
   const current = findMaterial(materials, value);
@@ -19,7 +30,9 @@ export function MaterialField({ label, value, onChange, testid = 'prop-material'
   return (
     <div>
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-muted">{label}</span>
+        <span className={`min-w-0 truncate ${active ? 'font-medium text-accent-ink' : 'text-muted'}`} title={label}>
+          {label}
+        </span>
         <button
           type="button"
           data-testid={testid}
@@ -34,7 +47,7 @@ export function MaterialField({ label, value, onChange, testid = 'prop-material'
       </div>
       {open && (
         <div ref={picker} className="-mx-1 mt-1 flex h-72 flex-col rounded-lg border border-line pt-3">
-          <MaterialGrid materials={materials} value={value} testPrefix="pick" onPick={onChange} />
+          <MaterialGrid materials={only ? materials.filter((m) => only(m) || m.id === value) : materials} value={value} testPrefix="pick" onPick={onChange} />
         </div>
       )}
     </div>

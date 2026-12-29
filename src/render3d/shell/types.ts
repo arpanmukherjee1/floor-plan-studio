@@ -1,4 +1,5 @@
 import type { BufferGeometry } from 'three';
+import type { Wells } from '../../geometry/stairwell';
 import type { EntityRef, Floor, Id } from '../../types/model';
 
 /** What the shell builders produce. The live view (BuildingShell) and the GLB export (toObject3D) both consume it. */
@@ -30,7 +31,7 @@ export interface ShellOptions {
   detail: boolean;
 }
 
-export type ShellFloor = Pick<Floor, 'walls' | 'openings' | 'rooms' | 'height' | 'index'>;
+export type ShellFloor = Pick<Floor, 'walls' | 'openings' | 'rooms' | 'height' | 'index'> & { wells?: Wells };
 
 /** Finishes the document does not store. */
 export const TRIM = {

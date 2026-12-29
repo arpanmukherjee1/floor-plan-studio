@@ -4,10 +4,11 @@ import { getCatalogItem } from '../catalog/registry';
 import { buildItemObject } from '../render3d/items/buildItemObject';
 import { texturesReady } from '../render3d/materials';
 import { groundedClone, loadAssetSceneAsync } from '../render3d/uploadedAssets';
-import type { Floor, MaterialDef } from '../types/model';
+import { buildObjectGroup } from '../objects/preview/objectGroup';
+import type { CustomObject, Floor, MaterialDef } from '../types/model';
 
 /** Furniture of one floor for the GLB export, with models and textures fully loaded. */
-export async function buildExportItems(floor: Floor, materials: MaterialDef[]): Promise<Group[]> {
+export async function buildExportItems(floor: Floor, materials: MaterialDef[], customObjects: CustomObject[]): Promise<Group[]> {
   const groups: Group[] = [];
   for (const item of floor.items) {
     const { position, rotationY, scale } = item.transform;
@@ -21,6 +22,10 @@ export async function buildExportItems(floor: Floor, materials: MaterialDef[]): 
     } else if (item.source.kind === 'catalog') {
       const def = getCatalogItem(item.source.catalogItemId);
       if (def) g.add(buildItemObject(def, { materials, quality: 'realistic', params: item.params, materialOverrides: item.materialOverrides }));
+    } else {
+      const { customObjectId } = item.source;
+      const object = customObjects.find((o) => o.id === customObjectId);
+      if (object) g.add(buildObjectGroup(object, materials, item.materialOverrides));
     }
     g.name = item.name ?? g.children[0]?.name ?? 'Item';
     if (g.children.length) groups.push(g);

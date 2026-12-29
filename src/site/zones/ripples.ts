@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, type Texture } from 'three';
+import { CanvasTexture, RepeatWrapping, type Texture } from 'three';
 
 /** Seamless normal map of light wind ripples: a sum of waves that all fit the tile exactly. */
 
@@ -20,7 +20,7 @@ let cached: Texture | null = null;
 
 export function rippleNormals(): Texture {
   if (cached) return cached;
-  const data = new Uint8Array(SIZE * SIZE * 4);
+  const data = new Uint8ClampedArray(SIZE * SIZE * 4);
   for (let y = 0; y < SIZE; y++)
     for (let x = 0; x < SIZE; x++) {
       let dx = 0;
@@ -39,12 +39,12 @@ export function rippleNormals(): Texture {
       data[i + 2] = 127.5 * (1 + 1 / l);
       data[i + 3] = 255;
     }
-  cached = new DataTexture(data, SIZE, SIZE, RGBAFormat);
+  const canvas = document.createElement('canvas'); // a DataTexture could not be exported to GLB
+  canvas.width = canvas.height = SIZE;
+  canvas.getContext('2d')!.putImageData(new ImageData(data, SIZE, SIZE), 0, 0);
+  cached = new CanvasTexture(canvas);
+  cached.flipY = false;
   cached.wrapS = cached.wrapT = RepeatWrapping;
-  cached.magFilter = LinearFilter;
-  cached.minFilter = LinearMipmapLinearFilter;
-  cached.generateMipmaps = true;
   cached.repeat.setScalar(1 / TILE);
-  cached.needsUpdate = true;
   return cached;
 }

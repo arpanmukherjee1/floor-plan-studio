@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { PCFShadowMap, type PerspectiveCamera } from 'three';
 import { wallCollisionSegments } from '../geometry/collision';
+import { wellsOf } from '../geometry/stairwell';
 import { useProjectStore } from '../state/projectStore';
 import { useSelectionStore } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
@@ -32,11 +33,12 @@ export function Scene3D() {
   const tool = useSelectionStore((s) => s.tool);
 
   const activeFloor = building.floors.find((f) => f.id === activeFloorId) ?? building.floors[0];
+  // storeys below the active one stay: an upper storey would hang in the air without them
   const floors = useMemo(
-    () => (showAllFloors ? building.floors : activeFloor ? [activeFloor] : []),
+    () => (showAllFloors ? building.floors : building.floors.slice(0, building.floors.indexOf(activeFloor) + 1)),
     [showAllFloors, building.floors, activeFloor],
   );
-  const bounds = useMemo(() => planBounds(floors), [floors]);
+  const bounds = useMemo(() => planBounds(showAllFloors ? floors : [activeFloor]), [showAllFloors, floors, activeFloor]);
   const segments = useMemo(
     () => (activeFloor ? wallCollisionSegments(activeFloor.walls, activeFloor.openings) : []),
     [activeFloor],
@@ -62,10 +64,10 @@ export function Scene3D() {
         <Lighting quality={quality} site={site} floors={floors} activeFloor={activeFloor} covered={covered} />
 
         <EditLayer>
-          <Site3D site={site} building={building} materials={materials} quality={quality} showRoof={covered} />
+          <Site3D site={site} building={building} floors={floors} materials={materials} quality={quality} showRoof={covered} />
           {floors.map((f) => (
             <group key={f.id}>
-              <BuildingShell floor={f} materials={materials} site={site} quality={quality} showCeiling={covered} />
+              <BuildingShell floor={f} materials={materials} site={site} quality={quality} showCeiling={covered || f !== floors[floors.length - 1]} wells={wellsOf(building, f)} />
               <Items3D floor={f} materials={materials} quality={quality} />
               <ScanUnderlay3D floor={f} />
             </group>

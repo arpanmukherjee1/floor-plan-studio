@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BUILTIN_MATERIALS } from '../../catalog/materials';
 import { detectRooms } from '../../geometry/rooms';
-import { wallFacesOfRoom } from '../../geometry/roomFaces';
+import { facesOfRoom, finishOf } from '../../geometry/wallFinishes';
 import { createSampleProject } from '../../sample/sampleProject';
 import { useProjectStore } from '../../state/projectStore';
 import { applyStyle } from './applyStyle';
@@ -29,7 +29,7 @@ describe('design styles', () => {
 
   it('finds the inside faces of a room', () => {
     // every wall of the sample touches a room; the four outer ones only from inside
-    const faces = floor().rooms.flatMap((r) => wallFacesOfRoom(r, floor().walls));
+    const faces = floor().rooms.flatMap((r) => facesOfRoom(floor(), r));
     const outer = floor().walls[1]; // right wall borders one room
     expect(faces.filter((f) => f.wallId === outer.id)).toHaveLength(1);
     expect(new Set(faces.filter((f) => f.wallId === floor().walls[4].id).map((f) => f.side)).size).toBe(2); // divider
@@ -49,5 +49,8 @@ describe('design styles', () => {
   it('leaves other rooms alone when one room is styled', () => {
     applyStyle(DESIGN_STYLES[3], floor(), floor().rooms[0]);
     expect(floor().rooms[1].floorMaterialId).toBe('x');
+    const finishes = (i: number) => facesOfRoom(floor(), floor().rooms[i]).map((f) => finishOf(floor().walls.find((w) => w.id === f.wallId)!, f));
+    expect(new Set(finishes(0))).toEqual(new Set([DESIGN_STYLES[3].wall]));
+    expect(finishes(1).every((id) => id !== DESIGN_STYLES[3].wall)).toBe(true);
   });
 });

@@ -5,25 +5,35 @@ import { getFloor, useProjectStore } from '../state/projectStore';
 import { useSelectionStore } from '../state/selectionStore';
 import { DEFAULT_ZOOM, useViewStore } from '../state/viewStore';
 import { snapPoint, type SnapContext } from '../geometry/snapping';
-import { endpointKey, uniqueEndpoints, wallLength, wallMid } from '../geometry/walls';
+import { endpointKey, uniqueEndpoints, wallLength } from '../geometry/walls';
 import { clampOffset, DEFAULT_DIMS, nearestWall } from '../geometry/openings';
+import { moveCorner } from '../geometry/moveWalls';
 import { dist } from '../geometry/vec';
 import { formatLength } from '../geometry/units';
-import { openSampleProject } from '../lib/sample';
+import { openSampleProject } from '../lib/openProject';
 import { DEFAULT_CEILING_MATERIAL_ID, DEFAULT_FLOOR_MATERIAL_ID } from '../catalog/materials';
-import type { Id, OpeningKind, Vec2, Wall } from '../types/model';
+import type { Floor, Id, OpeningKind, Vec2, Wall } from '../types/model';
 import { SiteLayer2D } from '../site/SiteLayer2D';
 import { addDraftPoint, finishDraft } from '../site/siteTools';
 import { ScanLayer2D } from '../scan/ScanLayer2D';
 import { GridLayer } from './layers/GridLayer';
 import { RoomsLayer } from './layers/RoomsLayer';
+import { StoreyBelowLayer } from './layers/StoreyBelowLayer';
 import { WallsLayer } from './layers/WallsLayer';
 import { OpeningsLayer } from './layers/OpeningsLayer';
 import { ItemsLayer } from './layers/ItemsLayer';
 import { NotesLayer } from './layers/NotesLayer';
 import { DimensionsLayer } from './layers/DimensionsLayer';
 import { RoomLabels } from './layers/RoomLabels';
-import { Button } from '../components/ui';
+import { Maximize, Minus, Plus } from 'lucide-react';
+import { addItemTo } from '../components/panels/itemActions';
+import { Button, IconButton } from '../components/ui';
+import { useEditStore } from '../render3d/edit/editStore';
+import { placingSource } from '../state/placingSource';
+import { screenToWorld } from './coords';
+import { PlacementPreview2D } from './PlacementPreview2D';
+import { landing } from './planPlacement';
+import { clampZoom, usePanZoom, zoomAt } from './usePanZoom';
 import { useCanvasColors } from './colors';
 
 const signedArea = (poly: Vec2[]): number => {
@@ -36,8 +46,7 @@ const signedArea = (poly: Vec2[]): number => {
   return a / 2;
 };
 
-const MIN_ZOOM = 4;
-const MAX_ZOOM = 400;
+const MARGIN = 56; // px
 const EMPTY: Wall[] = [];
 
 interface Marquee {
@@ -62,11 +71,11 @@ function inRect(p: Vec2, r: { x: number; y: number; w: number; h: number }) {
 export function Canvas2D() {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
-  const dragKeyRef = useRef<string | null>(null);
-  const fittedRef = useRef<string>('');
+  const cornerDrag = useRef<{ floor: Floor; corner: Vec2 } | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cursor, setCursor] = useState<Vec2 | null>(null);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
+  const [altHeld, setAltHeld] = useState(false);
 
   const tool = useSelectionStore((s) => s.tool);
   const draftWall = useSelectionStore((s) => s.draftWall);
@@ -101,12 +110,8 @@ export function Canvas2D() {
     return () => ro.disconnect();
   }, []);
 
-  // Fit the view to the active floor's content whenever a different project loads.
-  useEffect(() => {
+  const fit = useCallback(() => {
     if (size.w <= 0 || size.h <= 0) return;
-    if (fittedRef.current === projectId) return;
-    fittedRef.current = projectId;
-
     const f = getFloor(useProjectStore.getState().doc, useViewStore.getState().activeFloorId);
     const pts: Vec2[] = [];
     if (f) {
@@ -114,27 +119,19 @@ export function Canvas2D() {
       for (const it of f.items) pts.push({ x: it.transform.position.x, y: it.transform.position.z });
       for (const n of f.notes) pts.push(n.position);
     }
-    if (pts.length === 0) {
-      setView2D({ panX: size.w / 2, panY: size.h / 2, zoom: DEFAULT_ZOOM });
-      return;
-    }
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const p of pts) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    }
-    const bw = Math.max(maxX - minX, 1);
-    const bh = Math.max(maxY - minY, 1);
-    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(size.w / bw, size.h / bh) * 0.82));
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    setView2D({ zoom, panX: size.w / 2 - cx * zoom, panY: size.h / 2 - cy * zoom });
-  }, [size, projectId, setView2D]);
+    if (pts.length === 0) return setView2D({ panX: size.w / 2, panY: size.h / 2, zoom: DEFAULT_ZOOM });
+    const [xs, ys] = [pts.map((p) => p.x), pts.map((p) => p.y)];
+    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    // leave room for the dimension lines round the house
+    const zoom = clampZoom(Math.min((size.w - 2 * MARGIN) / Math.max(maxX - minX, 1), (size.h - 2 * MARGIN) / Math.max(maxY - minY, 1)));
+    setView2D({ zoom, panX: size.w / 2 - ((minX + maxX) / 2) * zoom, panY: size.h / 2 - ((minY + maxY) / 2) * zoom });
+  }, [size, setView2D]);
+
+  // Fit when a project opens. Coming back from 3D keeps the view as it was left.
+  const untouched = view.panX === 0 && view.panY === 0 && view.zoom === DEFAULT_ZOOM;
+  useEffect(() => {
+    if (untouched) fit();
+  }, [untouched, projectId, fit]);
 
   // ---- snapping helper (always reads fresh state) ---------------------------------
   const snap = useCallback(
@@ -250,7 +247,7 @@ export function Canvas2D() {
     const hit = nearestWall(world, floor.walls);
     if (!hit) return;
     const d = DEFAULT_DIMS[kind];
-    st.addOpening(activeFloorId, {
+    const id = st.addOpening(activeFloorId, {
       kind,
       hostWallId: hit.wallId,
       offset: clampOffset(hit.offset, d.width, wallLength(hit.wall)),
@@ -258,53 +255,37 @@ export function Canvas2D() {
       height: d.height,
       sillHeight: d.sillHeight,
     });
+    return id;
   };
 
-  const placeItem = () => {
-    const world = getWorld();
+  const placeItem = (at: Vec2 | null, { altKey, shiftKey }: { altKey: boolean; shiftKey: boolean }) => {
     const sel = useSelectionStore.getState();
-    const source = sel.placingCatalogId
-      ? ({ kind: 'catalog', catalogItemId: sel.placingCatalogId } as const)
-      : sel.placingAssetId
-        ? ({ kind: 'uploaded', assetId: sel.placingAssetId } as const)
-        : sel.placingCustomId
-          ? ({ kind: 'custom', customObjectId: sel.placingCustomId } as const)
-          : null;
-    if (!world || !activeFloorId || !source) return;
-    const st = useProjectStore.getState();
-    const g = st.settings.snap.grid ? st.settings.gridSize : 0;
-    const s = (v: number) => (g ? Math.round(v / g) * g : v);
-    st.addItem(activeFloorId, {
-      source,
-      transform: { position: { x: s(world.x), y: 0, z: s(world.y) }, rotationY: 0, scale: { x: 1, y: 1, z: 1 } },
-    });
+    const source = placingSource(sel);
+    const { doc } = useProjectStore.getState();
+    const floor = getFloor(doc, activeFloorId);
+    if (!at || !floor || !source) return;
+    const id = addItemTo(floor, source, landing(source, at, useEditStore.getState().placingRotation, floor, doc, altKey));
+    if (shiftKey) return; // keep placing
+    sel.stopPlacing();
+    sel.select([{ type: 'item', id }]);
+  };
+
+  // catalog cards dragged onto the plan
+  const dropPoint = (e: React.DragEvent): Vec2 => {
+    const r = containerRef.current!.getBoundingClientRect();
+    return screenToWorld({ x: e.clientX - r.left, y: e.clientY - r.top }, useViewStore.getState().twoD);
   };
 
   // ---- stage events ---------------------------------------------------------------
-  const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
-    e.evt.preventDefault();
-    const stage = stageRef.current;
-    if (!stage) return;
-    const pointer = stage.getPointerPosition();
-    if (!pointer) return;
-    const old = useViewStore.getState().twoD;
-    const worldBefore = { x: (pointer.x - old.panX) / old.zoom, y: (pointer.y - old.panY) / old.zoom };
-    const factor = e.evt.deltaY < 0 ? 1.1 : 1 / 1.1;
-    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, old.zoom * factor));
-    setView2D({
-      zoom,
-      panX: pointer.x - worldBefore.x * zoom,
-      panY: pointer.y - worldBefore.y * zoom,
-    });
-  };
+  usePanZoom(containerRef, () => !!stageRef.current?.isDragging() || !!stageRef.current?.find((n: Konva.Node) => n.isDragging()).length);
 
   const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
-    if (tool === 'select' && e.target === stageRef.current) {
-      const w = getWorld();
-      if (!w) return;
-      if (!e.evt.shiftKey) useSelectionStore.getState().clearSelection();
-      setMarquee({ x0: w.x, y0: w.y, x1: w.x, y1: w.y });
-    }
+    // Furniture, doors and garden areas are dragged; everywhere else a drag draws a selection frame.
+    if (tool !== 'select' || e.evt.button !== 0 || e.target.findAncestor((n: Konva.Node) => n.draggable() && n !== stageRef.current, true)) return;
+    const w = getWorld();
+    if (!w) return;
+    if (e.target === stageRef.current && !e.evt.shiftKey) useSelectionStore.getState().clearSelection();
+    setMarquee({ x0: w.x, y0: w.y, x1: w.x, y1: w.y });
   };
 
   const onMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
@@ -314,6 +295,9 @@ export function Canvas2D() {
       const draft = useSelectionStore.getState().draftWall;
       const last = draft && draft.length ? draft[draft.length - 1] : null;
       setCursor(snap(w, { lastPoint: last, ortho: e.evt.shiftKey }).point);
+    } else if (tool === 'place' || tool === 'door' || tool === 'window') {
+      setCursor(w);
+      setAltHeld(e.evt.altKey);
     } else if (cursor) {
       setCursor(null);
     }
@@ -325,10 +309,11 @@ export function Canvas2D() {
     const r = normRect(marquee);
     const movedPx = (r.w + r.h) * view.zoom;
     if (movedPx >= 4) {
-      const hits = walls
-        .filter((wl) => inRect(wallMid(wl), r) || inRect(wl.start, r) || inRect(wl.end, r))
-        .map((wl) => ({ type: 'wall' as const, id: wl.id }));
-      useSelectionStore.getState().select(hits);
+      const f = getFloor(useProjectStore.getState().doc, activeFloorId);
+      const furniture = (f?.items ?? []).filter((it) => inRect({ x: it.transform.position.x, y: it.transform.position.z }, r)).map((it) => ({ type: 'item' as const, id: it.id }));
+      const hits = walls.filter((wl) => inRect(wl.start, r) && inRect(wl.end, r)).map((wl) => ({ type: 'wall' as const, id: wl.id }));
+      // after the click on the room underneath, which ends this same gesture
+      setTimeout(() => useSelectionStore.getState().select([...furniture, ...hits]));
     }
     setMarquee(null);
   };
@@ -346,11 +331,16 @@ export function Canvas2D() {
   };
 
   const onClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (e.evt.button) return; // middle button pans
     if (tool === 'wall') placeWallPoint(e.evt.shiftKey);
     else if (tool === 'room') roomPoint(e.evt.shiftKey);
     else if (tool === 'zone' || tool === 'fence') sitePoint(tool, e.evt.shiftKey);
-    else if (tool === 'door' || tool === 'window') placeOpening(tool);
-    else if (tool === 'place') placeItem();
+    else if (tool === 'door' || tool === 'window') {
+      const id = placeOpening(tool);
+      if (!id || e.evt.shiftKey) return;
+      useSelectionStore.getState().setTool('select');
+      useSelectionStore.getState().select([{ type: 'opening', id }]);
+    } else if (tool === 'place') placeItem(getWorld(), e.evt);
     else if (tool === 'note') placeNote();
   };
 
@@ -367,34 +357,27 @@ export function Canvas2D() {
     }
   };
 
-  // ---- endpoint-handle dragging (joints hold together) ----------------------------
-  const onHandleDragStart = (point: Vec2) => {
-    useProjectStore.getState().beginHistoryGroup();
-    dragKeyRef.current = endpointKey(point);
-  };
-  const onHandleDragMove = (e: Konva.KonvaEventObject<DragEvent>) => {
-    const stage = stageRef.current;
-    const ptr = stage?.getRelativePointerPosition();
-    const curKey = dragKeyRef.current;
-    if (!ptr || !curKey || !activeFloorId) return;
+  // ---- corner dragging: every wall that ends there follows -------------------------
+  const onCornerDragStart = (corner: Vec2) => {
     const floor = getFloor(useProjectStore.getState().doc, activeFloorId);
-    const attached = new Set(
-      (floor?.walls ?? [])
-        .filter((w) => endpointKey(w.start) === curKey || endpointKey(w.end) === curKey)
-        .map((w) => w.id),
-    );
-    const snapped = snap({ x: ptr.x, y: ptr.y }, { exclude: attached });
-    e.target.position(snapped.point);
-    const ps = useProjectStore.getState();
-    for (const w of floor?.walls ?? []) {
-      if (endpointKey(w.start) === curKey) ps.updateWall(activeFloorId, w.id, { start: snapped.point });
-      if (endpointKey(w.end) === curKey) ps.updateWall(activeFloorId, w.id, { end: snapped.point });
-    }
-    dragKeyRef.current = endpointKey(snapped.point);
+    if (floor) cornerDrag.current = { floor, corner };
+    useProjectStore.getState().beginHistoryGroup();
   };
-  const onHandleDragEnd = () => {
+  const onCornerDragMove = (e: Konva.KonvaEventObject<DragEvent>) => {
+    const ptr = getWorld();
+    if (!ptr || !cornerDrag.current) return;
+    const { floor, corner } = cornerDrag.current;
+    const key = endpointKey(corner);
+    const attached = floor.walls.filter((w) => endpointKey(w.start) === key || endpointKey(w.end) === key);
+    const { point } = snap(ptr, { exclude: new Set(attached.map((w) => w.id)) });
+    e.target.position(point);
+    const next = moveCorner(floor, corner, point);
+    useProjectStore.getState().setWalls(floor.id, next.walls, next.openings);
+  };
+  const onCornerDragEnd = (e: Konva.KonvaEventObject<DragEvent>) => {
+    e.cancelBubble = true;
     useProjectStore.getState().endHistoryGroup();
-    dragKeyRef.current = null;
+    cornerDrag.current = null;
   };
 
   // (Keyboard shortcuts are handled globally by useKeyboardShortcuts.)
@@ -406,15 +389,27 @@ export function Canvas2D() {
   const draftLast = draftWall && draftWall.length ? draftWall[draftWall.length - 1] : null;
   const handleR = 6 / view.zoom;
 
+
   const cursorClass =
-    tool === 'pan' ? 'cursor-grab active:cursor-grabbing' : drawing ? 'cursor-crosshair' : 'cursor-default';
+    tool === 'pan' ? 'cursor-grab active:cursor-grabbing' : drawing || tool === 'door' || tool === 'window' ? 'cursor-crosshair' : tool === 'place' ? 'cursor-copy' : 'cursor-default';
 
   return (
     <div
       ref={containerRef}
       data-testid="canvas-2d"
       style={{ background: colors.bg }}
-      className={`relative h-full w-full ${cursorClass}`}
+      className={`relative h-full w-full touch-none ${cursorClass}`}
+      onMouseLeave={() => setCursor(null)}
+      onDragOver={(e) => {
+        if (!placingSource(useSelectionStore.getState())) return;
+        e.preventDefault();
+        setCursor(dropPoint(e));
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        placeItem(dropPoint(e), e);
+        setCursor(null);
+      }}
     >
       <Stage
         ref={stageRef}
@@ -425,12 +420,13 @@ export function Canvas2D() {
         x={view.panX}
         y={view.panY}
         draggable={tool === 'pan'}
-        onWheel={onWheel}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
         onClick={onClick}
+        onTap={(e) => onClick(e as unknown as Konva.KonvaEventObject<MouseEvent>)}
         onDblClick={onDblClick}
+        onDblTap={onDblClick}
         onDragEnd={onDragEnd}
       >
         <Layer listening={false}>
@@ -441,6 +437,7 @@ export function Canvas2D() {
           <SiteLayer2D />
           <ScanLayer2D />
           <RoomsLayer />
+          <StoreyBelowLayer />
           <WallsLayer />
           <OpeningsLayer />
           <ItemsLayer />
@@ -470,6 +467,8 @@ export function Canvas2D() {
                 />
               );
             })()}
+
+          {cursor && !drawing && <PlacementPreview2D cursor={cursor} free={altHeld} />}
 
           {/* room, zone or fence outline so far */}
           {outlined && draftWall && draftWall.length > 1 && (
@@ -528,9 +527,9 @@ export function Canvas2D() {
                 stroke={colors.handleStroke}
                 strokeWidth={1.5 / view.zoom}
                 draggable
-                onDragStart={() => onHandleDragStart(p)}
-                onDragMove={onHandleDragMove}
-                onDragEnd={onHandleDragEnd}
+                onDragStart={() => onCornerDragStart(p)}
+                onDragMove={onCornerDragMove}
+                onDragEnd={onCornerDragEnd}
               />
             ))}
         </Layer>
@@ -542,6 +541,18 @@ export function Canvas2D() {
           {formatLength(dist(draftLast, cursor), units)}
         </div>
       )}
+
+      <div data-ui-overlay className="absolute bottom-3 right-3 flex rounded-lg border border-line bg-panel p-0.5 shadow-md">
+        <IconButton label="Zoom out" data-testid="zoom-out" onClick={() => zoomAt({ x: size.w / 2, y: size.h / 2 }, 1 / 1.25)} className="!size-7">
+          <Minus size={15} />
+        </IconButton>
+        <IconButton label="Show the whole plan" data-testid="zoom-fit" onClick={fit} className="!size-7">
+          <Maximize size={14} />
+        </IconButton>
+        <IconButton label="Zoom in" data-testid="zoom-in" onClick={() => zoomAt({ x: size.w / 2, y: size.h / 2 }, 1.25)} className="!size-7">
+          <Plus size={15} />
+        </IconButton>
+      </div>
 
       {/* empty state (only in idle select mode so it never blocks drawing/placing) */}
       {floorEmpty && tool === 'select' && (

@@ -1,23 +1,28 @@
+import { useRef } from 'react';
 import { Arc, Circle, Group, Line, Rect } from 'react-konva';
 import type Konva from 'konva';
 import { findMaterial } from '../../catalog/materials';
-import { openingCenter } from '../../geometry/openings';
+import { clampOffset, nearestWall, openingCenter } from '../../geometry/openings';
 import { sideFaces } from '../../geometry/roomFaces';
-import { wallAngle } from '../../geometry/walls';
+import { closestPointOnSegment } from '../../geometry/vec';
+import { wallAngle, wallLength } from '../../geometry/walls';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
 import type { Opening, Wall } from '../../types/model';
 import { mix, useCanvasColors } from '../colors';
+import { canDrag } from '../dragging';
 
-/** Doors, windows and plain openings as architectural symbols, drawn over a gap cut into the wall. */
+/** Doors, windows and plain openings as architectural symbols, drawn over a gap cut into the wall. Drag them along it. */
 export function OpeningsLayer() {
   const activeFloorId = useViewStore((s) => s.activeFloorId);
   const zoom = useViewStore((s) => s.twoD.zoom);
   const floor = useProjectStore((s) => getFloor(s.doc, activeFloorId));
   const materials = useProjectStore((s) => s.doc.materials);
   const selection = useSelectionStore((s) => s.selection);
+  const tool = useSelectionStore((s) => s.tool);
   const colors = useCanvasColors();
+  const moved = useRef<Pick<Opening, 'hostWallId' | 'offset'> | null>(null);
 
   if (!floor) return null;
   const wallMap = new Map<string, Wall>(floor.walls.map((w) => [w.id, w]));
@@ -27,6 +32,25 @@ export function OpeningsLayer() {
     if (useSelectionStore.getState().tool !== 'select') return;
     e.cancelBubble = true;
     useSelectionStore.getState().select([{ type: 'opening', id }]);
+  };
+
+  /** Slide along the wall, or jump onto another one that is long enough. */
+  const onDragMove = (e: Konva.KonvaEventObject<DragEvent>, o: Opening) => {
+    const at = e.target.getStage()!.getRelativePointerPosition()!;
+    const host = wallMap.get(o.hostWallId)!;
+    const near = nearestWall(at, floor.walls.filter((w) => w.id === host.id || wallLength(w) > o.width + 0.1), 0.5);
+    const wall = near?.wall ?? host;
+    const along = near?.offset ?? wallLength(wall) * closestPointOnSegment(at, wall.start, wall.end).t;
+    const step = e.evt.altKey ? 0.01 : 0.05;
+    const offset = clampOffset(Math.round(along / step) / Math.round(1 / step), o.width, wallLength(wall));
+    e.target.position(openingCenter(wall, offset));
+    e.target.rotation((wallAngle(wall) * 180) / Math.PI);
+    moved.current = { hostWallId: wall.id, offset };
+  };
+  const onDragEnd = (e: Konva.KonvaEventObject<DragEvent>, o: Opening) => {
+    e.cancelBubble = true;
+    if (moved.current) useProjectStore.getState().updateOpening(floor.id, o.id, moved.current);
+    moved.current = null;
   };
 
   return (
@@ -42,13 +66,23 @@ export function OpeningsLayer() {
         const ink = selectedIds.has(o.id) ? colors.wallSelected : colors.door;
         const px = 1 / zoom;
         return (
-          <Group key={o.id} x={c.x} y={c.y} rotation={(wallAngle(wall) * 180) / Math.PI}>
+          <Group
+            key={o.id}
+            x={c.x}
+            y={c.y}
+            rotation={(wallAngle(wall) * 180) / Math.PI}
+            draggable={canDrag(tool, selectedIds.has(o.id))}
+            onDragStart={() => useSelectionStore.getState().select([{ type: 'opening', id: o.id }])}
+            onDragMove={(e) => onDragMove(e, o)}
+            onDragEnd={(e) => onDragEnd(e, o)}
+          >
             <Rect
               x={-o.width / 2}
               y={-t / 2 - 0.8 * px}
               width={o.width}
               height={t + 1.6 * px}
               fill={o.kind === 'window' ? colors.bg : mix(tint, colors.bg, colors.roomFade)}
+              hitStrokeWidth={10 * px}
               onClick={(e) => select(e, o.id)}
               onTap={(e) => select(e, o.id)}
             />

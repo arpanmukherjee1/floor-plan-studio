@@ -1,5 +1,5 @@
 // Floating controls over the 3D view: camera, rendering, what is shown, and the bar for the selected item.
-import { Aperture, Footprints, Home, Layers, MapPin, Orbit, PanelTopOpen, PencilLine, Sparkles, Zap } from 'lucide-react';
+import { Aperture, DoorOpen, Footprints, Grid2x2, Home, Layers, MapPin, Orbit, PanelTopOpen, PencilLine, Sparkles, Zap } from 'lucide-react';
 import { useEditStore } from '../../render3d/edit/editStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
@@ -45,6 +45,16 @@ export function Walkthrough3DControls() {
             { value: 'photo', label: 'Photo', icon: <Aperture size={14} />, testid: 'render-photo', title: 'Path-traced picture of this view' },
           ]}
         />
+        {!walking && !photo && editing && (
+          <div className={`${FLOATING} flex p-0.5`}>
+            <IconButton label="Add a door (D)" active={tool === 'door'} data-testid="door3d" onClick={() => setTool(tool === 'door' ? 'select' : 'door')} className="!size-7">
+              <DoorOpen size={15} />
+            </IconButton>
+            <IconButton label="Add a window (N)" active={tool === 'window'} data-testid="window3d" onClick={() => setTool(tool === 'window' ? 'select' : 'window')} className="!size-7">
+              <Grid2x2 size={15} />
+            </IconButton>
+          </div>
+        )}
         <div className={`${FLOATING} flex p-0.5`}>
           {!walking && (
             <IconButton label="Edit in 3D" active={editing} data-testid="edit3d-toggle" onClick={() => setEditing3D(!editing)} className="!size-7">

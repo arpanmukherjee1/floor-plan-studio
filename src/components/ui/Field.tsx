@@ -1,5 +1,6 @@
 // Form rows for side panels: a label on the left, one control on the right.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useProjectStore } from '../../state/projectStore';
 
 const CONTROL =
   'h-7 rounded-md border border-transparent bg-field px-2 text-[13px] outline-none hover:border-line focus:border-accent focus:bg-panel';
@@ -13,10 +14,32 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
+const TYPING_PAUSE = 900; // ms
+
+/** Makes a burst of typing one undo step. */
+function useTypingAsOneStep() {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const end = useCallback(() => {
+    if (!timer.current) return;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    useProjectStore.getState().endHistoryGroup();
+  }, []);
+  useEffect(() => end, [end]);
+  const typed = (apply: () => void) => {
+    if (timer.current) clearTimeout(timer.current);
+    else useProjectStore.getState().beginHistoryGroup();
+    timer.current = setTimeout(end, TYPING_PAUSE);
+    apply();
+  };
+  return { typed, end };
+}
+
 export function TextField({ label, value, onChange, testid }: { label: string; value: string; onChange: (v: string) => void; testid?: string }) {
+  const { typed, end } = useTypingAsOneStep();
   return (
     <Field label={label}>
-      <input data-testid={testid} value={value} onChange={(e) => onChange(e.target.value)} className={`${CONTROL} w-40`} />
+      <input data-testid={testid} value={value} onChange={(e) => typed(() => onChange(e.target.value))} onBlur={end} className={`${CONTROL} w-40`} />
     </Field>
   );
 }

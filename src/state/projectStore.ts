@@ -24,9 +24,11 @@ import {
   type ScanRef,
   type SnapSettings,
   type UploadedAsset,
+  type Viewpoint,
   type Wall,
 } from '../types/model';
 import { newId } from '../lib/id';
+import { outerShell } from '../geometry/outerShell';
 import { createEmptyProject, createFloor, floorName, SLAB_THICKNESS } from '../lib/factory';
 
 const HISTORY_LIMIT = 120;
@@ -39,6 +41,7 @@ export interface ProjectDoc {
   uploadedAssets: UploadedAsset[];
   customObjects: CustomObject[];
   site: Site;
+  viewpoints: Viewpoint[];
 }
 
 /** Untracked metadata. */
@@ -60,6 +63,7 @@ function toDoc(p: Project): ProjectDoc {
     uploadedAssets: p.uploadedAssets,
     customObjects: p.customObjects,
     site: p.site,
+    viewpoints: p.viewpoints ?? [],
   };
 }
 
@@ -96,7 +100,8 @@ export interface ProjectState {
   endHistoryGroup: () => void;
 
   // floors
-  addFloor: () => Id;
+  /** Adds a storey on top. `likeBelow` starts it with the outer walls and windows of the storey underneath. */
+  addFloor: (opts?: { likeBelow?: boolean }) => Id;
   removeFloor: (floorId: Id) => void;
   renameFloor: (floorId: Id, name: string) => void;
   setFloorVisible: (floorId: Id, visible: boolean) => void;
@@ -106,6 +111,8 @@ export interface ProjectState {
   addWall: (floorId: Id, w: { start: Wall['start']; end: Wall['end']; thickness?: number; height?: number }) => Id;
   updateWall: (floorId: Id, wallId: Id, patch: Partial<Omit<Wall, 'id'>>) => void;
   removeWalls: (floorId: Id, ids: Id[]) => void;
+  /** Replace all walls and openings at once, after geometry/moveWalls worked them out. */
+  setWalls: (floorId: Id, walls: Wall[], openings: Opening[]) => void;
 
   // rooms
   setAutoRooms: (floorId: Id, rooms: Room[]) => void;
@@ -158,6 +165,9 @@ export interface ProjectState {
   addFence: (fence: Omit<FenceRun, 'id'>) => Id;
   updateFence: (id: Id, patch: Partial<Omit<FenceRun, 'id'>>) => void;
   removeSiteEntities: (ids: Id[]) => void;
+
+  // saved camera positions
+  setViewpoints: (views: Viewpoint[]) => void;
 
   // phone scan underlay
   setFloorScan: (floorId: Id, scan: ScanRef | undefined) => void;
@@ -253,6 +263,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         projectNotes: doc.projectNotes,
         customObjects: doc.customObjects,
         site: doc.site,
+        viewpoints: doc.viewpoints,
         settings,
       };
     },
@@ -266,7 +277,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
       const s = get();
       if (!s.past.length) return;
       const prev = s.past[s.past.length - 1];
-      set({ doc: prev, past: s.past.slice(0, -1), future: [s.doc, ...s.future] });
+      set({ doc: prev, past: s.past.slice(0, -1), future: [s.doc, ...s.future], grouping: false, _groupPushed: false });
     },
     redo: () => {
       const s = get();
@@ -277,7 +288,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
     beginHistoryGroup: () => set({ grouping: true, _groupPushed: false }),
     endHistoryGroup: () => set({ grouping: false, _groupPushed: false }),
 
-    addFloor: () => {
+    addFloor: ({ likeBelow = false } = {}) => {
       const id = newId();
       edit((d) => {
         const floors = d.building.floors;
@@ -291,9 +302,8 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
           index,
           elevation,
           height,
-          walls: [],
+          ...(likeBelow && top ? outerShell(current(top), height) : { walls: [], openings: [] }),
           rooms: [],
-          openings: [],
           items: [],
           notes: [],
           visible: true,
@@ -325,7 +335,10 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
       edit((d) => {
         const f = floorOf(d, floorId);
         if (!f) return;
-        if (patch.height != null) f.height = patch.height;
+        if (patch.height != null) {
+          for (const w of f.walls) if (Math.abs(w.height - f.height) < 0.01) w.height = patch.height; // full-height walls stay so
+          f.height = patch.height;
+        }
         // re-stack elevations above this floor
         d.building.floors.forEach((fl, i) => {
           const below = d.building.floors[i - 1];
@@ -362,6 +375,12 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         const set2 = new Set(ids);
         f.walls = f.walls.filter((x) => !set2.has(x.id));
         f.openings = f.openings.filter((o) => !set2.has(o.hostWallId)); // cascade
+      }),
+
+    setWalls: (floorId, walls, openings) =>
+      edit((d) => {
+        const f = floorOf(d, floorId);
+        if (f) Object.assign(f, { walls, openings });
       }),
 
     setAutoRooms: (floorId, rooms) =>
@@ -589,6 +608,8 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         d.site.zones = d.site.zones.filter((z) => !gone.has(z.id));
         d.site.fences = d.site.fences.filter((f) => !gone.has(f.id));
       }),
+
+    setViewpoints: (views) => edit((d) => void (d.viewpoints = views)),
 
     setFloorScan: (floorId, scan) =>
       edit((d) => {

@@ -70,6 +70,7 @@ export function InstancedPlants({
     m.receiveShadow = true;
     m.raycast = () => {}; // too many leaves to test; the bed or hedge body takes the click
     m.computeBoundingSphere();
+    m.userData.light = part.far; // for the GLB export
     return m;
   }, [part, plants, y, quality, shadows, haze]);
   useEffect(() => () => void mesh.dispose(), [mesh]);

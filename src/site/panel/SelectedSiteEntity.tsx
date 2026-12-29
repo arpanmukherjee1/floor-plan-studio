@@ -1,9 +1,10 @@
 import { Trash2 } from 'lucide-react';
+import { Button } from '../../components/ui';
 import { useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import type { FenceRun, SiteZone, SiteZoneKind } from '../../types/model';
 import { FENCE_DEFAULTS, FENCE_STYLES, ZONE_DEFAULTS, ZONE_KINDS } from '../constants';
-import { LengthField, outdoorMaterials, SelectField, TextField } from './fields';
+import { LengthField, OutdoorMaterialField, Section, SelectField, TextField } from './fields';
 
 /** Properties of the selected zone or fence. */
 export function SelectedSiteEntity({ refType, id }: { refType: 'zone' | 'fence'; id: string }) {
@@ -11,25 +12,27 @@ export function SelectedSiteEntity({ refType, id }: { refType: 'zone' | 'fence';
   const fence = useProjectStore((s) => (refType === 'fence' ? s.doc.site.fences.find((f) => f.id === id) : undefined));
   if (!zone && !fence) return null;
   return (
-    <div data-testid="site-selection" className="flex flex-col gap-2 border-b border-neutral-200 px-3 pb-3 pt-1 dark:border-neutral-700">
+    <div data-testid="site-selection" className="border-b border-line">
+      <Section title={zone ? 'Selected area' : 'Selected fence'}>
       {zone && <ZoneFields zone={zone} />}
       {fence && <FenceFields fence={fence} />}
-      <button
+      <Button
+        variant="danger"
         data-testid="site-delete"
         onClick={() => {
           useProjectStore.getState().removeSiteEntities([id]);
           useSelectionStore.getState().clearSelection();
         }}
-        className="flex items-center justify-center gap-1.5 rounded bg-red-500/90 px-2 py-1 text-sm text-white hover:bg-red-500"
+        className="mt-1"
       >
         <Trash2 size={14} /> Delete
-      </button>
+      </Button>
+      </Section>
     </div>
   );
 }
 
 function ZoneFields({ zone }: { zone: SiteZone }) {
-  const materials = useProjectStore((s) => s.doc.materials);
   const update = (patch: Partial<Omit<SiteZone, 'id'>>) => useProjectStore.getState().updateZone(zone.id, patch);
   const defaults = ZONE_DEFAULTS[zone.kind];
   const changeKind = (kind: SiteZoneKind) => {
@@ -41,7 +44,7 @@ function ZoneFields({ zone }: { zone: SiteZone }) {
     <>
       <TextField label="Name" testid="zone-name" value={zone.name} onChange={(name) => update({ name })} />
       <SelectField label="Type" testid="zone-kind" value={zone.kind} options={ZONE_KINDS.map((k) => ({ value: k, label: ZONE_DEFAULTS[k].name }))} onChange={(k) => changeKind(k as SiteZoneKind)} />
-      <SelectField label={defaults.materialLabel} testid="zone-material" value={zone.materialId} options={outdoorMaterials(materials, 'paving', zone.materialId)} onChange={(materialId) => update({ materialId })} />
+      <OutdoorMaterialField label={defaults.materialLabel} testid="zone-material" value={zone.materialId} use="paving" onChange={(materialId) => update({ materialId })} />
       {defaults.heightLabel && (
         <LengthField label={defaults.heightLabel} testid="zone-height" value={zone.height} min={0.01} max={zone.kind === 'pool' ? 3 : 1.5} onChange={(height) => update({ height })} />
       )}
@@ -50,7 +53,6 @@ function ZoneFields({ zone }: { zone: SiteZone }) {
 }
 
 function FenceFields({ fence }: { fence: FenceRun }) {
-  const materials = useProjectStore((s) => s.doc.materials);
   const update = (patch: Partial<Omit<FenceRun, 'id'>>) => useProjectStore.getState().updateFence(fence.id, patch);
   return (
     <>
@@ -66,11 +68,11 @@ function FenceFields({ fence }: { fence: FenceRun }) {
       />
       <LengthField label="Height" testid="fence-height" value={fence.height} min={0.3} max={3} onChange={(height) => update({ height })} />
       {fence.style !== 'hedge' && (
-        <SelectField
+        <OutdoorMaterialField
           label="Material"
           testid="fence-material"
           value={fence.materialId}
-          options={outdoorMaterials(materials, fence.style === 'wall' ? 'facade' : 'timber', fence.materialId)}
+          use={fence.style === 'wall' ? 'facade' : 'timber'}
           onChange={(materialId) => update({ materialId })}
         />
       )}

@@ -1,16 +1,18 @@
 // File menu: new, export, import. Export code pulls in three.js / jsPDF, so it is imported on demand.
 import { useRef, useState } from 'react';
-import { Box, Download, FileJson, FilePlus2, FileText, FolderOpen, Home, X } from 'lucide-react';
-import { openBlankProject, openSampleProject } from '../../lib/sample';
+import { Box, Download, FileJson, FilePlus2, FileText, FolderOpen, History, Home, X } from 'lucide-react';
+import { openBlankProject, openSampleProject, openStoredProject, otherProjects } from '../../lib/openProject';
+import type { ProjectSummary } from '../../types/model';
 import { Menu } from '../ui';
 
 export function ExportMenu() {
   const [error, setError] = useState<string | null>(null);
+  const [others, setOthers] = useState<ProjectSummary[]>([]);
   const input = useRef<HTMLInputElement>(null);
 
   const attempt = (job: () => Promise<unknown>) => {
     setError(null);
-    job().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Export failed'));
+    job().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong'));
   };
   const onImport = async (file: File | undefined) => {
     if (input.current) input.current.value = '';
@@ -25,11 +27,20 @@ export function ExportMenu() {
       <Menu
         label="Export and import"
         testid="export-menu-btn"
+        onOpen={() => void otherProjects().then((list) => setOthers(list.slice(0, 5)))}
         icon={<Download size={16} />}
         entries={[
           { label: 'New project', testid: 'new-project', icon: <FilePlus2 size={15} />, onClick: openBlankProject },
           { label: 'Open sample home', testid: 'open-sample', icon: <Home size={15} />, onClick: openSampleProject },
           { label: 'Open project file…', testid: 'import-json', icon: <FolderOpen size={15} />, onClick: () => input.current?.click() },
+          ...others.map((p, i) => ({
+            label: p.name || 'Untitled',
+            detail: new Date(p.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+            testid: `recent-${i}`,
+            divider: i === 0,
+            icon: <History size={15} />,
+            onClick: () => attempt(() => openStoredProject(p.id)),
+          })),
           { label: 'Save project file', testid: 'export-json', divider: true, icon: <FileJson size={15} />, onClick: () => attempt(async () => (await import('../../export/exportJson')).exportProjectJson()) },
           { label: 'Export PDF sheet', testid: 'export-pdf', icon: <FileText size={15} />, onClick: () => attempt(async () => (await import('../../export/exportPdf')).exportProjectPdf()) },
           { label: 'Export 3D model (GLB)', testid: 'export-glb', icon: <Box size={15} />, onClick: () => attempt(async () => (await import('../../export/exportGltf')).exportProjectGlb()) },

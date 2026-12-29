@@ -87,12 +87,12 @@ export class SolidBuilder {
   }
 
   /** Slab or stone standing on y0 with a small chamfer round the top. */
-  prism(poly: Vec2[], y0: number, y1: number, bevel = 0, frame: UvFrame = {}): void {
+  prism(poly: Vec2[], y0: number, y1: number, bevel = 0, frame: UvFrame = {}, holes: Vec2[][] = []): void {
     const line = orient(poly);
     const top = bevel ? offsetPolygon(line, -bevel) : line;
     this.band(line, y0, line, y1 - bevel, frame);
     if (bevel) this.band(line, y1 - bevel, top, y1, frame);
-    this.flat(top, y1, frame);
+    this.flat(top, y1, frame, holes);
   }
 
   /** Straight timber in plan from a to b; `width` across, y0..y1 high. Texture grain follows its length. */

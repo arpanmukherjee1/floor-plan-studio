@@ -9,7 +9,7 @@ export function SitePanel() {
   const selected = useSelectionStore((s) => (s.selection.length === 1 ? s.selection[0] : null));
   const ref = selected?.type === 'zone' || selected?.type === 'fence' ? selected : null;
   return (
-    <section data-testid="site-panel" className="flex flex-col gap-4 p-3">
+    <section data-testid="site-panel" className="flex flex-col">
       {ref && <SelectedSiteEntity refType={ref.type as 'zone' | 'fence'} id={ref.id} />}
       <PresetButtons />
       <ZoneTools />

@@ -43,6 +43,7 @@ function rotate(sign: number) {
 }
 
 const TOOL_KEYS: Record<string, Tool> = { v: 'select', w: 'wall', d: 'door', n: 'window', p: 'note', h: 'pan' };
+const TOOLS_3D = new Set<Tool>(['select', 'door', 'window', 'note']);
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 /** The plan, and the orbit view with 3D editing on, share the editing keys. Walking uses WASD instead. */
@@ -86,7 +87,7 @@ export function useKeyboardShortcuts(): void {
 
       const key = e.key.toLowerCase();
       if (e.key === 'Escape') handleEscape();
-      else if (vs.mode === 'design' && TOOL_KEYS[key]) useSelectionStore.getState().setTool(TOOL_KEYS[key]);
+      else if (TOOL_KEYS[key] && (vs.mode === 'design' || TOOLS_3D.has(TOOL_KEYS[key]))) useSelectionStore.getState().setTool(TOOL_KEYS[key]);
       else if (key === 'r') rotate(e.shiftKey ? -1 : 1);
       else if (ARROWS[e.key] && useSelectionStore.getState().selection.length) {
         e.preventDefault();

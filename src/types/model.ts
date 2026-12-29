@@ -41,6 +41,16 @@ export interface Wall {
    *  faces that look into a room use the default interior paint, all others use site.facadeMaterialId. */
   leftMaterialId?: Id;
   rightMaterialId?: Id;
+  /** Finishes of single stretches of a face, over the two above: a long wall can pass several rooms. See geometry/wallFinishes.ts. */
+  stretches?: WallStretch[];
+}
+
+/** Finish of part of a wall face, metres from the wall's start. */
+export interface WallStretch {
+  side: 'left' | 'right';
+  from: number;
+  to: number;
+  materialId: Id;
 }
 
 export type OpeningKind = 'door' | 'window' | 'opening';
@@ -356,6 +366,20 @@ export interface ProjectNote {
 }
 
 // ---------------------------------------------------------------------------
+// Saved camera positions
+// ---------------------------------------------------------------------------
+
+export interface Viewpoint {
+  id: Id;
+  name: string;
+  position: [number, number, number]; // world
+  target: [number, number, number];
+  fov: number; // degrees
+  mode: CameraMode;
+  floorId: Id | null;
+}
+
+// ---------------------------------------------------------------------------
 // Settings (per project) + app-level enums
 // ---------------------------------------------------------------------------
 
@@ -392,6 +416,8 @@ export interface Project {
   projectNotes: ProjectNote[];
   customObjects: CustomObject[];
   site: Site;
+  /** Saved camera positions for the 3D view and photos. */
+  viewpoints?: Viewpoint[];
   settings: ProjectSettings;
   thumbnailDataUrl?: string;
 }

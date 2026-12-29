@@ -29,6 +29,7 @@ test('draw a deck, edit it, move a corner, delete and undo', async ({ page }) =>
   // it is selected straight away
   await page.getByTestId('zone-name').fill('Terrace');
   await page.getByTestId('zone-height').fill('0.3');
+  await page.getByTestId('zone-height').press('Enter');
   zones = (await site(page)).zones;
   expect(zones[0]).toMatchObject({ name: 'Terrace', height: 0.3 });
 
@@ -86,7 +87,8 @@ test('presets lay out a garden in one undo step and show in 3D', async ({ page }
   expect(s.roof.kind).toBe('gable');
 
   await page.getByTestId('site-roof-kind').selectOption('hip');
-  await page.getByTestId('site-facade').selectOption('mat.brick.white');
+  await page.getByTestId('site-facade').click();
+  await page.getByTestId('pick-mat.brick.white').click();
   expect(await site(page)).toMatchObject({ facadeMaterialId: 'mat.brick.white', roof: { kind: 'hip' } });
 
   await call(page, 'setMode', 'walkthrough');

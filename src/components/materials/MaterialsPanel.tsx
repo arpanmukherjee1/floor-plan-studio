@@ -3,7 +3,7 @@
 import { PaintRoller, X } from 'lucide-react';
 import { findMaterial } from '../../catalog/materials';
 import { useEditStore } from '../../render3d/edit/editStore';
-import { applyFinish, finishTarget, itemSlots, sideLabel, targetLabel, targetMaterialId } from '../../render3d/edit/finishes';
+import { activeFace, applyFinish, finishTarget, itemSlots, namedFaces, targetLabel, targetMaterialId } from '../../render3d/edit/finishes';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
@@ -20,15 +20,17 @@ export function MaterialsPanel() {
   const in3D = useViewStore((s) => s.mode === 'walkthrough');
   const selection = useSelectionStore((s) => s.selection);
   const surface = useEditStore((s) => s.surface);
+  const along = useEditStore((s) => s.along);
   const setSurface = useEditStore((s) => s.setSurface);
   const brush = useEditStore((s) => s.brushMaterialId);
   const setBrush = useEditStore((s) => s.setBrush);
   const slotKey = usePanelStore((s) => s.materialSlot);
   const setSlot = usePanelStore((s) => s.setMaterialSlot);
 
-  const base = selection.length === 1 ? finishTarget(selection[0], surface, floor, doc.customObjects) : null;
+  const base = selection.length === 1 ? finishTarget(selection[0], surface, along, floor, doc.customObjects) : null;
   const item = base?.kind === 'item' ? floor?.items.find((i) => i.id === base.id) : undefined;
   const wall = base?.kind === 'wall' ? floor?.walls.find((w) => w.id === base.id) : undefined;
+  const faces = wall && floor ? namedFaces(floor, wall) : [];
   const slots = item ? itemSlots(item, doc.customObjects) : [];
   const target = base?.kind === 'item' && slots.some((s) => s.key === slotKey) ? { ...base, slot: slotKey! } : base;
 
@@ -42,7 +44,7 @@ export function MaterialsPanel() {
     target?.kind === 'item'
       ? slots.map((s) => ({ key: s.key, label: s.label, active: s.key === target.slot, go: () => setSlot(s.key) }))
       : target?.kind === 'wall'
-        ? (['left', 'right'] as const).map((s) => ({ key: s, label: wall && floor ? sideLabel(floor, wall, s) : s, active: target.side === s, go: () => setSurface(s) }))
+        ? faces.map((f) => ({ key: f.key, label: f.label, active: f === activeFace(faces, target.side, target.along), go: () => setSurface(f.side, (f.from + f.to) / 2) }))
         : target?.kind === 'room'
           ? (['floor', 'ceiling'] as const).map((s) => ({ key: s, label: s === 'floor' ? 'Floor' : 'Ceiling', active: target.part === s, go: () => setSurface(s) }))
           : [];

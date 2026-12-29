@@ -15,14 +15,16 @@ export function snapToGrid(p: Vec2): Vec2 {
 
 export function siteHandlers(ref: EntityRef, points: Vec2[], commit: (points: Vec2[]) => void) {
   const selecting = () => useSelectionStore.getState().tool === 'select';
+  const onClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (!selecting()) return;
+    e.cancelBubble = true;
+    const sel = useSelectionStore.getState();
+    if (e.evt.shiftKey) sel.toggleSelect(ref);
+    else sel.select([ref]);
+  };
   return {
-    onClick: (e: Konva.KonvaEventObject<MouseEvent>) => {
-      if (!selecting()) return;
-      e.cancelBubble = true;
-      const sel = useSelectionStore.getState();
-      if (e.evt.shiftKey) sel.toggleSelect(ref);
-      else sel.select([ref]);
-    },
+    onClick,
+    onTap: (e: Konva.KonvaEventObject<TouchEvent>) => onClick(e as unknown as Konva.KonvaEventObject<MouseEvent>),
     onDragStart: () => useSelectionStore.getState().select([ref]),
     onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => e.target.position(snapToGrid(e.target.position())),
     onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {

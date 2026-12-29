@@ -32,7 +32,18 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ['Click', 'Place wall / room point'],
       ['Double-click', 'Finish wall / room'],
       ['Shift (while drawing)', 'Lock to 90°'],
-      ['Scroll', 'Zoom · drag with Pan tool'],
+      ['Scroll', 'Zoom'],
+      ['Middle button / H', 'Move the plan'],
+    ],
+  },
+  {
+    title: 'Editing on the plan',
+    rows: [
+      ['Drag furniture', 'Move it (Alt: no snapping)'],
+      ['Drag a wall', 'Push it sideways'],
+      ['Drag a door or window', 'Slide it along the wall'],
+      ['Drag a frame', 'Select several (Shift: add)'],
+      ['Shift while placing', 'Place several'],
     ],
   },
   {
@@ -40,6 +51,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ['Click', 'Select furniture, a wall side or a floor'],
       ['Drag selected item', 'Move it (Alt: no snapping)'],
+      ['D / N', 'Add a door / window'],
       ['Drag the ring', 'Turn it (Shift: 1° steps)'],
       ['Arrow keys', 'Nudge 5 cm (Shift: 1 cm)'],
     ],

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useProjectBootstrap } from './hooks/useProjectBootstrap';
 import { useAutoRooms } from './hooks/useAutoRooms';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useValidReferences } from './hooks/useValidReferences';
 import { useTheme } from './hooks/useTheme';
 import { useProjectStore } from './state/projectStore';
 import { useViewStore } from './state/viewStore';
@@ -26,6 +27,7 @@ export default function App() {
   useTheme();
   useProjectBootstrap();
   useAutoRooms();
+  useValidReferences();
   useKeyboardShortcuts();
 
   useEffect(() => {
