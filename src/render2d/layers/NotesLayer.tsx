@@ -17,7 +17,7 @@ export function NotesLayer() {
   const colors = useCanvasColors();
 
   const selIds = new Set(selection.filter((r) => r.type === 'note').map((r) => r.id));
-  const r = 9 / zoom;
+  const r = 7 / zoom;
 
   const onClick = (e: Konva.KonvaEventObject<MouseEvent>, id: string) => {
     if (useSelectionStore.getState().tool !== 'select') return;
@@ -33,12 +33,12 @@ export function NotesLayer() {
           x={n.position.x}
           y={n.position.y}
           radius={r}
-          fill={n.resolved ? '#22c55e' : colors.noteFill}
+          fill={n.resolved ? colors.noteDone : colors.noteFill}
           stroke={selIds.has(n.id) ? colors.wallSelected : colors.noteStroke}
           strokeWidth={2 / zoom}
           shadowColor="black"
-          shadowBlur={3 / zoom}
-          shadowOpacity={0.4}
+          shadowBlur={4 / zoom}
+          shadowOpacity={0.25}
           perfectDrawEnabled={false}
           onMouseEnter={() => useSelectionStore.getState().setHovered({ type: 'note', id: n.id })}
           onMouseLeave={() => useSelectionStore.getState().setHovered(null)}

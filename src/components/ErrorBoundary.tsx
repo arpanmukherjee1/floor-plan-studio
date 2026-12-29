@@ -35,12 +35,12 @@ export class ErrorBoundary extends Component<Props, State> {
           <h2 className="text-lg font-semibold text-red-600 dark:text-red-400">
             Something went wrong{this.props.label ? ` in ${this.props.label}` : ''}
           </h2>
-          <pre className="max-w-xl whitespace-pre-wrap text-sm text-neutral-500">
+          <pre className="max-w-xl whitespace-pre-wrap text-muted">
             {this.state.error.message}
           </pre>
           <button
             onClick={this.reset}
-            className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
+            className="rounded-md bg-accent px-3 py-1.5 font-medium text-white hover:bg-accent-strong"
           >
             Try again
           </button>

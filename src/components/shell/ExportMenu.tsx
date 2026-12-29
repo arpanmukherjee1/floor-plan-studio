@@ -1,89 +1,49 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Box, Download, FileJson, FilePlus2, FileText, FolderOpen } from 'lucide-react';
-import { openBlankProject } from '../../lib/sample';
-
-// Export modules pull in Three.js / jsPDF — import them on demand to keep the initial bundle lean.
-const doJson = async () => (await import('../../export/exportJson')).exportProjectJson();
-const doPdf = async () => (await import('../../export/exportPdf')).exportProjectPdf();
-const doGlb = async () => (await import('../../export/exportGltf')).exportProjectGlb();
+// File menu: new, export, import. Export code pulls in three.js / jsPDF, so it is imported on demand.
+import { useRef, useState } from 'react';
+import { Box, Download, FileJson, FilePlus2, FileText, FolderOpen, Home, X } from 'lucide-react';
+import { openBlankProject, openSampleProject } from '../../lib/sample';
+import { Menu } from '../ui';
 
 export function ExportMenu() {
-  const [open, setOpen] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
 
-  const onImport = async (files: FileList | null) => {
-    const f = files?.[0];
-    if (inputRef.current) inputRef.current.value = '';
-    if (!f) return;
+  const attempt = (job: () => Promise<unknown>) => {
+    setError(null);
+    job().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Export failed'));
+  };
+  const onImport = async (file: File | undefined) => {
+    if (input.current) input.current.value = '';
+    if (!file) return;
     const { importProjectFromText } = await import('../../export/exportJson');
-    const res = importProjectFromText(await f.text());
-    if (!res.ok) setErr(res.error ?? 'Import failed');
-    else setErr(null);
-    setOpen(false);
+    const res = importProjectFromText(await file.text());
+    setError(res.ok ? null : (res.error ?? 'Import failed'));
   };
 
   return (
     <div className="relative">
-      <button
-        data-testid="export-menu-btn"
-        title="Export / Import"
-        onClick={() => setOpen((o) => !o)}
-        className={`rounded p-1.5 ${open ? 'bg-neutral-200 dark:bg-neutral-800' : 'hover:bg-neutral-200 dark:hover:bg-neutral-800'}`}
-      >
-        <Download size={18} />
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-9 z-30 w-48 overflow-hidden rounded-md border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-800">
-            <Item testid="new-project" icon={<FilePlus2 size={15} />} onClick={() => run(openBlankProject, setOpen)}>
-              New project
-            </Item>
-            <div className="my-1 h-px bg-neutral-200 dark:bg-neutral-700" />
-            <Item testid="export-json" icon={<FileJson size={15} />} onClick={() => run(doJson, setOpen)}>
-              Export project (JSON)
-            </Item>
-            <Item testid="export-pdf" icon={<FileText size={15} />} onClick={() => run(doPdf, setOpen)}>
-              Export PDF sheet
-            </Item>
-            <Item testid="export-glb" icon={<Box size={15} />} onClick={() => run(doGlb, setOpen)}>
-              Export 3D model (GLB)
-            </Item>
-            <div className="my-1 h-px bg-neutral-200 dark:bg-neutral-700" />
-            <Item testid="import-json" icon={<FolderOpen size={15} />} onClick={() => inputRef.current?.click()}>
-              Import project…
-            </Item>
-          </div>
-        </>
-      )}
-      {err && <div className="absolute right-0 top-9 z-40 w-48 rounded bg-red-500 px-2 py-1 text-xs text-white">{err}</div>}
-      <input
-        ref={inputRef}
-        data-testid="import-input"
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(e) => onImport(e.target.files)}
+      <Menu
+        label="Export and import"
+        testid="export-menu-btn"
+        icon={<Download size={16} />}
+        entries={[
+          { label: 'New project', testid: 'new-project', icon: <FilePlus2 size={15} />, onClick: openBlankProject },
+          { label: 'Open sample home', testid: 'open-sample', icon: <Home size={15} />, onClick: openSampleProject },
+          { label: 'Open project file…', testid: 'import-json', icon: <FolderOpen size={15} />, onClick: () => input.current?.click() },
+          { label: 'Save project file', testid: 'export-json', divider: true, icon: <FileJson size={15} />, onClick: () => attempt(async () => (await import('../../export/exportJson')).exportProjectJson()) },
+          { label: 'Export PDF sheet', testid: 'export-pdf', icon: <FileText size={15} />, onClick: () => attempt(async () => (await import('../../export/exportPdf')).exportProjectPdf()) },
+          { label: 'Export 3D model (GLB)', testid: 'export-glb', icon: <Box size={15} />, onClick: () => attempt(async () => (await import('../../export/exportGltf')).exportProjectGlb()) },
+        ]}
       />
+      {error && (
+        <div role="alert" className="absolute right-0 top-10 z-40 flex w-64 items-start gap-2 rounded-md bg-red-600 px-3 py-2 text-xs text-white shadow-lg">
+          <span className="flex-1">{error}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setError(null)}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+      <input ref={input} data-testid="import-input" type="file" accept=".json,application/json" hidden onChange={(e) => void onImport(e.target.files?.[0])} />
     </div>
-  );
-}
-
-function run(fn: () => void | Promise<void>, setOpen: (v: boolean) => void) {
-  void Promise.resolve(fn());
-  setOpen(false);
-}
-
-function Item({ icon, children, onClick, testid }: { icon: ReactNode; children: ReactNode; onClick: () => void; testid: string }) {
-  return (
-    <button
-      data-testid={testid}
-      onClick={onClick}
-      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-700"
-    >
-      {icon}
-      {children}
-    </button>
   );
 }

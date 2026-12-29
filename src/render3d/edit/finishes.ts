@@ -1,0 +1,146 @@
+import { getCatalogItem } from '../../catalog/registry';
+import { sideFaces } from '../../geometry/roomFaces';
+import { useProjectStore, type ProjectDoc } from '../../state/projectStore';
+import type { CustomObject, EntityRef, Floor, Id, PlacedItem, Wall } from '../../types/model';
+import type { Surface } from './editStore';
+
+/**
+ * What a material can be applied to, and how. Used by the materials browser, the properties panel,
+ * the 3D brush and swatch drag-and-drop, so all of them write the document the same way.
+ */
+export type FinishTarget =
+  | { kind: 'wall'; id: Id; side: 'left' | 'right' }
+  | { kind: 'room'; id: Id; part: 'floor' | 'ceiling' }
+  | { kind: 'item'; id: Id; slot: string }
+  | { kind: 'opening'; id: Id }
+  | { kind: 'zone'; id: Id }
+  | { kind: 'fence'; id: Id };
+
+export interface MaterialSlot {
+  key: string;
+  label: string;
+  materialId: Id | undefined;
+}
+
+const title = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.]/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** Every part of an item that can take a finish, with the material it shows now. */
+export function itemSlots(item: PlacedItem, customObjects: CustomObject[]): MaterialSlot[] {
+  const over = item.materialOverrides ?? {};
+  const src = item.source;
+  if (src.kind === 'catalog') {
+    const defaults = getCatalogItem(src.catalogItemId)?.defaultMaterials ?? {};
+    return Object.keys(defaults).map((key) => ({ key, label: title(key), materialId: over[key] ?? defaults[key] }));
+  }
+  if (src.kind === 'custom') {
+    const parts = customObjects.find((o) => o.id === src.customObjectId)?.parts ?? [];
+    return parts.filter((p) => !p.hidden).map((p) => ({ key: p.id, label: p.name, materialId: over[p.id] ?? p.materialId }));
+  }
+  return [];
+}
+
+/** The target meant by a selection. Rooms default to the floor, walls to the left side, items to their first slot. */
+export function finishTarget(ref: EntityRef | null | undefined, surface: Surface | null, floor: Floor | undefined, customObjects: CustomObject[]): FinishTarget | null {
+  if (!ref) return null;
+  switch (ref.type) {
+    case 'wall':
+      return { kind: 'wall', id: ref.id, side: surface === 'right' ? 'right' : 'left' };
+    case 'room':
+      return { kind: 'room', id: ref.id, part: surface === 'ceiling' ? 'ceiling' : 'floor' };
+    case 'item': {
+      const item = floor?.items.find((i) => i.id === ref.id);
+      const slot = item && itemSlots(item, customObjects)[0];
+      return slot ? { kind: 'item', id: ref.id, slot: slot.key } : null;
+    }
+    case 'opening':
+    case 'zone':
+    case 'fence':
+      return { kind: ref.type, id: ref.id };
+    default:
+      return null;
+  }
+}
+
+/** Write a finish into the document (one undo step). */
+export function applyFinish(floorId: Id, target: FinishTarget, materialId: Id): void {
+  const ps = useProjectStore.getState();
+  switch (target.kind) {
+    case 'wall':
+      return ps.updateWall(floorId, target.id, target.side === 'left' ? { leftMaterialId: materialId } : { rightMaterialId: materialId });
+    case 'room':
+      return ps.updateRoom(floorId, target.id, target.part === 'floor' ? { floorMaterialId: materialId } : { ceilingMaterialId: materialId });
+    case 'opening':
+      return ps.updateOpening(floorId, target.id, { materialId });
+    case 'zone':
+      return ps.updateZone(target.id, { materialId });
+    case 'fence':
+      return ps.updateFence(target.id, { materialId });
+    case 'item': {
+      const item = ps.doc.building.floors.find((f) => f.id === floorId)?.items.find((i) => i.id === target.id);
+      if (item) ps.updateItem(floorId, item.id, { materialOverrides: { ...item.materialOverrides, [target.slot]: materialId } });
+    }
+  }
+}
+
+/** The material a target shows now; undefined means it follows the automatic default. */
+export function targetMaterialId(doc: ProjectDoc, floor: Floor | undefined, t: FinishTarget): Id | undefined {
+  switch (t.kind) {
+    case 'wall': {
+      const w = floor?.walls.find((x) => x.id === t.id);
+      return t.side === 'left' ? w?.leftMaterialId : w?.rightMaterialId;
+    }
+    case 'room': {
+      const r = floor?.rooms.find((x) => x.id === t.id);
+      return t.part === 'floor' ? r?.floorMaterialId : r?.ceilingMaterialId;
+    }
+    case 'opening':
+      return floor?.openings.find((x) => x.id === t.id)?.materialId;
+    case 'zone':
+      return doc.site.zones.find((x) => x.id === t.id)?.materialId;
+    case 'fence':
+      return doc.site.fences.find((x) => x.id === t.id)?.materialId;
+    case 'item': {
+      const item = floor?.items.find((x) => x.id === t.id);
+      return item && itemSlots(item, doc.customObjects).find((s) => s.key === t.slot)?.materialId;
+    }
+  }
+}
+
+/** Name a wall side by what it looks at: a room, or outdoors. */
+export function sideLabel(floor: Floor, wall: Wall, side: 'left' | 'right'): string {
+  const seen = (s: 'left' | 'right') => floor.rooms.find((r) => sideFaces(wall, s, r.boundary))?.name ?? 'Outside';
+  if (seen('left') === seen('right')) return side === 'left' ? 'Side A' : 'Side B';
+  return seen(side);
+}
+
+/** Short name shown above the swatches: "Room 1 · Floor". */
+export function targetLabel(doc: ProjectDoc, floor: Floor | undefined, t: FinishTarget): string {
+  switch (t.kind) {
+    case 'wall': {
+      const w = floor?.walls.find((x) => x.id === t.id);
+      return w && floor ? `Wall · ${sideLabel(floor, w, t.side)}` : 'Wall';
+    }
+    case 'room':
+      return `${floor?.rooms.find((r) => r.id === t.id)?.name ?? 'Room'} · ${title(t.part)}`;
+    case 'opening':
+      return title(floor?.openings.find((o) => o.id === t.id)?.kind ?? 'opening');
+    case 'zone':
+      return doc.site.zones.find((z) => z.id === t.id)?.name ?? 'Garden area';
+    case 'fence':
+      return 'Fence';
+    case 'item': {
+      const item = floor?.items.find((i) => i.id === t.id);
+      if (!item) return 'Item';
+      const slot = itemSlots(item, doc.customObjects).find((s) => s.key === t.slot);
+      return `${itemName(doc, item)} · ${slot?.label ?? 'Body'}`;
+    }
+  }
+}
+
+export function itemName(doc: ProjectDoc, item: PlacedItem): string {
+  if (item.name) return item.name;
+  const src = item.source;
+  if (src.kind === 'catalog') return getCatalogItem(src.catalogItemId)?.name ?? 'Item';
+  if (src.kind === 'custom') return doc.customObjects.find((o) => o.id === src.customObjectId)?.name ?? 'Custom object';
+  return doc.uploadedAssets.find((a) => a.id === src.assetId)?.name ?? 'Uploaded model';
+}

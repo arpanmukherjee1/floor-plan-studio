@@ -47,8 +47,9 @@ export function WallsLayer() {
             points={pts}
             closed
             fill={isSel ? colors.wallSelected : isHover ? colors.wallHover : colors.wall}
-            stroke={colors.wallStroke}
-            strokeWidth={1 / zoom}
+            // same colour as the fill: hides hairline seams where walls join
+            stroke={isSel ? colors.wallSelected : isHover ? colors.wallHover : colors.wall}
+            strokeWidth={0.75 / zoom}
             perfectDrawEnabled={false}
             onMouseEnter={() => useSelectionStore.getState().setHovered({ type: 'wall', id: w.id })}
             onMouseLeave={() => useSelectionStore.getState().setHovered(null)}

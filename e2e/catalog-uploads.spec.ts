@@ -41,7 +41,8 @@ test('editing a parametric size and material round-trips', async ({ page }) => {
   await expect(page.getByTestId('properties-panel')).toBeVisible();
   await page.getByTestId('prop-param-width').fill('2.5');
   await page.getByTestId('prop-param-width').blur();
-  await page.getByTestId('prop-material').selectOption({ label: 'Navy' });
+  await page.getByTestId('prop-material').click();
+  await page.getByTestId('pick-mat.paint.navy').click();
 
   const d = (await call(page, 'firstItem')) as { params: { width: number }; material: string };
   expect(d.params.width).toBeCloseTo(2.5, 2);

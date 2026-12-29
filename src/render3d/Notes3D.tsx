@@ -1,60 +1,57 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { Html } from '@react-three/drei';
+import { MapPin, Trash2 } from 'lucide-react';
+import { IconButton, ToggleField } from '../components/ui';
 import { useProjectStore } from '../state/projectStore';
 import type { Floor } from '../types/model';
 
-/** Clickable, editable pinned-note markers in the 3D scene (note-taking in demo mode). */
+const INPUT = 'w-full rounded-md border border-transparent bg-field px-2 py-1 outline-none focus:border-accent';
+
+/** Pinned notes in the 3D view: a marker at eye height that opens a small editor. */
 export function Notes3D({ floor }: { floor: Floor }) {
   const updateNote = useProjectStore((s) => s.updateNote);
   const removeNotes = useProjectStore((s) => s.removeNotes);
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
-    <group>
+    <group userData={{ helper: true }}>
       {floor.notes.map((n) => (
         <group key={n.id} position={[n.position.x, floor.elevation + 1.5, n.position.y]}>
-          <Html center zIndexRange={[120, 0]}>
-            <div style={{ position: 'relative' }}>
+          <Html center zIndexRange={[20, 0]}>
+            <div data-ui-overlay className="relative">
               <button
+                type="button"
                 data-testid={`note3d-${n.id}`}
-                onClick={() => setOpenId((id) => (id === n.id ? null : n.id))}
-                style={pinStyle(n.resolved)}
                 title={n.title}
+                aria-label={`Note: ${n.title}`}
+                onClick={() => setOpenId((id) => (id === n.id ? null : n.id))}
+                className={`flex size-7 items-center justify-center rounded-full border-2 border-white text-white shadow-md ${n.resolved ? 'bg-emerald-600' : 'bg-amber-600'}`}
               >
-                ●
+                <MapPin size={14} />
               </button>
               {openId === n.id && (
-                <div style={cardStyle}>
-                  <input
-                    data-testid="note3d-title"
-                    value={n.title}
-                    onChange={(e) => updateNote(floor.id, n.id, { title: e.target.value })}
-                    style={inputStyle}
-                  />
+                <div className="absolute left-1/2 top-9 flex w-56 -translate-x-1/2 flex-col gap-2 rounded-lg border border-line bg-panel p-2.5 text-ink shadow-xl">
+                  <div className="flex items-center gap-1">
+                    <input
+                      data-testid="note3d-title"
+                      aria-label="Note title"
+                      value={n.title}
+                      onChange={(e) => updateNote(floor.id, n.id, { title: e.target.value })}
+                      className={`${INPUT} font-medium`}
+                    />
+                    <IconButton label="Delete note" onClick={() => removeNotes(floor.id, [n.id])}>
+                      <Trash2 size={14} />
+                    </IconButton>
+                  </div>
                   <textarea
+                    aria-label="Note text"
                     value={n.body}
                     rows={3}
-                    placeholder="Note…"
+                    placeholder="Write a note"
                     onChange={(e) => updateNote(floor.id, n.id, { body: e.target.value })}
-                    style={{ ...inputStyle, resize: 'vertical' }}
+                    className={INPUT}
                   />
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-                    <input
-                      type="checkbox"
-                      checked={!!n.resolved}
-                      onChange={(e) => updateNote(floor.id, n.id, { resolved: e.target.checked })}
-                    />
-                    Resolved
-                  </label>
-                  <button
-                    onClick={() => {
-                      removeNotes(floor.id, [n.id]);
-                      setOpenId(null);
-                    }}
-                    style={deleteStyle}
-                  >
-                    Delete
-                  </button>
+                  <ToggleField label="Resolved" checked={!!n.resolved} onChange={(resolved) => updateNote(floor.id, n.id, { resolved })} />
                 </div>
               )}
             </div>
@@ -64,54 +61,3 @@ export function Notes3D({ floor }: { floor: Floor }) {
     </group>
   );
 }
-
-const pinStyle = (resolved?: boolean): CSSProperties => ({
-  width: 22,
-  height: 22,
-  borderRadius: '50%',
-  border: '2px solid #fff',
-  background: resolved ? '#22c55e' : '#f59e0b',
-  color: '#fff',
-  fontSize: 10,
-  lineHeight: '18px',
-  cursor: 'pointer',
-  boxShadow: '0 1px 4px rgba(0,0,0,0.4)',
-  padding: 0,
-});
-
-const cardStyle: CSSProperties = {
-  position: 'absolute',
-  top: 26,
-  left: '50%',
-  transform: 'translateX(-50%)',
-  width: 200,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-  padding: 8,
-  borderRadius: 8,
-  background: 'rgba(23,23,23,0.95)',
-  color: '#fff',
-  boxShadow: '0 6px 20px rgba(0,0,0,0.5)',
-};
-
-const inputStyle: CSSProperties = {
-  width: '100%',
-  boxSizing: 'border-box',
-  padding: '4px 6px',
-  borderRadius: 4,
-  border: '1px solid #444',
-  background: '#111',
-  color: '#fff',
-  fontSize: 13,
-};
-
-const deleteStyle: CSSProperties = {
-  padding: '4px 6px',
-  borderRadius: 4,
-  border: 'none',
-  background: '#ef4444',
-  color: '#fff',
-  fontSize: 12,
-  cursor: 'pointer',
-};

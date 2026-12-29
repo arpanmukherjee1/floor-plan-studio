@@ -1,6 +1,7 @@
 /** Which lamps are lit and where. Pure maths (no three.js). */
 import type { Floor, PlacedItem } from '../../types/model';
-import type { FixtureLight } from '../items/fixtures';
+import { itemElevation } from '../../catalog/placement';
+import type { Fixture } from '../items/fixtures';
 
 export interface Lamp {
   id: string;
@@ -10,11 +11,11 @@ export interface Lamp {
   distance: number;
 }
 
-export function lampsOf(floors: Floor[], fixture: (catalogId: string) => FixtureLight | null): Lamp[] {
-  return floors.flatMap((f) => f.items.flatMap((it) => lampOf(it, f.elevation, fixture)));
+export function lampsOf(floors: Floor[], fixture: (catalogId: string) => Fixture | null): Lamp[] {
+  return floors.flatMap((f) => f.items.flatMap((it) => lampOf(it, f, fixture)));
 }
 
-function lampOf(it: PlacedItem, elevation: number, fixture: (id: string) => FixtureLight | null): Lamp[] {
+function lampOf(it: PlacedItem, floor: Floor, fixture: (id: string) => Fixture | null): Lamp[] {
   const f = it.source.kind === 'catalog' ? fixture(it.source.catalogItemId) : null;
   if (!f) return [];
   const { position: p, rotationY: r, scale: s } = it.transform;
@@ -24,7 +25,7 @@ function lampOf(it: PlacedItem, elevation: number, fixture: (id: string) => Fixt
   return [
     {
       id: it.id,
-      position: [p.x + x * Math.cos(r) - z * Math.sin(r), elevation + p.y + f.pos[1] * s.y, p.z + x * Math.sin(r) + z * Math.cos(r)],
+      position: [p.x + x * Math.cos(r) - z * Math.sin(r), itemElevation(it, floor) + f.pos[1] * s.y, p.z + x * Math.sin(r) + z * Math.cos(r)],
       color: f.color,
       intensity: f.intensity,
       distance: f.distance,

@@ -1,91 +1,120 @@
-import type { ReactNode } from 'react';
-import { Box, HelpCircle, Moon, PencilRuler, Plus, Redo2, Ruler, ScanLine, StickyNote, Sun, Undo2 } from 'lucide-react';
+// Header: project, mode switch, floor, and project-wide actions. Secondary actions fold into a menu on phones.
+import { Box, HelpCircle, Moon, MoreHorizontal, PencilRuler, Plus, Redo2, Ruler, ScanLine, Shapes, StickyNote, Sun, Undo2 } from 'lucide-react';
+import { useIsDark } from '../../render2d/colors';
 import { useProjectStore } from '../../state/projectStore';
 import { useSettingsStore } from '../../state/settingsStore';
 import { useViewStore } from '../../state/viewStore';
+import type { EditorMode } from '../../types/model';
+import { IconButton, Menu, Segmented, type SegmentOption } from '../ui';
 import { ExportMenu } from './ExportMenu';
 
+const MODES: SegmentOption<EditorMode>[] = [
+  { value: 'design', label: 'Plan', icon: <PencilRuler size={14} />, testid: 'mode-design', title: 'Draw and furnish the floor plan' },
+  { value: 'walkthrough', label: '3D', icon: <Box size={14} />, testid: 'mode-walkthrough', title: 'See and edit the home in 3D' },
+  { value: 'objects', label: 'Objects', icon: <Shapes size={14} />, testid: 'mode-objects', title: 'Build your own furniture' },
+  { value: 'scan', label: 'Scan', icon: <ScanLine size={14} />, testid: 'mode-scan', title: 'Turn a phone scan into a plan' },
+];
+
+const SAVE_LABEL = { idle: '', saving: 'Saving…', saved: 'Saved', error: 'Not saved' };
+
 export function TopBar() {
-  const name = useProjectStore((s) => s.meta.name);
-  const units = useProjectStore((s) => s.settings.units);
-  const setUnits = useProjectStore((s) => s.setUnits);
-  const undo = useProjectStore((s) => s.undo);
-  const redo = useProjectStore((s) => s.redo);
+  const { undo, redo } = useProjectStore.getState();
   const canUndo = useProjectStore((s) => s.past.length > 0);
   const canRedo = useProjectStore((s) => s.future.length > 0);
   const saveStatus = useProjectStore((s) => s.saveStatus);
-
+  const units = useProjectStore((s) => s.settings.units);
   const mode = useViewStore((s) => s.mode);
   const setMode = useViewStore((s) => s.setMode);
   const notesOpen = useViewStore((s) => s.notesPanelOpen);
-  const toggleNotes = useViewStore((s) => s.toggleNotesPanel);
+  const { toggleNotesPanel, toggleHelp } = useViewStore.getState();
+  const dark = useIsDark();
 
-  const theme = useSettingsStore((s) => s.theme);
-  const setTheme = useSettingsStore((s) => s.setTheme);
-  const dark = theme !== 'light';
+  const toggleTheme = () => useSettingsStore.getState().setTheme(dark ? 'light' : 'dark');
+  const toggleUnits = () => useProjectStore.getState().setUnits(units === 'metric' ? 'imperial' : 'metric');
 
   return (
-    <header
-      data-testid="top-bar"
-      className="flex h-12 shrink-0 items-center gap-3 border-b border-neutral-200 px-3 dark:border-neutral-700"
-    >
-      <span className="font-semibold">Floor Plan Studio</span>
-      <span data-testid="project-name" className="hidden truncate text-sm text-neutral-500 sm:inline">
-        {name}
-      </span>
-
-      {/* mode toggle */}
-      <div className="ml-2 flex overflow-hidden rounded-md border border-neutral-300 dark:border-neutral-600">
-        <ModeBtn active={mode === 'design'} testid="mode-design" onClick={() => setMode('design')}>
-          <PencilRuler size={15} /> Design
-        </ModeBtn>
-        <ModeBtn active={mode === 'walkthrough'} testid="mode-walkthrough" onClick={() => setMode('walkthrough')}>
-          <Box size={15} /> Walkthrough
-        </ModeBtn>
-        <ModeBtn active={mode === 'scan'} testid="mode-scan" onClick={() => setMode('scan')}>
-          <ScanLine size={15} /> Scan
-        </ModeBtn>
+    <header data-testid="top-bar" className="relative z-30 flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-2 md:px-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <Logo />
+        <ProjectName />
+        <span
+          data-testid="save-status"
+          className={`hidden whitespace-nowrap text-xs lg:inline ${saveStatus === 'error' ? 'text-red-600 dark:text-red-400' : 'text-muted'}`}
+        >
+          {SAVE_LABEL[saveStatus]}
+        </span>
       </div>
 
-      <FloorSwitcher />
+      <Segmented compact value={mode} options={MODES} onChange={setMode} />
 
-      <div className="ml-auto flex items-center gap-1">
-        <IconBtn label="Undo" testid="undo-btn" disabled={!canUndo} onClick={undo}>
-          <Undo2 size={18} />
-        </IconBtn>
-        <IconBtn label="Redo" testid="redo-btn" disabled={!canRedo} onClick={redo}>
-          <Redo2 size={18} />
-        </IconBtn>
+      <div className="flex flex-1 items-center justify-end gap-0.5">
+        <FloorSwitcher />
+        <span className="mx-1.5 hidden h-5 w-px bg-line md:block" />
+        <IconButton label="Undo (Ctrl+Z)" data-testid="undo-btn" disabled={!canUndo} onClick={undo}>
+          <Undo2 size={16} />
+        </IconButton>
+        <IconButton label="Redo (Ctrl+Shift+Z)" data-testid="redo-btn" disabled={!canRedo} onClick={redo} className="max-md:hidden">
+          <Redo2 size={16} />
+        </IconButton>
+        <span className="mx-1.5 hidden h-5 w-px bg-line md:block" />
         <button
+          type="button"
           data-testid="units-toggle"
-          onClick={() => setUnits(units === 'metric' ? 'imperial' : 'metric')}
-          className="flex items-center gap-1 rounded px-2 py-1 text-sm hover:bg-neutral-200 dark:hover:bg-neutral-800"
-          title="Toggle units"
+          title="Switch between metres and feet"
+          onClick={toggleUnits}
+          className="hidden h-8 items-center gap-1 rounded-md px-2 text-muted hover:bg-hover hover:text-ink md:flex"
         >
-          <Ruler size={16} />
+          <Ruler size={15} />
           <span data-testid="units-label">{units === 'metric' ? 'm' : 'ft'}</span>
         </button>
-        <span data-testid="save-status" className="w-14 text-right text-xs text-neutral-400">
-          {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : saveStatus === 'error' ? 'Error' : ''}
-        </span>
-        <button
-          data-testid="notes-toggle"
-          aria-pressed={notesOpen}
-          title="Project notes"
-          onClick={toggleNotes}
-          className={`rounded p-1.5 ${notesOpen ? 'bg-sky-500 text-white' : 'hover:bg-neutral-200 dark:hover:bg-neutral-800'}`}
-        >
-          <StickyNote size={18} />
-        </button>
+        <IconButton label="Project notes" data-testid="notes-toggle" active={notesOpen} onClick={toggleNotesPanel} className="max-md:hidden">
+          <StickyNote size={16} />
+        </IconButton>
         <ExportMenu />
-        <IconBtn label="Keyboard shortcuts" testid="help-btn" onClick={() => useViewStore.getState().toggleHelp()}>
-          <HelpCircle size={18} />
-        </IconBtn>
-        <IconBtn label="Toggle theme" testid="theme-toggle" onClick={() => setTheme(dark ? 'light' : 'dark')}>
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-        </IconBtn>
+        <IconButton label="Keyboard shortcuts" data-testid="help-btn" onClick={toggleHelp} className="max-md:hidden">
+          <HelpCircle size={16} />
+        </IconButton>
+        <IconButton label={dark ? 'Light theme' : 'Dark theme'} data-testid="theme-toggle" onClick={toggleTheme} className="max-md:hidden">
+          {dark ? <Sun size={16} /> : <Moon size={16} />}
+        </IconButton>
+        <Menu
+          className="md:hidden"
+          label="More"
+          testid="more-menu"
+          icon={<MoreHorizontal size={16} />}
+          entries={[
+            { label: 'Redo', icon: <Redo2 size={15} />, onClick: redo },
+            { label: 'Project notes', icon: <StickyNote size={15} />, onClick: toggleNotesPanel },
+            { label: units === 'metric' ? 'Use feet' : 'Use metres', icon: <Ruler size={15} />, onClick: toggleUnits },
+            { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? <Sun size={15} /> : <Moon size={15} />, onClick: toggleTheme },
+          ]}
+        />
       </div>
     </header>
+  );
+}
+
+function Logo() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6 shrink-0" role="img" aria-label="Floor Plan Studio">
+      <rect width="24" height="24" rx="6" fill="var(--accent)" />
+      <path d="M6 6.5h12v11h-4.5M6 6.5v11h4.5M6 12h5.5" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ProjectName() {
+  const name = useProjectStore((s) => s.meta.name);
+  return (
+    <input
+      data-testid="project-name"
+      aria-label="Project name"
+      value={name}
+      size={Math.max(8, Math.min(24, name.length + 1))}
+      onChange={(e) => useProjectStore.getState().setName(e.target.value)}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      className="hidden h-7 min-w-0 truncate rounded-md bg-transparent px-1.5 font-semibold outline-none hover:bg-hover focus:bg-field sm:block"
+    />
   );
 }
 
@@ -93,84 +122,24 @@ function FloorSwitcher() {
   const floors = useProjectStore((s) => s.doc.building.floors);
   const activeFloorId = useViewStore((s) => s.activeFloorId);
   const setActiveFloor = useViewStore((s) => s.setActiveFloor);
-  const addFloor = useProjectStore((s) => s.addFloor);
-
   return (
-    <div className="flex items-center gap-1">
+    <div className="hidden items-center sm:flex">
       <select
         data-testid="floor-select"
+        aria-label="Floor"
         value={activeFloorId ?? ''}
         onChange={(e) => setActiveFloor(e.target.value)}
-        className="rounded border border-neutral-300 bg-transparent px-2 py-1 text-sm dark:border-neutral-600"
+        className="h-8 max-w-32 rounded-md bg-transparent px-1.5 hover:bg-hover"
       >
         {floors.map((f) => (
-          <option key={f.id} value={f.id}>
+          <option key={f.id} value={f.id} className="bg-panel">
             {f.name}
           </option>
         ))}
       </select>
-      <IconBtn
-        label="Add floor"
-        testid="add-floor-btn"
-        onClick={() => {
-          const id = addFloor();
-          setActiveFloor(id);
-        }}
-      >
+      <IconButton label="Add floor" data-testid="add-floor-btn" onClick={() => setActiveFloor(useProjectStore.getState().addFloor())}>
         <Plus size={16} />
-      </IconBtn>
+      </IconButton>
     </div>
-  );
-}
-
-function ModeBtn({
-  active,
-  testid,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  testid: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      data-testid={testid}
-      aria-pressed={active}
-      onClick={onClick}
-      className={`flex items-center gap-1.5 px-2.5 py-1 text-sm ${
-        active ? 'bg-sky-500 text-white' : 'hover:bg-neutral-200 dark:hover:bg-neutral-800'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function IconBtn({
-  children,
-  label,
-  testid,
-  onClick,
-  disabled,
-}: {
-  children: ReactNode;
-  label: string;
-  testid?: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      data-testid={testid}
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      disabled={disabled}
-      className="rounded p-1.5 hover:bg-neutral-200 disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-neutral-800"
-    >
-      {children}
-    </button>
   );
 }
