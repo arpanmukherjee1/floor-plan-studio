@@ -21,6 +21,7 @@ export function WallsLayer() {
   const hovered = useSelectionStore((s) => s.hovered);
   const tool = useSelectionStore((s) => s.tool);
   const colors = useCanvasColors();
+  const pressed = useRef<Vec2 | null>(null);
   const drag = useRef<{ floor: Floor; from: Vec2 } | null>(null);
 
   const conn = useMemo(() => wallConnections(walls), [walls]);
@@ -41,7 +42,8 @@ export function WallsLayer() {
   const onDragStart = (e: Konva.KonvaEventObject<DragEvent>, id: string) => {
     const floor = getFloor(useProjectStore.getState().doc, activeFloorId);
     if (!floor) return;
-    drag.current = { floor, from: pointer(e) };
+    // measured from the press, not from where the drag was recognised a few pixels later
+    drag.current = { floor, from: pressed.current ?? pointer(e) };
     useSelectionStore.getState().select([{ type: 'wall', id }]);
     useProjectStore.getState().beginHistoryGroup();
   };
@@ -79,6 +81,7 @@ export function WallsLayer() {
             hitStrokeWidth={12 / zoom}
             perfectDrawEnabled={false}
             draggable={canDrag(tool, isSel)}
+            onPointerDown={(e) => (pressed.current = e.target.getStage()!.getRelativePointerPosition())}
             onDragStart={(e) => onDragStart(e, w.id)}
             onDragMove={(e) => onDragMove(e, w.id)}
             onDragEnd={onDragEnd}

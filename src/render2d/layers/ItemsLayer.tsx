@@ -114,8 +114,12 @@ export function ItemsLayer() {
             onDragMove={(e) => onDragMove(e, it)}
             onDragEnd={(e) => onDragEnd(e, it)}
           >
-            {/* grab area: some symbols are mostly gaps */}
-            <Rect x={-w / 2} y={-d / 2} width={w} height={d} fill="transparent" />
+            {/* grab area: some symbols are mostly gaps; lamps are held by the rim so the table under them stays in reach */}
+            {!sel && defOf(it)?.mount === 'ceiling' ? (
+              <Rect x={-w / 2} y={-d / 2} width={w} height={d} stroke="transparent" hitStrokeWidth={8 / zoom} />
+            ) : (
+              <Rect x={-w / 2} y={-d / 2} width={w} height={d} fill="transparent" />
+            )}
             {itemSymbol(defOf(it), w, d).map((m, i) => (
               <Path
                 key={i}

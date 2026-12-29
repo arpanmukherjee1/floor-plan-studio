@@ -1,7 +1,6 @@
+import { openProject } from '../lib/openProject';
 import { migrate } from '../persistence/migrations/migrate';
-import { getRepository } from '../persistence/repo';
 import { useProjectStore } from '../state/projectStore';
-import { useViewStore } from '../state/viewStore';
 import type { Project } from '../types/model';
 import { projectSchema } from '../validation/projectSchema';
 import { downloadText, slug } from './fileio';
@@ -36,10 +35,6 @@ export function importProjectFromText(text: string): { ok: boolean; error?: stri
     return { ok: false, error: 'This file is not a valid floor-plan project' };
   }
 
-  useProjectStore.getState().loadProject(migrated);
-  useViewStore.getState().init(migrated);
-  useProjectStore.getState().setBootstrapped(true);
-  void getRepository().saveProject(migrated);
-  void getRepository().setSetting('lastOpenedProjectId', migrated.id);
+  openProject(migrated);
   return { ok: true };
 }

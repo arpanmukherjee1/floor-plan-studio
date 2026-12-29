@@ -10,7 +10,7 @@ import { clampOffset, DEFAULT_DIMS, nearestWall } from '../geometry/openings';
 import { moveCorner } from '../geometry/moveWalls';
 import { dist } from '../geometry/vec';
 import { formatLength } from '../geometry/units';
-import { openSampleProject } from '../lib/sample';
+import { openSampleProject } from '../lib/openProject';
 import { DEFAULT_CEILING_MATERIAL_ID, DEFAULT_FLOOR_MATERIAL_ID } from '../catalog/materials';
 import type { Floor, Id, OpeningKind, Vec2, Wall } from '../types/model';
 import { SiteLayer2D } from '../site/SiteLayer2D';
@@ -18,6 +18,7 @@ import { addDraftPoint, finishDraft } from '../site/siteTools';
 import { ScanLayer2D } from '../scan/ScanLayer2D';
 import { GridLayer } from './layers/GridLayer';
 import { RoomsLayer } from './layers/RoomsLayer';
+import { StoreyBelowLayer } from './layers/StoreyBelowLayer';
 import { WallsLayer } from './layers/WallsLayer';
 import { OpeningsLayer } from './layers/OpeningsLayer';
 import { ItemsLayer } from './layers/ItemsLayer';
@@ -436,6 +437,7 @@ export function Canvas2D() {
           <SiteLayer2D />
           <ScanLayer2D />
           <RoomsLayer />
+          <StoreyBelowLayer />
           <WallsLayer />
           <OpeningsLayer />
           <ItemsLayer />

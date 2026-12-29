@@ -41,16 +41,25 @@ and is referenced by id.
   belongs": wall and ceiling items have their height baked in, small `surface` items rest on the furniture below them.
 - **Lamps.** `getFixture(catalogId)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local. `lighting/` renders it.
 - **Wall faces.** `left` is the +perp side of start->end (`geometry/walls.ts`). Unset finish = automatic: room-facing sides
-  get interior paint, the rest the site's facade material.
+  get interior paint, the rest the site's facade material. A side that passes several rooms can have a finish per
+  room: `Wall.stretches`. Always read with `finishOf` and write with `paintFace` from `geometry/wallFinishes.ts`.
 - **Shell.** `buildShell(floor, options)` turns a storey into nodes of `{ ref, position, parts: [{ geometry, materialId, surface }] }`.
   The live view and the GLB export both draw those nodes, so change geometry there and nowhere else. How walls meet
   is solved once in `geometry/wallJoints.ts`; doors and windows get a frame-local builder (`doors.ts`, `windows.ts`).
 - **Picking.** A shell group has `userData.ref = { type: 'wall' | 'room' | 'opening', id }`; its meshes have
   `userData.surface = 'left' | 'right' | 'floor' | 'ceiling'` when they carry an editable finish.
+- **Storeys.** `addFloor({ likeBelow })` copies the outer walls and windows (`geometry/outerShell.ts`). Stairs as tall as the
+  storey cut a hole in the floor above; `geometry/stairwell.ts` `wellsOf` gives the holes to the shell, the site and the export.
+- **Rooms** are found again after every wall edit; `geometry/reconcileRooms.ts` decides which old name and finish each one keeps.
+- **Moving walls** goes through `geometry/moveWalls.ts`, so joined walls follow and doors, windows and paint stay in place.
+- **Things on furniture** (`ridersOf` in `catalog/placement.ts`) come along when it moves: use `moveItems` from `itemActions.ts`.
 - **Doors.** The 2D arc and the 3D leaf share one rule: hinges at the wall-start side, opening to `left`; `flipHinge` / `flipFacing`
   mirror it. Outside doors are drawn shut, inside doors ajar. An unset `style` picks one from the size (`geometry/openings.ts`).
 - **Wood grain** follows U in every wood material, so builders only choose the grain axis.
 - **Scene readiness.** `cameraBridge.ready` turns true when textures, models and light probes are done. Snapshots wait for it.
+- **Viewpoints** are part of the project (`Project.viewpoints`), so they travel with the file.
+- **GLB export** draws shell and items itself and lets `buildExportSite.tsx` render the site's own React parts off screen.
+  Leaves and pebbles are left out and other instanced meshes become plain ones.
 - **Photo mode** renders the same three.js scene as the live view. Mark helpers (gizmos, labels, catchers) with
   `userData.helper = true` and it skips them.
 - **Picking in 3D.** Tag the outermost object of an entity with `userData.ref = {type, id}`; tag wall faces, floors and
@@ -62,7 +71,13 @@ and is referenced by id.
 `EditLayer` wraps the scene. `useEditPointer` turns pointer events into picks (`pick.ts`) and gestures (`sessions.ts`).
 A gesture moves the three.js object while dragging and writes the store once at the end, so it is one undo step.
 Snapping and overlap maths are in `placement.ts` (pure, tested). `editStore.ts` is shared with the panels and must not import three.js.
+Doors and windows slide on their wall as an `OpeningPreview`; the wall is rebuilt on release.
 `Cutaway` leaves out outer walls between a raised camera and the rooms, only during the main camera's render.
+
+## Editing on the plan (`render2d`)
+
+`planPlacement.ts` decides where furniture lands, with the snapping rules of the 3D view. `dragging.ts` says what can be
+dragged (on touch screens only what is selected). `usePanZoom.ts` has wheel, middle button and touch gestures.
 
 ## Interface
 

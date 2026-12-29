@@ -42,7 +42,7 @@ export function OpeningsLayer() {
     const wall = near?.wall ?? host;
     const along = near?.offset ?? wallLength(wall) * closestPointOnSegment(at, wall.start, wall.end).t;
     const step = e.evt.altKey ? 0.01 : 0.05;
-    const offset = clampOffset(Math.round(along / step) * step, o.width, wallLength(wall));
+    const offset = clampOffset(Math.round(along / step) / Math.round(1 / step), o.width, wallLength(wall));
     e.target.position(openingCenter(wall, offset));
     e.target.rotation((wallAngle(wall) * 180) / Math.PI);
     moved.current = { hostWallId: wall.id, offset };
