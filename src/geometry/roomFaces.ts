@@ -1,4 +1,4 @@
-import type { Id, Room, Vec2, Wall } from '../types/model';
+import type { Vec2, Wall } from '../types/model';
 import { normalize, perp, sub } from './vec';
 
 export function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
@@ -23,12 +23,5 @@ export function sideFaces(wall: Wall, side: 'left' | 'right', poly: Vec2[]): boo
       },
       poly,
     ),
-  );
-}
-
-/** The wall faces that surround a room. */
-export function wallFacesOfRoom(room: Pick<Room, 'boundary'>, walls: Wall[]): { wallId: Id; side: 'left' | 'right' }[] {
-  return walls.flatMap((w) =>
-    (['left', 'right'] as const).filter((side) => sideFaces(w, side, room.boundary)).map((side) => ({ wallId: w.id, side })),
   );
 }

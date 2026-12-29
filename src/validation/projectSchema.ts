@@ -17,6 +17,7 @@ const wall = z.object({
   height: z.number(),
   leftMaterialId: z.string().optional(),
   rightMaterialId: z.string().optional(),
+  stretches: z.array(z.object({ side: z.enum(['left', 'right']), from: z.number(), to: z.number(), materialId: z.string() })).optional(),
 });
 
 const opening = z.object({

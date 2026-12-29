@@ -1,7 +1,7 @@
 import { getCatalogItem } from '../../catalog/registry';
-import { sideFaces } from '../../geometry/roomFaces';
+import { faceAt, facesOfRoom, finishOf, paintFace, wallFaces, type WallFace } from '../../geometry/wallFinishes';
 import { useProjectStore, type ProjectDoc } from '../../state/projectStore';
-import type { CustomObject, EntityRef, Floor, Id, PlacedItem, Wall } from '../../types/model';
+import type { CustomObject, EntityRef, Floor, Id, PlacedItem, Room, Wall } from '../../types/model';
 import type { Surface } from './editStore';
 
 /**
@@ -9,7 +9,7 @@ import type { Surface } from './editStore';
  * the 3D brush and swatch drag-and-drop, so all of them write the document the same way.
  */
 export type FinishTarget =
-  | { kind: 'wall'; id: Id; side: 'left' | 'right' }
+  | { kind: 'wall'; id: Id; side: 'left' | 'right'; along: number | null }
   | { kind: 'room'; id: Id; part: 'floor' | 'ceiling' }
   | { kind: 'item'; id: Id; slot: string }
   | { kind: 'opening'; id: Id }
@@ -40,11 +40,11 @@ export function itemSlots(item: PlacedItem, customObjects: CustomObject[]): Mate
 }
 
 /** The target meant by a selection. Rooms default to the floor, walls to the left side, items to their first slot. */
-export function finishTarget(ref: EntityRef | null | undefined, surface: Surface | null, floor: Floor | undefined, customObjects: CustomObject[]): FinishTarget | null {
+export function finishTarget(ref: EntityRef | null | undefined, surface: Surface | null, along: number | null, floor: Floor | undefined, customObjects: CustomObject[]): FinishTarget | null {
   if (!ref) return null;
   switch (ref.type) {
     case 'wall':
-      return { kind: 'wall', id: ref.id, side: surface === 'right' ? 'right' : 'left' };
+      return { kind: 'wall', id: ref.id, side: surface === 'right' ? 'right' : 'left', along };
     case 'room':
       return { kind: 'room', id: ref.id, part: surface === 'ceiling' ? 'ceiling' : 'floor' };
     case 'item': {
@@ -61,12 +61,33 @@ export function finishTarget(ref: EntityRef | null | undefined, surface: Surface
   }
 }
 
+const targetFace = (floor: Floor | undefined, t: Extract<FinishTarget, { kind: 'wall' }>): WallFace | undefined => {
+  const wall = floor?.walls.find((w) => w.id === t.id);
+  return wall && faceAt(wallFaces(floor!, wall), t.side, t.along);
+};
+
+/** Paint wall faces in one undo step. */
+export function paintFaces(floorId: Id, faces: WallFace[], materialId: Id): void {
+  const ps = useProjectStore.getState();
+  const nested = ps.grouping;
+  if (!nested) ps.beginHistoryGroup();
+  for (const face of faces) {
+    const wall = useProjectStore.getState().doc.building.floors.find((f) => f.id === floorId)?.walls.find((w) => w.id === face.wallId);
+    if (wall) ps.updateWall(floorId, wall.id, paintFace(wall, face, materialId));
+  }
+  if (!nested) ps.endHistoryGroup();
+}
+
+export const paintRoomWalls = (floor: Floor, room: Room, materialId: Id): void => paintFaces(floor.id, facesOfRoom(floor, room), materialId);
+
 /** Write a finish into the document (one undo step). */
 export function applyFinish(floorId: Id, target: FinishTarget, materialId: Id): void {
   const ps = useProjectStore.getState();
   switch (target.kind) {
-    case 'wall':
-      return ps.updateWall(floorId, target.id, target.side === 'left' ? { leftMaterialId: materialId } : { rightMaterialId: materialId });
+    case 'wall': {
+      const face = targetFace(ps.doc.building.floors.find((f) => f.id === floorId), target);
+      return face && paintFaces(floorId, [face], materialId);
+    }
     case 'room':
       return ps.updateRoom(floorId, target.id, target.part === 'floor' ? { floorMaterialId: materialId } : { ceilingMaterialId: materialId });
     case 'opening':
@@ -87,7 +108,8 @@ export function targetMaterialId(doc: ProjectDoc, floor: Floor | undefined, t: F
   switch (t.kind) {
     case 'wall': {
       const w = floor?.walls.find((x) => x.id === t.id);
-      return t.side === 'left' ? w?.leftMaterialId : w?.rightMaterialId;
+      const face = targetFace(floor, t);
+      return w && face && finishOf(w, face);
     }
     case 'room': {
       const r = floor?.rooms.find((x) => x.id === t.id);
@@ -106,19 +128,35 @@ export function targetMaterialId(doc: ProjectDoc, floor: Floor | undefined, t: F
   }
 }
 
-/** Name a wall side by what it looks at: a room, or outdoors. */
-export function sideLabel(floor: Floor, wall: Wall, side: 'left' | 'right'): string {
-  const seen = (s: 'left' | 'right') => floor.rooms.find((r) => sideFaces(wall, s, r.boundary))?.name ?? 'Outside';
-  if (seen('left') === seen('right')) return side === 'left' ? 'Side A' : 'Side B';
-  return seen(side);
+export interface NamedFace extends WallFace {
+  /** Stable within the wall: "left", "right", then "left-1", "right-1"… for further stretches. */
+  key: string;
+  label: string;
 }
+
+/** The faces of a wall, named by what they look at: a room, or outdoors. */
+export function namedFaces(floor: Floor, wall: Wall): NamedFace[] {
+  const faces = wallFaces(floor, wall);
+  const name = (f: WallFace) => f.room?.name ?? 'Outside';
+  return faces.map((f, i) => {
+    const nth = faces.slice(0, i).filter((o) => o.side === f.side).length;
+    const twins = faces.filter((o) => name(o) === name(f));
+    const label = twins.length > 1 ? `${name(f)} ${String.fromCharCode(65 + twins.indexOf(f))}` : name(f);
+    return { ...f, key: nth ? `${f.side}-${nth}` : f.side, label };
+  });
+}
+
+/** The named face that the edit store points at. */
+export const activeFace = (faces: NamedFace[], surface: Surface | null, along: number | null): NamedFace | undefined =>
+  faceAt(faces, surface === 'right' ? 'right' : 'left', along) as NamedFace | undefined;
 
 /** Short name shown above the swatches: "Room 1 · Floor". */
 export function targetLabel(doc: ProjectDoc, floor: Floor | undefined, t: FinishTarget): string {
   switch (t.kind) {
     case 'wall': {
       const w = floor?.walls.find((x) => x.id === t.id);
-      return w && floor ? `Wall · ${sideLabel(floor, w, t.side)}` : 'Wall';
+      const face = w && floor && activeFace(namedFaces(floor, w), t.side, t.along);
+      return face ? `Wall · ${face.label}` : 'Wall';
     }
     case 'room':
       return `${floor?.rooms.find((r) => r.id === t.id)?.name ?? 'Room'} · ${title(t.part)}`;

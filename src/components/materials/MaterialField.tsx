@@ -7,7 +7,16 @@ import type { Id } from '../../types/model';
 import { MaterialGrid } from './MaterialGrid';
 import { Swatch } from './Swatch';
 
-export function MaterialField({ label, value, onChange, testid = 'prop-material' }: { label: string; value: Id | undefined; onChange: (id: Id) => void; testid?: string }) {
+interface Props {
+  label: string;
+  value: Id | undefined;
+  onChange: (id: Id) => void;
+  testid?: string;
+  /** The one of several that is highlighted in the view. */
+  active?: boolean;
+}
+
+export function MaterialField({ label, value, onChange, testid = 'prop-material', active }: Props) {
   const [open, setOpen] = useState(false);
   const materials = useProjectStore((s) => s.doc.materials);
   const current = findMaterial(materials, value);
@@ -19,7 +28,9 @@ export function MaterialField({ label, value, onChange, testid = 'prop-material'
   return (
     <div>
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-muted">{label}</span>
+        <span className={`min-w-0 truncate ${active ? 'font-medium text-accent-ink' : 'text-muted'}`} title={label}>
+          {label}
+        </span>
         <button
           type="button"
           data-testid={testid}

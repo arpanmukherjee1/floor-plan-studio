@@ -16,7 +16,7 @@ export function SelectionBar() {
   const floor = getFloor(doc, useViewStore((s) => s.activeFloorId));
   const selection = useSelectionStore((s) => s.selection);
   const tool = useSelectionStore((s) => s.tool);
-  const { brushMaterialId, surface, blocked } = useEditStore();
+  const { brushMaterialId, surface, along, blocked } = useEditStore();
 
   if (tool === 'place') return <Hint>Click to place, R to turn, Esc to cancel</Hint>;
   if (tool === 'note') return <Hint>Click the floor to pin a note</Hint>;
@@ -25,7 +25,7 @@ export function SelectionBar() {
 
   const ref = selection[0];
   const item = ref.type === 'item' ? floor?.items.find((i) => i.id === ref.id) : undefined;
-  const target = finishTarget(ref, surface, floor, doc.customObjects);
+  const target = finishTarget(ref, surface, along, floor, doc.customObjects);
   const label = item ? itemName(doc, item) : target ? targetLabel(doc, floor, target) : ref.type;
 
   return (

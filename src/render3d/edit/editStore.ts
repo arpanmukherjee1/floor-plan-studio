@@ -10,6 +10,8 @@ export type Surface = 'left' | 'right' | 'floor' | 'ceiling';
 export interface EditStore {
   /** Face of the selected wall or room that finishes apply to. */
   surface: Surface | null;
+  /** Where along that wall face, in metres from its start: a long wall has a stretch per room. */
+  along: number | null;
   /** Material held as a brush: every surface clicked in 3D gets it until Escape. */
   brushMaterialId: Id | null;
   /** Material swatch being dragged from the panel (dataTransfer is unreadable during dragover). */
@@ -26,7 +28,7 @@ export interface EditStore {
   sceneShown: boolean;
 
   /** Select a wall side, floor or ceiling as the finish target. */
-  setSurface: (s: Surface | null) => void;
+  setSurface: (s: Surface | null, along?: number | null) => void;
   setBrush: (id: Id | null) => void;
   setDragMaterial: (id: Id | null) => void;
   setReplacing: (id: Id | null) => void;
@@ -38,6 +40,7 @@ export interface EditStore {
 
 export const useEditStore = create<EditStore>()((set, get) => ({
   surface: null,
+  along: null,
   brushMaterialId: null,
   dragMaterialId: null,
   replacingItemId: null,
@@ -46,7 +49,7 @@ export const useEditStore = create<EditStore>()((set, get) => ({
   cutaway: true,
   sceneShown: false,
 
-  setSurface: (surface) => set({ surface }),
+  setSurface: (surface, along = null) => set({ surface, along }),
   setBrush: (brushMaterialId) => set({ brushMaterialId }),
   setDragMaterial: (dragMaterialId) => set({ dragMaterialId }),
   setReplacing: (replacingItemId) => set({ replacingItemId }),

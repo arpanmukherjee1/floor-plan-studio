@@ -3,6 +3,7 @@ import { DEFAULT_WALL_MATERIAL_ID } from '../../catalog/materials';
 import { wallNormal } from '../../geometry/openings';
 import { pointInPolygon } from '../../geometry/polygon';
 import { faceGrid, type Rect } from '../../geometry/wallFace';
+import { finishOf } from '../../geometry/wallFinishes';
 import type { FaceSpan, Side, WallJoints } from '../../geometry/wallJoints';
 import { wallAngle, wallLength } from '../../geometry/walls';
 import type { Id, Opening, Room, Vec2, Wall } from '../../types/model';
@@ -67,7 +68,7 @@ export function buildWall(wall: Wall, joints: WallJoints, fitted: FittedOpening[
   const holes = fitted.map((f) => ({ ...f.hole, y0: f.hole.y0 < 0.01 ? y0 : f.hole.y0 }));
 
   const finish = (side: Side, span: FaceSpan): Id =>
-    (side === 'left' ? wall.leftMaterialId : wall.rightMaterialId) ??
+    finishOf(wall, { side, from: span.draw0, to: span.draw1 }) ??
     (facesRoom(wall, (span.a0 + span.a1) / 2, side, floor.rooms) ? DEFAULT_WALL_MATERIAL_ID : opts.facadeMaterialId);
   const finishAt = (side: Side, x: number): Id =>
     finish(side, joints[side].find((s) => x >= s.draw0 && x <= s.draw1) ?? joints[side][x > half ? joints[side].length - 1 : 0]);

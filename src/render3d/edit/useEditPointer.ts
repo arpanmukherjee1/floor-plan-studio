@@ -1,6 +1,8 @@
 import { useEffect, type RefObject } from 'react';
 import type { Group, Mesh } from 'three';
 import { useThree } from '@react-three/fiber';
+import { dot, normalize, sub } from '../../geometry/vec';
+import { faceAt, wallFaces } from '../../geometry/wallFinishes';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
@@ -16,6 +18,7 @@ import { moveSession, placeAt, rotateSession, type Session } from './sessions';
 export interface Hover {
   ref: EntityRef;
   surface: Surface | null;
+  along: number | null;
 }
 
 const CLICK_SLOP = 5; // px of travel that still counts as a click
@@ -28,6 +31,7 @@ interface Options {
   setHover: (h: Hover | null) => void;
 }
 
+const floorsNow = () => useProjectStore.getState().doc.building.floors;
 const floorNow = () => getFloor(useProjectStore.getState().doc, useViewStore.getState().activeFloorId);
 
 /** Face of the wall or room that was hit; falls back to geometry when the shell didn't tag it. */
@@ -35,8 +39,15 @@ function surfaceOf(p: Pick): Surface | null {
   if (p.ref?.type === 'room') return p.surface === 'ceiling' ? 'ceiling' : 'floor';
   if (p.ref?.type !== 'wall') return null;
   if (p.surface === 'left' || p.surface === 'right') return p.surface;
-  const wall = useProjectStore.getState().doc.building.floors.flatMap((f) => f.walls).find((w) => w.id === p.ref!.id);
+  const wall = floorsNow().flatMap((f) => f.walls).find((w) => w.id === p.ref!.id);
   return wall ? sideOf({ x: p.point.x, y: p.point.z }, wall) : null;
+}
+
+/** How far along its wall a face was hit, from the wall's start. */
+function alongOf(p: Pick): number | null {
+  if (p.ref?.type !== 'wall') return null;
+  const wall = floorsNow().flatMap((f) => f.walls).find((w) => w.id === p.ref!.id);
+  return wall ? dot(sub({ x: p.point.x, y: p.point.z }, wall.start), normalize(sub(wall.end, wall.start))) : null;
 }
 
 /** Make the floor that owns an entity active, so the panels and actions address it (all-floors view). */
@@ -44,15 +55,25 @@ function activateFloorOf(ref: EntityRef) {
   const lists = { item: 'items', wall: 'walls', room: 'rooms', opening: 'openings', note: 'notes' } as const;
   if (ref.type === 'zone' || ref.type === 'fence') return;
   const key = lists[ref.type];
-  const owner = useProjectStore.getState().doc.building.floors.find((f) => f[key].some((x) => x.id === ref.id));
+  const owner = floorsNow().find((f) => f[key].some((x) => x.id === ref.id));
   if (owner && owner.id !== floorNow()?.id) useViewStore.getState().setActiveFloor(owner.id);
+}
+
+/** Position of the wall stretch under the pointer; constant over the stretch, so hovering doesn't redraw. */
+function stretchStart(p: Pick): number | null {
+  const floor = floorsNow().find((f) => f.walls.some((w) => w.id === p.ref?.id));
+  const wall = floor?.walls.find((w) => w.id === p.ref?.id);
+  const side = surfaceOf(p);
+  if (!floor || !wall || (side !== 'left' && side !== 'right')) return null;
+  const face = faceAt(wallFaces(floor, wall), side, alongOf(p));
+  return face ? (face.from + face.to) / 2 : null;
 }
 
 function paint(p: Pick, materialId: string) {
   if (!p.ref) return;
   activateFloorOf(p.ref);
   const floor = floorNow();
-  const target = finishTarget(p.ref, surfaceOf(p), floor, useProjectStore.getState().doc.customObjects);
+  const target = finishTarget(p.ref, surfaceOf(p), alongOf(p), floor, useProjectStore.getState().doc.customObjects);
   if (!floor || !target) return;
   if (target.kind === 'item' && p.slot) target.slot = p.slot;
   applyFinish(floor.id, target, materialId);
@@ -62,7 +83,7 @@ function select(p: Pick | null, additive: boolean) {
   const sel = useSelectionStore.getState();
   if (!p?.ref) return sel.clearSelection();
   activateFloorOf(p.ref);
-  useEditStore.getState().setSurface(surfaceOf(p));
+  useEditStore.getState().setSurface(surfaceOf(p), alongOf(p));
   if (additive) sel.toggleSelect(p.ref);
   else if (sel.selection.length !== 1 || !sameRef(sel.selection[0], p.ref)) sel.select([p.ref]);
 }
@@ -90,8 +111,8 @@ export function useEditPointer({ root, ring, ghost, source, setHover }: Options)
     const under = (skip?: Parameters<typeof pick>[1]) => (root.current ? pick(root.current, skip) : null);
 
     const showHover = (p: Pick | null) => {
-      const next = p?.ref ? { ref: p.ref, surface: surfaceOf(p) } : null;
-      if (next?.surface === last?.surface && (next === last || sameRef(next?.ref, last?.ref))) return;
+      const next = p?.ref ? { ref: p.ref, surface: surfaceOf(p), along: stretchStart(p) } : null;
+      if (next?.surface === last?.surface && next?.along === last?.along && (next === last || sameRef(next?.ref, last?.ref))) return;
       last = next;
       setHover(next);
       invalidate();
