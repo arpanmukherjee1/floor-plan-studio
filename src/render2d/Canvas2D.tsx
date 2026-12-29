@@ -12,6 +12,8 @@ import { formatLength } from '../geometry/units';
 import { openSampleProject } from '../lib/sample';
 import { DEFAULT_CEILING_MATERIAL_ID, DEFAULT_FLOOR_MATERIAL_ID } from '../catalog/materials';
 import type { Id, OpeningKind, Vec2, Wall } from '../types/model';
+import { SiteLayer2D } from '../site/SiteLayer2D';
+import { ScanLayer2D } from '../scan/ScanLayer2D';
 import { GridLayer } from './layers/GridLayer';
 import { RoomsLayer } from './layers/RoomsLayer';
 import { WallsLayer } from './layers/WallsLayer';
@@ -419,6 +421,8 @@ export function Canvas2D() {
         </Layer>
 
         <Layer>
+          <SiteLayer2D />
+          <ScanLayer2D />
           <RoomsLayer />
           <WallsLayer />
           <OpeningsLayer />

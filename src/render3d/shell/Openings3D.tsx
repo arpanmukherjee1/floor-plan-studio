@@ -1,8 +1,8 @@
-import { findMaterial } from '../catalog/materials';
-import { openingCenter } from '../geometry/openings';
-import { wallAngle } from '../geometry/walls';
-import type { Floor, MaterialDef, Quality } from '../types/model';
-import { ColorMaterial, SurfaceMaterial } from './materials3d';
+import { findMaterial } from '../../catalog/materials';
+import { openingCenter } from '../../geometry/openings';
+import { wallAngle } from '../../geometry/walls';
+import type { Floor, MaterialDef, Quality } from '../../types/model';
+import { ColorMaterial, SurfaceMaterial } from '../materials3d';
 
 const FRAME_COLOR = '#e7e2d7'; // painted trim, matches baseboards
 

@@ -1,11 +1,13 @@
 import { memo, Suspense, useMemo } from 'react';
 import { Box3 } from 'three';
 import { RoundedBox } from '@react-three/drei';
-import { buildItemPrims, type Prim } from '../catalog/builders';
-import { getCatalogItem } from '../catalog/registry';
-import type { Floor, MaterialDef, PlacedItem, Quality } from '../types/model';
-import { ColorMaterial } from './materials3d';
-import { useAssetScene } from './uploadedAssets';
+import { CustomObject3D } from '../../objects/CustomObject3D';
+import { useProjectStore } from '../../state/projectStore';
+import { buildItemPrims, type Prim } from '../../catalog/builders';
+import { getCatalogItem } from '../../catalog/registry';
+import type { Floor, MaterialDef, PlacedItem, Quality } from '../../types/model';
+import { ColorMaterial } from '../materials3d';
+import { useAssetScene } from '../uploadedAssets';
 
 /** Catalog lights that cast a warm point light from their bulb (local coords), realistic only. */
 const FIXTURE_LIGHTS: Record<string, { pos: [number, number, number]; intensity: number; distance: number }> = {
@@ -79,6 +81,7 @@ export const Items3D = memo(function Items3D({
   materials: MaterialDef[];
   quality: Quality;
 }) {
+  const customObjects = useProjectStore((s) => s.doc.customObjects);
   return (
     <group>
       {floor.items.map((it) => {
@@ -89,7 +92,21 @@ export const Items3D = memo(function Items3D({
             </Suspense>
           );
         }
-        if (it.source.kind !== 'catalog') return null;
+        if (it.source.kind === 'custom') {
+          const id = it.source.customObjectId;
+          const object = customObjects.find((o) => o.id === id);
+          return object ? (
+            <group
+              key={it.id}
+              position={[it.transform.position.x, floor.elevation + it.transform.position.y, it.transform.position.z]}
+              rotation={[0, -it.transform.rotationY, 0]}
+              scale={[it.transform.scale.x, it.transform.scale.y, it.transform.scale.z]}
+              userData={{ ref: { type: 'item', id: it.id } }}
+            >
+              <CustomObject3D object={object} materials={materials} quality={quality} overrides={it.materialOverrides} />
+            </group>
+          ) : null;
+        }
         const def = getCatalogItem(it.source.catalogItemId);
         if (!def) return null;
         const prims = buildItemPrims(def, it, materials);

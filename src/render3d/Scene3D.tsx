@@ -9,11 +9,13 @@ import { useSelectionStore } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
 import type { Floor } from '../types/model';
 import { useIsDark } from '../render2d/colors';
-import { Lighting } from './env/Lighting';
-import { Walls3D } from './Walls3D';
-import { Rooms3D } from './Rooms3D';
-import { Openings3D } from './Openings3D';
-import { Items3D } from './Items3D';
+import { Lighting } from './lighting/Lighting';
+import { BuildingShell } from './shell/BuildingShell';
+import { Items3D } from './items/Items3D';
+import { EditLayer } from './edit/EditLayer';
+import { PhotoView } from './photo/PhotoView';
+import { Site3D } from '../site/Site3D';
+import { ScanUnderlay3D } from '../scan/ScanUnderlay3D';
 import { Notes3D } from './Notes3D';
 import { CameraBridge, cameraBridge } from './cameras/cameraBridge';
 import { texturesReady } from './materials';
@@ -86,6 +88,7 @@ export function Scene3D() {
   const activeFloorId = useViewStore((s) => s.activeFloorId);
   const building = useProjectStore((s) => s.doc.building);
   const materials = useProjectStore((s) => s.doc.materials);
+  const site = useProjectStore((s) => s.doc.site);
   const tool = useSelectionStore((s) => s.tool);
   const addNote = useProjectStore((s) => s.addNote);
   const setTool = useSelectionStore((s) => s.setTool);
@@ -109,6 +112,7 @@ export function Scene3D() {
     [activeFloor],
   );
 
+  const covered = cameraMode === 'firstPerson' || showRoof;
   const fp = useMemo(() => fpSpawn(activeFloor), [activeFloor]);
   const elev = activeFloor?.elevation ?? 0;
   const eyeY = elev + 1.6;
@@ -116,7 +120,6 @@ export function Scene3D() {
   const orbitInitial: [number, number, number] = [b.cx + b.size, elev + b.size * 0.9 + 2, b.cz + b.size];
 
   const bg = quality === 'realistic' ? '#aacbe6' : dark ? '#15181d' : '#e9edf2';
-  const ground = quality === 'realistic' ? '#c4cbbf' : dark ? '#23272e' : '#d6dbe2';
 
   return (
     <div data-testid="scene-3d" className="relative h-full w-full">
@@ -134,16 +137,6 @@ export function Scene3D() {
         <CameraBridge />
         <Lighting quality={quality} />
 
-        {/* ground */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[b.cx, -0.02, b.cz]} receiveShadow>
-          <planeGeometry args={[400, 400]} />
-          {quality === 'realistic' ? (
-            <meshStandardMaterial color={ground} roughness={1} />
-          ) : (
-            <meshBasicMaterial color={ground} />
-          )}
-        </mesh>
-
         {/* Soft contact shadows ground furniture; far<ceiling so it captures items, not the roof. */}
         {quality === 'realistic' && (
           <ContactShadows
@@ -158,20 +151,17 @@ export function Scene3D() {
           />
         )}
 
+        <EditLayer>
+          <Site3D site={site} building={building} materials={materials} quality={quality} showRoof={covered} />
         {floors.map((f) => (
           <group key={f.id}>
-            <Rooms3D
-              floor={f}
-              materials={materials}
-              quality={quality}
-              showCeiling={cameraMode === 'firstPerson' || showRoof}
-            />
-            <Walls3D floor={f} materials={materials} quality={quality} />
-            <Openings3D floor={f} materials={materials} quality={quality} />
+            <BuildingShell floor={f} materials={materials} site={site} quality={quality} showCeiling={covered} />
             <Items3D floor={f} materials={materials} quality={quality} />
+            <ScanUnderlay3D floor={f} />
             <Notes3D floor={f} />
           </group>
         ))}
+        </EditLayer>
 
         {/* invisible catcher to drop notes onto the floor in 3D note mode */}
         {tool === 'note' && activeFloor && (
@@ -195,6 +185,7 @@ export function Scene3D() {
           <FirstPersonControls segments={segments} eyeY={eyeY} start={fp.start} look={fp.look} />
         )}
       </Canvas>
+      <PhotoView />
     </div>
   );
 }

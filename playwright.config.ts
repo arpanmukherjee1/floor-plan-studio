@@ -20,7 +20,7 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
   fullyParallel: false,
-  workers: 1,
+  workers: useGpu ? 3 : 1, // each test has its own browser context and IndexedDB
   retries: process.env.CI ? 1 : 0,
   // The realistic 3D scene (IBL env map, normal-mapped PBR, fixture lights) renders slowly under
   // headless SwiftShader; generous on CPU-only software WebGL, instant on real GPUs.

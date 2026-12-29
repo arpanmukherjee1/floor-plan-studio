@@ -18,6 +18,9 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 // Three.js / drei live behind the 3D view — lazy-loaded so the 2D editor's initial bundle stays small.
 const Scene3D = lazy(() => import('./render3d/Scene3D').then((m) => ({ default: m.Scene3D })));
 
+const ObjectStudio = lazy(() => import('./objects/ObjectStudio').then((m) => ({ default: m.ObjectStudio })));
+const ScanStudio = lazy(() => import('./scan/ScanStudio').then((m) => ({ default: m.ScanStudio })));
+
 export default function App() {
   useTheme();
   useProjectBootstrap();
@@ -55,6 +58,12 @@ export default function App() {
             </ErrorBoundary>
             <RightPanel />
           </>
+        ) : mode === 'objects' || mode === 'scan' ? (
+          <ErrorBoundary label={mode === 'scan' ? 'the scanner' : 'the Object Studio'}>
+            <Suspense fallback={null}>
+              <div className="relative min-h-0 min-w-0 flex-1">{mode === 'scan' ? <ScanStudio /> : <ObjectStudio />}</div>
+            </Suspense>
+          </ErrorBoundary>
         ) : (
           <ErrorBoundary label="the 3D view">
             <div className="relative min-h-0 min-w-0 flex-1">

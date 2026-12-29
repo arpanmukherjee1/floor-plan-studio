@@ -26,6 +26,7 @@ const FALLBACK: MaterialDef = { id: 'fallback', name: 'Fallback', kind: 'flat', 
 /** Same image and GPU source, own transform. Clones made before the image loads are kept in step. */
 function placed(base: Texture, tile: number, rotationDeg: number): Texture {
   const t = base.clone();
+  if (!base.image) t.version = 0; // clone() flags an upload even when there is nothing to upload yet
   t.repeat.setScalar(1 / tile);
   t.rotation = MathUtils.degToRad(rotationDeg);
   followers.push({ base, t, version: -1 });

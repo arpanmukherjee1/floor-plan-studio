@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { Shape } from 'three';
-import { findMaterial } from '../catalog/materials';
-import type { Floor, MaterialDef, Quality } from '../types/model';
-import { SurfaceMaterial } from './materials3d';
+import { findMaterial } from '../../catalog/materials';
+import type { Floor, MaterialDef, Quality } from '../../types/model';
+import { SurfaceMaterial } from '../materials3d';
 
 /**
  * Room floor slabs, plus optional ceilings. Floors are always drawn; ceilings only when
