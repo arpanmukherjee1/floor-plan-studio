@@ -24,7 +24,7 @@ and is referenced by id.
 | `render3d/photo/` | Path-traced photo mode (WebGPU) | `PhotoView.tsx` |
 | `render3d/edit/` | Selecting, moving and re-finishing in 3D | `EditLayer.tsx`, `finishes.ts` (what takes a material) |
 | `render3d/cameras/` | Orbit, first-person, camera bridge | `cameraBridge.tsx` |
-| `site/` | Outdoors: ground, zones, fences, roof (2D, 3D and panel) | `Site3D.tsx`, `SiteLayer2D.tsx`, `SitePanel.tsx` |
+| `site/` | Outdoors: ground, zones, planting, fences, facade trim, roof (2D, 3D and panel). Plant species: `planting/plants.ts` | `Site3D.tsx`, `SiteLayer2D.tsx`, `SitePanel.tsx` |
 | `objects/` | Object Studio: modeller for custom furniture (map in `objects/README.md`) | `ObjectStudio.tsx`, `buildPart.ts` |
 | `scan/` | Phone scan capture, import, mesh -> plan | `ScanStudio.tsx`, `scanToPlan.ts` |
 | `components/` | App chrome and panels | `shell/`, `panels/RightPanel.tsx`, `materials/`, `styles/`, `ui/` |

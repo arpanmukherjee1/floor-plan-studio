@@ -1,8 +1,8 @@
 import type { FenceRun, MaterialDef, Quality } from '../../types/model';
 import { findMaterial } from '../../catalog/materials';
 import { Hedge3D } from './Hedge3D';
+import { BoardMesh } from '../mesh/BoardMesh';
 import { SolidMesh } from '../mesh/SolidMesh';
-import { outdoorTimber } from '../mesh/timber';
 import { buildMasonry, buildPicket, buildPosts, buildSlats } from './fenceSolids';
 
 /** Boundary runs, each pickable through userData.ref. */
@@ -20,9 +20,8 @@ export function Fences3D({ fences, materials, quality }: { fences: FenceRun[]; m
   );
 }
 
-function Fence({ fence, def: raw, quality }: { fence: FenceRun; def?: MaterialDef; quality: Quality }) {
-  const def = outdoorTimber(raw);
-  const common = { quality, deps: [fence.points, fence.height, raw] };
+function Fence({ fence, def, quality }: { fence: FenceRun; def?: MaterialDef; quality: Quality }) {
+  const common = { quality, deps: [fence.points, fence.height] };
   switch (fence.style) {
     case 'hedge':
       return <Hedge3D fence={fence} quality={quality} />;
@@ -34,11 +33,11 @@ function Fence({ fence, def: raw, quality }: { fence: FenceRun; def?: MaterialDe
         </>
       );
     case 'picket':
-      return <SolidMesh {...common} def={def} build={(b) => buildPicket(b, fence, def)} />;
+      return <BoardMesh {...common} def={def} build={(board, r) => buildPicket(board, r, fence)} />;
     default:
       return (
         <>
-          <SolidMesh {...common} def={def} build={(b) => buildSlats(b, fence, def)} />
+          <BoardMesh {...common} def={def} build={(board, r) => buildSlats(board, r, fence)} />
           <SolidMesh {...common} def={findMaterial([], 'mat.metal.black')} build={(b) => buildPosts(b, fence, 0.06)} />
         </>
       );

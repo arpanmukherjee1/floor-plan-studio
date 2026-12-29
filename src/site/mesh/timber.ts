@@ -1,21 +1,29 @@
 import type { MaterialDef } from '../../types/model';
-import type { Random } from '../geometry/random';
 
-/** Knows how the bundled wood scans are laid out, so each board gets a plausible piece of them. */
+/** Outdoor timber: which scan boards are cut from, and the natural difference between one board and the next. */
 
-const PLANKS = 12; // planks side by side in the decking scan
+const DECK_COLOR = '#927558';
 
-export const isDecking = (def?: MaterialDef): boolean => def?.pbr?.textureSet === 'wood_floor_deck';
-
-/** Veneer scans have their grain up the picture, plank scans across it. */
-export const grainRunsUp = (def?: MaterialDef): boolean => !!def?.pbr?.textureSet?.includes('veneer');
-
-/** Random texture offset for board number `i`; decking lands on a whole plank instead of a seam. */
-export function boardOffset(def: MaterialDef | undefined, i: number, r: Random): { u: number; v: number } {
-  const tile = def?.pbr?.tileSize ?? 1;
-  return { u: r() * tile, v: isDecking(def) ? ((i * 5) % PLANKS) * (tile / PLANKS) + 0.012 : r() * tile };
+/**
+ * The decking scan shows a whole floor with stained planks. Deck and fence boards are modelled one by one,
+ * so they get clean grain in a weathered hardwood colour instead.
+ */
+export function outdoorTimber(def?: MaterialDef): MaterialDef | undefined {
+  if (def?.pbr?.textureSet !== 'wood_floor_deck') return def;
+  return { ...def, id: `${def.id}.outdoor`, flatColor: DECK_COLOR, pbr: { ...def.pbr, textureSet: 'oak_veneer_01', textureRotation: 90, tileSize: 1.2, tint: true, baseColor: DECK_COLOR, roughness: 0.8 } };
 }
 
-/** The decking scan is heavily stained; its relief over the material's own colour reads as oiled timber. */
-export const outdoorTimber = (def?: MaterialDef): MaterialDef | undefined =>
-  isDecking(def) ? { ...def!, id: `${def!.id}.outdoor`, pbr: { ...def!.pbr!, tint: true, baseColor: '#9b7752', roughness: 0.85 } } : def;
+const TONES = [0.84, 0.97, 1.1];
+
+/** Slightly lighter and darker versions of a wood, to deal out over the boards. Paint stays even. */
+export function boardTones(def?: MaterialDef): (MaterialDef | undefined)[] {
+  const pbr = def?.pbr;
+  if (!pbr?.tint || def?.category !== 'wood') return [def];
+  return TONES.map((k) => ({ ...def, pbr: { ...pbr, baseColor: shade(pbr.baseColor, k) } }));
+}
+
+/** '#rrggbb' made lighter or darker. */
+export function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `#${[n >> 16, (n >> 8) & 255, n & 255].map((c) => Math.min(255, Math.round(c * k)).toString(16).padStart(2, '0')).join('')}`;
+}

@@ -128,7 +128,8 @@ const DIFFUSE = /* glsl */ `
 	#if defined( FP_ROOMS ) && NUM_LIGHT_PROBE_GRIDS > 0
 		vec3 fpPos = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
 		vec3 fpNormal = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
-		vec2 fpRoom = fpRoomAt( fpPos + fpNormal * 0.08 );
+		// Far enough ahead that the outside of a front door, hung deep in its wall, counts as outdoors.
+		vec2 fpRoom = fpRoomAt( fpPos + fpNormal * 0.13 );
 		FpProbe fpProbe;
 		if ( fpRoom.x > 0.0 ) {
 			fpProbe = fpReadProbe( fpProbeUvw( fpPos, fpNormal, fpRoom ) );

@@ -4,6 +4,7 @@ import { type BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, type WebGLRen
 import { findMaterial } from '../catalog/materials';
 import { getMaterial } from '../render3d/materials';
 import { GROUND_Y } from '../site/constants';
+import { Facade3D } from '../site/facade/Facade3D';
 import { Fences3D } from '../site/fences/Fences3D';
 import { groundOutlines } from '../site/geometry/buildingOutline';
 import { boundsOf } from '../site/geometry/polygon';
@@ -31,10 +32,11 @@ export async function buildExportSite(project: Project): Promise<Group> {
     root.render(
       <group ref={(g) => void (g && resolve(g))}>
         <group name="Garden">
-          <Zones3D zones={site.zones} {...props} />
+          <Zones3D zones={site.zones} night={false} {...props} />
           <Fences3D fences={site.fences} {...props} />
         </group>
         <group name="Base">
+          <Facade3D site={site} building={building} {...props} />
           <Plinth3D building={building} quality="realistic" />
           <FloorBands3D building={building} upTo={building.floors.length} facade={findMaterial(materials, site.facadeMaterialId)} quality="realistic" />
         </group>

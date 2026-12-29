@@ -123,6 +123,9 @@ const site = z.object({
       boundary: z.array(vec2),
       materialId: z.string(),
       height: z.number(),
+      planting: z
+        .enum(['mixed', 'lavender', 'grasses', 'flowers', 'shrubs', 'box', 'groundcover', 'maple', 'olive', 'birch', 'cherry', 'cypress'])
+        .optional(),
     }),
   ),
   fences: z.array(

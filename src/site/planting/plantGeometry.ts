@@ -1,8 +1,8 @@
-import { type BufferGeometry, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { between, seeded, type Random } from '../geometry/random';
 import { jitter, LeafBuilder, type LeafColor } from './leafBuilder';
 
-/** Procedural border plants, each about its natural size with the origin at the soil. */
+/** Procedural border plants, each about its natural size with the origin at the soil. Call build() on the result. */
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
@@ -22,7 +22,7 @@ function arch(r: Random, foot: number, height: number, reach: number, steps = 4)
   return out;
 }
 
-export function lavender(): BufferGeometry {
+export function lavender(): LeafBuilder {
   const r = seeded('lavender');
   const b = new LeafBuilder();
   const leaf: LeafColor = { h: 98, s: 17, l: 34 };
@@ -42,11 +42,11 @@ export function lavender(): BufferGeometry {
       b.leaf(at, out, 0.014, 0.011, n, jitter({ h: 262, s: 34, l: 44 }, r), r() * 3);
     }
   }
-  return b.build();
+  return b;
 }
 
 /** Fountain grass: thin arching blades and pale plumes. */
-export function fountainGrass(): BufferGeometry {
+export function fountainGrass(): LeafBuilder {
   const r = seeded('fountain');
   const b = new LeafBuilder();
   for (let i = 0; i < 230; i++) {
@@ -65,18 +65,18 @@ export function fountainGrass(): BufferGeometry {
     for (let k = 0; k < 34; k++) {
       const at = p[4].clone().addScaledVector(dir, (k / 34) * 0.13);
       const out = v(between(r, -1, 1), between(r, 0, 1), between(r, -1, 1)).addScaledVector(dir, 1.4).normalize();
-      b.leaf(at, out, 0.035, 0.0035, n, jitter({ h: 38, s: 28, l: 68 }, r), r() * 3);
+      b.leaf(at, out, 0.035, 0.0035, n, jitter({ h: 36, s: 26, l: 54 }, r), r() * 3);
     }
   }
-  return b.build();
+  return b;
 }
 
 /** Clipped box ball, 0.6 m across. */
-export function boxBall(): BufferGeometry {
+export function boxBall(): LeafBuilder {
   const r = seeded('box');
   const b = new LeafBuilder();
   const c = v(0, 0.3, 0);
-  for (let i = 0; i < 3600; i++) {
+  for (let i = 0; i < 2600; i++) {
     const y = 1 - 2 * r();
     const a = r() * Math.PI * 2;
     const n = v(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
@@ -86,13 +86,13 @@ export function boxBall(): BufferGeometry {
     const dir = n.clone().add(v(between(r, -0.9, 0.9), between(r, -0.5, 0.9), between(r, -0.9, 0.9))).normalize();
     const light = depth < 0.9 ? 0.45 : 0.85 + 0.25 * n.y;
     const lit = n.clone().addScaledVector(dir, 0.25).normalize();
-    b.leaf(at, dir, between(r, 0.026, 0.038), 0.02, lit, jitter({ h: 98, s: 37, l: 25 }, r, light), r() * 3);
+    b.leaf(at, dir, between(r, 0.03, 0.043), 0.023, lit, jitter({ h: 94, s: 30, l: 25 }, r, light), r() * 3);
   }
-  return b.build();
+  return b;
 }
 
 /** Coneflowers and daisies over a clump of leaves. */
-export function flowers(petal: LeafColor, heart: LeafColor, seed: string): BufferGeometry {
+export function flowers(petal: LeafColor, heart: LeafColor, seed: string): LeafBuilder {
   const r = seeded(seed);
   const b = new LeafBuilder();
   const green: LeafColor = { h: 96, s: 32, l: 29 };
@@ -115,11 +115,11 @@ export function flowers(petal: LeafColor, heart: LeafColor, seed: string): Buffe
       b.leaf(top, v(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize(), 0.013, 0.01, v(0, 1, 0), jitter(heart, r), a);
     }
   }
-  return b.build();
+  return b;
 }
 
 /** Low leafy carpet that hides the soil between bigger plants. */
-export function groundCover(): BufferGeometry {
+export function groundCover(): LeafBuilder {
   const r = seeded('cover');
   const b = new LeafBuilder();
   for (let i = 0; i < 330; i++) {
@@ -127,20 +127,20 @@ export function groundCover(): BufferGeometry {
     const d = Math.sqrt(r()) * 0.24;
     const at = v(Math.cos(a) * d, (0.09 - d * 0.2) * between(r, 0.2, 1), Math.sin(a) * d);
     const dir = v(Math.cos(a) + between(r, -1, 1), between(r, 0, 0.9), Math.sin(a) + between(r, -1, 1)).normalize();
-    b.leaf(at, dir, between(r, 0.035, 0.065), 0.034, v(at.x, 0.4, at.z).normalize(), jitter({ h: 104, s: 30, l: 29 }, r, 0.55 + at.y * 5), r());
+    b.leaf(at, dir, between(r, 0.035, 0.065), 0.034, v(at.x, 0.4, at.z).normalize(), jitter({ h: 98, s: 26, l: 28 }, r, 0.55 + at.y * 5), r());
   }
-  return b.build();
+  return b;
 }
 
 /** Handful of leaves growing along +Y; hedges are covered with these. */
-export function hedgeSprig(): BufferGeometry {
+export function hedgeSprig(): LeafBuilder {
   const r = seeded('sprig');
   const b = new LeafBuilder();
-  for (let i = 0; i < 13; i++) {
-    const at = v(between(r, -0.05, 0.05), between(r, -0.05, 0.015), between(r, -0.05, 0.05));
+  for (let i = 0; i < 18; i++) {
+    const at = v(between(r, -0.055, 0.055), between(r, -0.05, 0.015), between(r, -0.055, 0.055));
     const dir = v(between(r, -1, 1), between(r, 0, 1.1), between(r, -1, 1)).normalize();
     const n = v(dir.x * 0.4, 1, dir.z * 0.4).normalize();
-    b.leaf(at, dir, between(r, 0.035, 0.055), 0.026, n, jitter({ h: 100, s: 36, l: 26 }, r, 0.75 + (at.y + 0.05) * 5), r() * 3);
+    b.leaf(at, dir, between(r, 0.032, 0.05), 0.027, n, jitter({ h: 92, s: 30, l: 26 }, r, 0.7 + (at.y + 0.05) * 6), r() * 3);
   }
-  return b.build();
+  return b;
 }

@@ -1,10 +1,9 @@
-import type { FenceRun, MaterialDef, Vec2, Vec3 } from '../../types/model';
+import type { FenceRun, Vec2, Vec3 } from '../../types/model';
 import { lerp } from '../../geometry/vec';
 import { GROUND_Y } from '../constants';
 import { fenceLayout } from '../geometry/fence';
-import { seeded } from '../geometry/random';
+import type { Random } from '../geometry/random';
 import type { SolidBuilder } from '../mesh/solid';
-import { boardOffset, grainRunsUp } from '../mesh/timber';
 
 /** Timber and masonry fences, piece by piece. */
 
@@ -27,8 +26,8 @@ export function buildPosts(b: SolidBuilder, fence: FenceRun, size: number, extra
 interface PlankUv {
   u: number;
   v: number;
-  /** Texture turned a quarter, so grain follows the board. */
-  turned: boolean;
+  /** Grain runs up instead of along. */
+  upright?: boolean;
 }
 
 /** Board standing on edge between two plan points, `side` metres off that line. */
@@ -37,7 +36,7 @@ function plank(b: SolidBuilder, from: Vec2, to: Vec2, side: number, thickness: n
   const dx = (to.x - from.x) / l;
   const dy = (to.y - from.y) / l;
   const at = (t: number, y: number, s: number): Vec3 => ({ x: from.x + dx * t - dy * s, y, z: from.y + dy * t + dx * s });
-  const m = (t: number, y: number): [number, number] => (uv.turned ? [y + uv.u, t + uv.v] : [t + uv.u, y - y0 + uv.v]);
+  const m = (t: number, y: number): [number, number] => (uv.upright ? [y + uv.u, t + uv.v] : [t + uv.u, y - y0 + uv.v]);
   const s0 = side - thickness / 2;
   const s1 = side + thickness / 2;
   // outline in the board's own plane; pickets get a pointed top
@@ -66,8 +65,7 @@ function plank(b: SolidBuilder, from: Vec2, to: Vec2, side: number, thickness: n
 }
 
 /** Modern screen: narrow horizontal slats in front of slim metal posts. */
-export function buildSlats(b: SolidBuilder, fence: FenceRun, def?: MaterialDef): void {
-  const r = seeded('slats');
+export function buildSlats(board: () => SolidBuilder, r: Random, fence: FenceRun): void {
   const slat = 0.068;
   const rows = Math.max(1, Math.round((fence.height - 0.06) / (slat + 0.018)));
   const pitch = (fence.height - 0.06) / rows;
@@ -75,27 +73,27 @@ export function buildSlats(b: SolidBuilder, fence: FenceRun, def?: MaterialDef):
     for (let i = 0; i < rows; i++) {
       const y0 = GROUND_Y + 0.06 + i * pitch;
       const gap = 0.003 / panel.length;
-      plank(b, lerp(panel.from, panel.to, gap), lerp(panel.from, panel.to, 1 - gap), 0.042, 0.02, y0, y0 + pitch - 0.018, { ...boardOffset(def, i, r), turned: grainRunsUp(def) });
+      plank(board(), lerp(panel.from, panel.to, gap), lerp(panel.from, panel.to, 1 - gap), 0.042, 0.02, y0, y0 + pitch - 0.018, { u: r() * 5, v: r() * 5 });
     }
 }
 
 /** Garden picket fence: posts, two rails and pointed pales. */
-export function buildPicket(b: SolidBuilder, fence: FenceRun, def?: MaterialDef): void {
-  const r = seeded('picket');
-  const uv = (upright: boolean) => ({ ...boardOffset(def, 0, r), turned: upright !== grainRunsUp(def) });
+export function buildPicket(board: () => SolidBuilder, r: Random, fence: FenceRun): void {
+  const uv = (upright: boolean) => ({ u: r() * 5, v: r() * 5, upright });
   const { posts, panels } = fenceLayout(fence.points);
   for (const p of posts) {
+    const b = board();
     b.prism(square(p.at, 0.09, p.angle), GROUND_Y - 0.1, GROUND_Y + fence.height + 0.03, 0.004);
     b.prism(square(p.at, 0.12, p.angle), GROUND_Y + fence.height + 0.03, GROUND_Y + fence.height + 0.06, 0.012);
   }
   for (const panel of panels) {
     for (const at of [0.22, 0.75])
-      plank(b, panel.from, panel.to, 0, 0.035, GROUND_Y + fence.height * at - 0.035, GROUND_Y + fence.height * at + 0.035, uv(false));
+      plank(board(), panel.from, panel.to, 0, 0.035, GROUND_Y + fence.height * at - 0.035, GROUND_Y + fence.height * at + 0.035, uv(false));
     const free = panel.length - 0.09;
     const n = Math.max(1, Math.round(free / 0.125));
     for (let i = 0; i < n; i++) {
       const c = 0.045 + (free * (i + 0.5)) / n;
-      plank(b, lerp(panel.from, panel.to, (c - 0.036) / panel.length), lerp(panel.from, panel.to, (c + 0.036) / panel.length), 0.028, 0.02, GROUND_Y + 0.05, GROUND_Y + fence.height, uv(true), 0.05);
+      plank(board(), lerp(panel.from, panel.to, (c - 0.036) / panel.length), lerp(panel.from, panel.to, (c + 0.036) / panel.length), 0.028, 0.02, GROUND_Y + 0.05, GROUND_Y + fence.height, uv(true), 0.05);
     }
   }
 }

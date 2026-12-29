@@ -3,7 +3,7 @@ import { between, type Random } from '../geometry/random';
 
 /**
  * Collects leaves, blades and thin stems into one vertex-coloured geometry (see foliageMaterial).
- * Leaves are real folded shapes, not cut-out pictures, so they hold up close and in photo mode.
+ * Leaves are real curved shapes, not cut-out pictures, so they hold up close and in photo mode.
  */
 
 const side = new Vector3();
@@ -24,37 +24,81 @@ export const jitter = (c: LeafColor, r: Random, light = 1): Color =>
     SRGBColorSpace,
   );
 
+/** Leaf cross-sections: position along the blade, half width, colour. The last one is the tip. */
+const FINE = [
+  [0, 0, 0.7],
+  [0.32, 0.5, 0.9],
+  [0.7, 0.36, 1],
+  [1, 0, 1.1],
+] as const;
+/** From some metres away a kite does. */
+const COARSE = [FINE[0], [0.45, 0.5, 0.95], FINE[3]] as const;
+
+interface Leaf {
+  at: Vector3;
+  dir: Vector3;
+  length: number;
+  width: number;
+  normal: Vector3;
+  color: Color;
+  roll: number;
+  fold: number;
+}
+
 export class LeafBuilder {
-  private pos: number[] = [];
-  private nor: number[] = [];
-  private col: number[] = [];
+  /** Position, normal and colour of blades and stems, nine numbers a vertex. */
+  private stems: number[] = [];
+  private leaves: Leaf[] = [];
+  /** Where vertices go: the stems while modelling, one big array while building. */
+  private out: { data: number[] | Float32Array; at: number } = { data: this.stems, at: 0 };
 
   private vertex(p: Vector3, n: Vector3, c: Color, k = 1): void {
-    this.pos.push(p.x, p.y, p.z);
     // leaves let light through, so even the shaded side of a plant leans towards the sky
     const y = n.y + 0.5;
     const l = Math.hypot(n.x, y, n.z) || 1;
-    this.nor.push(n.x / l, y / l, n.z / l);
-    this.col.push(c.r * k, c.g * k, c.b * k);
+    const { data, at } = this.out;
+    data[at] = p.x;
+    data[at + 1] = p.y;
+    data[at + 2] = p.z;
+    data[at + 3] = n.x / l;
+    data[at + 4] = y / l;
+    data[at + 5] = n.z / l;
+    data[at + 6] = c.r * k;
+    data[at + 7] = c.g * k;
+    data[at + 8] = c.b * k;
+    this.out.at += 9;
   }
 
-  /** Pointed leaf from `at` along `dir`. `normal` is what light sees; `roll` turns the blade about its axis. */
+  /** Oval leaf from `at` along `dir`. `normal` is what light sees; `roll` turns the blade about its axis. */
   leaf(at: Vector3, dir: Vector3, length: number, width: number, normal: Vector3, color: Color, roll = 0, fold = 0.25): void {
-    side.crossVectors(dir, up.set(0, 1, 0));
+    this.leaves.push({ at: at.clone(), dir: dir.clone(), length, width, normal: normal.clone(), color, roll, fold });
+  }
+
+  private draw(l: Leaf, sections: typeof FINE | typeof COARSE, grow: number): void {
+    side.crossVectors(l.dir, up.set(0, 1, 0));
     if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
-    side.normalize().applyAxisAngle(dir, roll);
-    up.crossVectors(side, dir);
-    const [base, left, tip, right] = q;
-    base.copy(at);
-    tip.copy(at).addScaledVector(dir, length).addScaledVector(up, -length * 0.12);
-    left.copy(at).addScaledVector(dir, length * 0.45).addScaledVector(side, -width / 2).addScaledVector(up, width * fold);
-    right.copy(at).addScaledVector(dir, length * 0.45).addScaledVector(side, width / 2).addScaledVector(up, width * fold);
-    this.vertex(base, normal, color, 0.72);
-    this.vertex(tip, normal, color, 1.1);
-    this.vertex(left, normal, color, 0.92);
-    this.vertex(base, normal, color, 0.72);
-    this.vertex(right, normal, color, 1);
-    this.vertex(tip, normal, color, 1.1);
+    side.normalize().applyAxisAngle(l.dir, l.roll);
+    up.crossVectors(side, l.dir);
+    const length = l.length * grow;
+    const width = l.width * grow;
+    // edges curl up beside the midrib, the tip hangs
+    const point = ([t, half]: readonly [number, number, number], s: number, out: Vector3) =>
+      out.copy(l.at).addScaledVector(l.dir, length * t).addScaledVector(side, s * width * half).addScaledVector(up, width * l.fold * half * 2 - length * 0.14 * t * t);
+    for (let i = 0; i + 1 < sections.length; i++) {
+      const [lo, hi] = [sections[i], sections[i + 1]];
+      const [a, b, c, d] = [point(lo, -1, q[0]), point(lo, 1, q[1]), point(hi, 1, q[2]), point(hi, -1, q[3])];
+      // one half a little darker: reads as the fold along the midrib
+      if (lo[1] > 0) {
+        this.vertex(a, l.normal, l.color, lo[2] * 0.9);
+        this.vertex(b, l.normal, l.color, lo[2] * 1.06);
+        this.vertex(c, l.normal, l.color, hi[2] * 1.06);
+      }
+      if (hi[1] > 0) {
+        this.vertex(a, l.normal, l.color, lo[2] * 0.9);
+        this.vertex(c, l.normal, l.color, hi[2] * 1.06);
+        this.vertex(d, l.normal, l.color, hi[2] * 0.9);
+      }
+    }
   }
 
   /** Tapering ribbon through `points`, widest at the root. */
@@ -82,11 +126,22 @@ export class LeafBuilder {
     }
   }
 
-  build(): BufferGeometry {
+  /** `every` > 1 gives the stand-in for further away: every n-th leaf as a simple kite, enlarged to keep the cover. */
+  build(every = 1): BufferGeometry {
+    const sections = every > 1 ? COARSE : FINE;
+    const drawn = Math.ceil(this.leaves.length / every);
+    const data = new Float32Array(this.stems.length + drawn * (sections.length - 2) * 6 * 9);
+    data.set(this.stems);
+    const modelling = this.out;
+    this.out = { data, at: this.stems.length };
+    for (let i = 0; i < this.leaves.length; i += every) this.draw(this.leaves[i], sections, Math.sqrt(every));
+    this.out = modelling;
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
-    g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
+    ['position', 'normal', 'color'].forEach((name, i) => {
+      const own = new Float32Array(data.length / 3); // separate buffers: the path tracer reads them directly
+      for (let v = 0, o = i * 3; o < data.length; o += 9) for (let c = 0; c < 3; c++) own[v++] = data[o + c];
+      g.setAttribute(name, new BufferAttribute(own, 3));
+    });
     return g;
   }
 }

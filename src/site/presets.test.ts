@@ -22,7 +22,7 @@ describe.each(PRESETS.map((p) => p.id))('preset %s', (id) => {
     expect(pointInPolygon({ x: 2, y: -1 }, path.boundary)).toBe(true);
   });
   it('plants every bed', () => {
-    for (const z of layout.zones.filter((x) => x.kind === 'bed')) expect(planBed({ ...z, id: 'x' }).length).toBeGreaterThan(3);
+    for (const z of layout.zones.filter((x) => x.kind === 'bed')) expect(planBed(z).length).toBeGreaterThan(3);
   });
   it('works without a building', () => {
     expect(buildPreset(id, createEmptyProject().building).zones.length).toBeGreaterThan(4);

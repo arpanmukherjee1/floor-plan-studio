@@ -1,4 +1,4 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
 import { between, seeded } from '../geometry/random';
 
 /**
@@ -9,7 +9,7 @@ import { between, seeded } from '../geometry/random';
 const PX = 1024;
 export const LAWN_TILE = 1.6; // metres per repeat
 /** Tip colours of the 3D blades, so near grass and far ground agree. */
-export const BLADE = { hue: 84, sat: 40, light: 31 };
+export const BLADE = { hue: 77, sat: 31, light: 32 };
 
 let cached: Texture | null = null;
 
@@ -19,7 +19,7 @@ export function lawnTexture(): Texture {
   canvas.width = canvas.height = PX;
   // kept in normal memory: a canvas on the graphics card turns blank when the card resets
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.fillStyle = 'hsl(80 34% 15%)';
+  ctx.fillStyle = 'hsl(74 27% 16%)';
   ctx.fillRect(0, 0, PX, PX);
   const r = seeded('lawn');
   ctx.lineCap = 'round';
@@ -50,7 +50,12 @@ export function lawnTexture(): Texture {
         ctx.stroke();
       }
   }
-  cached = new CanvasTexture(canvas);
+  // plain pixels: the path tracer of photo renders reads a canvas as black
+  cached = new DataTexture(new Uint8Array(ctx.getImageData(0, 0, PX, PX).data), PX, PX);
+  cached.magFilter = LinearFilter;
+  cached.minFilter = LinearMipmapLinearFilter;
+  cached.generateMipmaps = true;
+  cached.needsUpdate = true;
   cached.wrapS = cached.wrapT = RepeatWrapping;
   cached.colorSpace = SRGBColorSpace;
   cached.anisotropy = 8;

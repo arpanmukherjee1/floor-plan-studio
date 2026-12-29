@@ -10,6 +10,8 @@ export interface ZoneProps {
   zone: SiteZone;
   def?: MaterialDef;
   quality: Quality;
+  /** Dark outside: pool lights are on. */
+  night?: boolean;
 }
 
 const BY_KIND = {
@@ -24,7 +26,7 @@ const BY_KIND = {
 } as const;
 
 /** Every outdoor area, each pickable through userData.ref. */
-export function Zones3D({ zones, materials, quality }: { zones: SiteZone[]; materials: MaterialDef[]; quality: Quality }) {
+export function Zones3D({ zones, materials, quality, night }: { zones: SiteZone[]; materials: MaterialDef[]; quality: Quality; night: boolean }) {
   return (
     <>
       {zones.map((zone) => {
@@ -32,7 +34,7 @@ export function Zones3D({ zones, materials, quality }: { zones: SiteZone[]; mate
         const Zone = BY_KIND[zone.kind];
         return (
           <group key={zone.id} userData={{ ref: { type: 'zone', id: zone.id }, surface: 'zone' }}>
-            <Zone zone={zone} def={findMaterial(materials, zone.materialId)} quality={quality} />
+            <Zone zone={zone} def={findMaterial(materials, zone.materialId)} quality={quality} night={night} />
           </group>
         );
       })}

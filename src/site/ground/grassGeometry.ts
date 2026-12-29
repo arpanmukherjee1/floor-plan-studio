@@ -18,7 +18,7 @@ function tuft({ blades, spread, width, segments }: TuftSpec): BufferGeometry {
   const r = seeded(`tuft${blades}`);
   const pos: number[] = [];
   const col: number[] = [];
-  const root = new Color().setHSL(BLADE.hue / 360, 0.42, 0.15, SRGBColorSpace);
+  const root = new Color().setHSL(BLADE.hue / 360, 0.32, 0.16, SRGBColorSpace);
   const vertex = (x: number, y: number, z: number, tip: Color, t: number) => {
     pos.push(x, y, z);
     const c = root.clone().lerp(tip, Math.sqrt(t));

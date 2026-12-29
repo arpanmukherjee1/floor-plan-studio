@@ -97,3 +97,46 @@ test('presets lay out a garden in one undo step and show in 3D', async ({ page }
   await page.waitForTimeout(1500);
   expect(errors).toEqual([]);
 });
+
+test('choose what grows in a bed; undo and reopening keep it', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('site-zone-bed').click();
+  await draw(page, [[-3, 1], [1, 1], [1, 3], [-3, 3], [-3, 1]]);
+  await expect(page.getByTestId('zone-planting')).toHaveValue('mixed');
+  await page.getByTestId('zone-planting').selectOption('birch');
+  expect((await site(page)).zones[0].planting).toBe('birch');
+  await call(page, 'undo');
+  await expect(page.getByTestId('zone-planting')).toHaveValue('mixed');
+  await call(page, 'redo');
+
+  await expect.poll(async () => (await call(page, 'getState')).saveStatus).toBe('saved');
+  await page.reload();
+  await waitBootstrapped(page);
+  expect((await site(page)).zones[0].planting).toBe('birch');
+
+  // only beds have plants
+  await page.getByTestId('tab-site').click();
+  const at = await call(page, 'worldToClient', -1, 2);
+  await page.mouse.click(at.x, at.y);
+  await page.getByTestId('zone-kind').selectOption('gravel');
+  await expect(page.getByTestId('zone-planting')).toHaveCount(0);
+});
+
+test('every roof shape can follow every other in the 3D view', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await open(page);
+  await page.getByTestId('site-preset-modern').click();
+  await call(page, 'setMode', 'walkthrough');
+  await expect.poll(() => call(page, 'sceneReady'), { timeout: 90_000 }).toBe(true);
+  for (const kind of ['gable', 'flat', 'hip', 'none', 'flat']) {
+    await page.evaluate((k) => import(/* @vite-ignore */ '/src/state/projectStore.ts' as string).then(({ useProjectStore }) => {
+      const s = useProjectStore.getState();
+      s.updateSite({ roof: { ...s.doc.site.roof, kind: k } });
+    }), kind);
+    await page.waitForTimeout(500);
+  }
+  expect(errors).toEqual([]);
+});

@@ -11,16 +11,17 @@ export interface TreeSpec {
   radius: number; // crown radius, m
   trunk: number; // trunk radius, m
   stems: number;
-  /** How far leaves stray from their twig, m. */
-  loose?: number;
+  bark?: string; // colour; unset = brown scan
+  /** 0 = branches spread wide, towards 1 = they follow the trunk (columnar trees). */
+  upright?: number;
   leaf: { length: number; width: number; perTwig: number; color: LeafColor; /** Colour of new growth at the outside. */ young?: LeafColor };
-  /** 1 = every branch and leaf; lower for trees that are only seen from afar. */
+  /** 1 = every branch and leaf; lower for shrubs. */
   detail: number;
 }
 
 export interface TreeGeometry {
   bark: BufferGeometry;
-  leaves: BufferGeometry;
+  leaves: LeafBuilder;
 }
 
 export function buildTree(spec: TreeSpec): TreeGeometry {
@@ -29,7 +30,8 @@ export function buildTree(spec: TreeSpec): TreeGeometry {
   const leaves = new LeafBuilder();
   const crown = new Vector3(0, spec.clear + (spec.height - spec.clear) * 0.45, 0);
   const crownHalf = (spec.height - spec.clear) * 0.55;
-  const loose = spec.loose ?? 0.06;
+  const loose = 0.07;
+  const upright = spec.upright ?? 0;
   const counts = [Math.round(11 * Math.sqrt(spec.detail)) + 2, Math.round(7 * Math.sqrt(spec.detail)) + 1, Math.round(6 * spec.detail)];
 
   const grow = (start: Vector3, dir: Vector3, length: number, radius: number, level: number) => {
@@ -37,7 +39,7 @@ export function buildTree(spec: TreeSpec): TreeGeometry {
     const path = [start.clone()];
     const d = dir.clone();
     for (let i = 0; i < steps; i++) {
-      const wander = level === 0 ? 0.07 : 0.2;
+      const wander = (level === 0 ? 0.07 : 0.2) * (1 - upright);
       d.x += between(r, -wander, wander);
       d.z += between(r, -wander, wander);
       d.y += level === 0 ? 0.05 : 0.09; // reach for the light
@@ -55,7 +57,7 @@ export function buildTree(spec: TreeSpec): TreeGeometry {
       // golden-angle spiral keeps branches out of each other's way
       const out = new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 1, 0), k * 2.4 + between(r, -0.4, 0.4) + level);
       out.addScaledVector(along, -out.dot(along)).normalize();
-      const spread = level === 0 ? 1.15 - 0.75 * t : 0.8;
+      const spread = (level === 0 ? 1.15 - 0.75 * t : 0.8) * (1 - 0.65 * upright);
       const next = along.clone().multiplyScalar(Math.cos(spread)).addScaledVector(out, Math.sin(spread)).normalize();
       const shape = level === 0 ? spec.radius * (0.5 + 0.62 * Math.sin(Math.PI * Math.min(1, (t - first) / (1 - first) + 0.18))) : length * between(r, 0.38, 0.55);
       grow(at, next, shape, radius * (level === 0 ? 0.42 * (1.15 - t * 0.6) : 0.5), level + 1);
@@ -63,8 +65,11 @@ export function buildTree(spec: TreeSpec): TreeGeometry {
     if (level > 0) addLeaves(path.slice(-2), r);
   };
 
+  const pale = Math.min(1, Math.max(0, (spec.leaf.color.l - 55) / 30)); // blossom scatters light, so its shade stays pale
   const addLeaves = (path: Vector3[], random: Random) => {
     const n = Math.max(1, Math.round(spec.leaf.perTwig * spec.detail));
+    // every twig has its own tone, which breaks the crown into clumps of light and shade
+    const tone = between(random, 0.82, 1.14);
     const grown = spec.detail < 1 ? 1 / Math.sqrt(spec.detail) : 1; // fewer but larger leaves
     for (let i = 0; i < n; i++) {
       const at = pointOn(path, random());
@@ -76,7 +81,8 @@ export function buildTree(spec: TreeSpec): TreeGeometry {
       const normal = outward.clone().normalize().add(new Vector3(between(random, -0.45, 0.45), between(random, 0, 0.5), between(random, -0.45, 0.45))).normalize();
       const dir = new Vector3(between(random, -1, 1), between(random, -0.7, 0.35), between(random, -1, 1)).addScaledVector(outward, 0.8).normalize();
       // inner and lower leaves sit in the crown's own shade
-      const light = (0.55 + 0.45 * depth) * (0.86 + 0.14 * normal.y);
+      const shade = (0.55 + 0.45 * depth) * (0.86 + 0.14 * normal.y) * tone;
+      const light = shade + (1 - shade) * 0.8 * pale;
       const s = between(random, 0.75, 1.2) * grown;
       const color = spec.leaf.young && normal.y > 0.35 && depth > 0.8 && random() < 0.6 ? spec.leaf.young : spec.leaf.color;
       leaves.leaf(at, dir, spec.leaf.length * s, spec.leaf.width * s, normal, jitter(color, random, light), between(random, -0.9, 0.9));
@@ -90,13 +96,41 @@ export function buildTree(spec: TreeSpec): TreeGeometry {
     foot.y = -0.05;
     grow(foot, new Vector3(Math.cos(a) * lean, 1, Math.sin(a) * lean).normalize(), spec.height * between(r, 0.88, 0.96), spec.trunk, 0);
   }
-  return { bark: bark.build(), leaves: leaves.build() };
+  return { bark: bark.build(), leaves };
 }
 
 function pointOn(path: Vector3[], t: number): Vector3 {
   const f = Math.min(0.9999, Math.max(0, t)) * (path.length - 1);
   const i = Math.floor(f);
   return path[i].clone().lerp(path[i + 1], f - i);
+}
+
+/**
+ * Tree of the far woods, crown down to the undergrowth: leaves on the skin of a heap of round lobes,
+ * with no branches because nobody can see them from there.
+ */
+export function buildFarTree(seed: string, height: number, radius: number, color: LeafColor): LeafBuilder {
+  const r = seeded(seed);
+  const b = new LeafBuilder();
+  const lobes = Array.from({ length: 16 }, (_, i) => {
+    const t = (i + r()) / 16; // 0 at the foot, 1 at the top
+    const a = i * 2.4 + r();
+    const reach = radius * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.72)) * between(r, 0.35, 0.7);
+    return { at: new Vector3(Math.cos(a) * reach, height * (0.1 + 0.76 * t), Math.sin(a) * reach), size: radius * between(r, 0.34, 0.52) * (1.1 - 0.45 * t) };
+  });
+  for (const { at, size } of lobes)
+    for (let i = 0; i < 80; i++) {
+      const y = 1 - 1.7 * r();
+      const a = r() * Math.PI * 2;
+      const s = Math.sqrt(Math.max(0, 1 - y * y));
+      const n = new Vector3(Math.cos(a) * s, y, Math.sin(a) * s);
+      const p = at.clone().addScaledVector(n, size * between(r, 0.8, 1.05));
+      const dir = new Vector3(between(r, -1, 1), between(r, -0.6, 0.6), between(r, -1, 1)).addScaledVector(n, 0.5).normalize();
+      const light = (0.74 + 0.22 * n.y) * (0.76 + 0.34 * (p.y / height)) * between(r, 0.85, 1.15);
+      const lit = n.clone().add(new Vector3(p.x / radius, 0.2, p.z / radius)).normalize();
+      b.leaf(p, dir, size * between(r, 0.32, 0.5), size * 0.34, lit, jitter(color, r, light), r() * 3);
+    }
+  return b;
 }
 
 class TubeBuilder {

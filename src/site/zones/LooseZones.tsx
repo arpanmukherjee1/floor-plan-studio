@@ -72,7 +72,7 @@ function LooseStones({ zone, def }: ZoneProps) {
       q.setFromAxisAngle(axis.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), r() * 6.28);
       matrix.compose(new Vector3(p.x, GROUND_Y + 0.017, p.y), q, new Vector3(s, s * between(r, 0.5, 0.8), s * between(r, 0.7, 1.1)));
       m.setMatrixAt(k, matrix);
-      m.setColorAt(k++, new Color().setScalar(between(r, 0.7, 1.15)));
+      m.setColorAt(k++, new Color().setScalar(between(r, 0.5, 0.95)));
     }
     m.count = k;
     m.receiveShadow = true;

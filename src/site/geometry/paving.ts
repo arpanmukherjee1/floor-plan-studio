@@ -84,3 +84,15 @@ export function deckBoards(poly: Vec2[], width = 0.14, gap = 0.006, maxLength = 
   }
   return boards;
 }
+
+/** Dashed centre line of a street. Drives (too short or narrow for two lanes) get none. */
+export function laneMarks(poly: Vec2[], dash = 3, gap = 4.5, width = 0.12): Vec2[][] {
+  const angle = mainAngle(poly);
+  const { minX, minY, maxX, maxY } = boundsOf(poly.map((p) => rotate(p, -angle)));
+  if (maxX - minX < 20 || maxY - minY < 4.8) return [];
+  const y = (minY + maxY) / 2;
+  const out: Vec2[][] = [];
+  for (let x = minX + gap / 2; x + dash < maxX; x += dash + gap)
+    out.push([{ x, y: y - width / 2 }, { x: x + dash, y: y - width / 2 }, { x: x + dash, y: y + width / 2 }, { x, y: y + width / 2 }].map((p) => rotate(p, angle)));
+  return out;
+}
