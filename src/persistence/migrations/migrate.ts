@@ -1,0 +1,21 @@
+import { SCHEMA_VERSION, type Project } from '../../types/model';
+import { toV1 } from './v1';
+
+/**
+ * Bring a stored/imported project up to the current schema version. Migrations are
+ * applied sequentially; add `if (version < N) ...` blocks as the schema evolves.
+ */
+export function migrate(raw: unknown): Project {
+  if (!raw || typeof raw !== 'object') throw new Error('Invalid project data');
+  let p = raw as Record<string, unknown>;
+  let version = typeof p.schemaVersion === 'number' ? p.schemaVersion : 0;
+
+  if (version < 1) {
+    p = toV1(p);
+    version = 1;
+  }
+  // future: if (version < 2) { p = toV2(p); version = 2; }
+
+  p.schemaVersion = SCHEMA_VERSION;
+  return p as unknown as Project;
+}
