@@ -39,6 +39,25 @@ export function itemSlots(item: PlacedItem, customObjects: CustomObject[]): Mate
   return [];
 }
 
+/**
+ * The rows for refinishing an item as a whole. Parts of a custom object that were built in the same finish
+ * change together ("Leg, Armrest and 4 more"); the materials tab still offers every part on its own.
+ */
+export function finishRows(item: PlacedItem, customObjects: CustomObject[]): (Omit<MaterialSlot, 'key'> & { keys: string[] })[] {
+  const slots = itemSlots(item, customObjects);
+  const { source } = item;
+  const parts = source.kind === 'custom' ? customObjects.find((o) => o.id === source.customObjectId)?.parts : undefined;
+  if (!parts) return slots.map(({ key, ...s }) => ({ ...s, keys: [key] }));
+  const built = new Map(parts.map((p) => [p.id, p.materialId]));
+  const rows = new Map<Id | undefined, MaterialSlot[]>();
+  for (const s of slots) rows.set(built.get(s.key), [...(rows.get(built.get(s.key)) ?? []), s]);
+  return [...rows.values()].map((g) => ({
+    keys: g.map((s) => s.key),
+    label: g.length > 3 ? `${g[0].label}, ${g[1].label} and ${g.length - 2} more` : g.map((s) => s.label).join(', '),
+    materialId: g[0].materialId,
+  }));
+}
+
 /** The target meant by a selection. Rooms default to the floor, walls to the left side, items to their first slot. */
 export function finishTarget(ref: EntityRef | null | undefined, surface: Surface | null, along: number | null, floor: Floor | undefined, customObjects: CustomObject[]): FinishTarget | null {
   if (!ref) return null;

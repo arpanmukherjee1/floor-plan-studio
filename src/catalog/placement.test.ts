@@ -11,8 +11,8 @@ describe('things standing on furniture', () => {
   const items = [table, vase, item('far', 'vase', at(6, 6)), item('chair', 'dining.chair', at(2.4, 2))];
 
   it('finds what stands on a table', () => {
-    expect(ridersOf(table, items)).toEqual([vase]);
-    expect(ridersOf(items[3], items)).toEqual([]);
+    expect(ridersOf(table, items, [])).toEqual([vase]);
+    expect(ridersOf(items[3], items, [])).toEqual([]);
   });
 
   it('carries it through a move and a turn', () => {

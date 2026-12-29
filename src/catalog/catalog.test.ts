@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Box3 } from 'three';
-import type { Floor, PlacedItem } from '../types/model';
+import { mountLift } from '../objects/bounds';
+import { PRESETS } from '../objects/model/partFactory';
+import type { CustomObject, Floor, PlacedItem } from '../types/model';
 import { buildParts, hasBuilder } from './builders/buildParts';
 import { CATALOG } from './defs';
 import { findMaterial } from './materials';
-import { itemElevation } from './placement';
+import { itemElevation, ridersOf } from './placement';
 
 const MODEL_FILES = Object.keys(import.meta.glob('../../public/assets/models/*/*.gltf', { query: '?url' }));
 
@@ -54,11 +56,25 @@ const floorWith = (items: PlacedItem[], height = 2.7): Pick<Floor, 'elevation' |
 describe('itemElevation', () => {
   it('sets small things on the furniture below them', () => {
     const desk = place('desk', 0, 0, 0, Math.PI / 2);
-    expect(itemElevation(place('laptop', 0.1, 0.5), floorWith([desk]))).toBeCloseTo(3.74);
-    expect(itemElevation(place('laptop', 0.5, 0.1), floorWith([desk]))).toBe(3); // beside the turned desk
-    expect(itemElevation(place('laptop', 0.1, 0.5, 1.2), floorWith([desk]))).toBeCloseTo(4.2);
+    expect(itemElevation(place('laptop', 0.1, 0.5), floorWith([desk]), [])).toBeCloseTo(3.74);
+    expect(itemElevation(place('laptop', 0.5, 0.1), floorWith([desk]), [])).toBe(3); // beside the turned desk
+    expect(itemElevation(place('laptop', 0.1, 0.5, 1.2), floorWith([desk]), [])).toBeCloseTo(4.2);
   });
   it('hangs ceiling lamps from the room they are in', () => {
-    expect(itemElevation(place('pendant.light', 0, 0), floorWith([], 3))).toBeCloseTo(3.3);
+    expect(itemElevation(place('pendant.light', 0, 0), floorWith([], 3), [])).toBeCloseTo(3.3);
+  });
+  it('knows where custom objects belong', () => {
+    const custom = (id: string, x: number): PlacedItem => ({ ...place(id, x, 0), source: { kind: 'custom', customObjectId: id } });
+    const box = (id: string, mount: CustomObject['mount'], y: number): CustomObject => ({
+      id, name: id, mount, parts: [{ ...PRESETS[0].make('m'), size: { x: 0.4, y: 0.4, z: 0.4 }, position: { x: 0, y, z: 0 } }],
+    });
+    const objects = [box('table', 'floor', 0.5), box('vase', 'surface', 0.2), box('pendant', 'ceiling', 0.2)];
+    const floor = floorWith([custom('table', 0)], 3);
+    expect(itemElevation(custom('vase', 0.1), floor, objects)).toBeCloseTo(3.7);
+    expect(itemElevation(custom('vase', 0.5), floor, objects)).toBe(3);
+    const [table, onIt, beside] = [custom('table', 0), custom('vase', 0.1), custom('vase', 0.5)];
+    expect(ridersOf(table, [table, onIt, beside], objects)).toEqual([onIt]);
+    // the top of the lamp touches the ceiling of a 3 m room
+    expect(itemElevation(custom('pendant', 0), floor, objects) + mountLift(objects[2]) + 0.4).toBeCloseTo(6);
   });
 });

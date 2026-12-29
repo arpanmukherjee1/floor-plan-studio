@@ -58,7 +58,7 @@ export function ItemsLayer() {
     const sel = useSelectionStore.getState();
     if (!sel.isSelected({ type: 'item', id: item.id })) sel.select([{ type: 'item', id: item.id }]);
     const chosen = selectedItems().filter((i) => !i.locked);
-    const followers = new Set([...chosen, ...chosen.flatMap((i) => ridersOf(i, floor.items))]);
+    const followers = new Set([...chosen, ...chosen.flatMap((i) => ridersOf(i, floor.items, customObjects))]);
     followers.delete(item);
     const layer = e.target.getLayer()!;
     drag.current = { chosen, followers: [...followers].flatMap((it) => layer.findOne(`#${it.id}`) ?? []).map((node) => ({ node, x: node.x(), y: node.y() })), to: item.transform };

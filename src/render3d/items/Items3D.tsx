@@ -2,6 +2,7 @@ import { memo, Suspense, useMemo, type ReactNode } from 'react';
 import type { CatalogDef } from '../../catalog/defs/types';
 import { itemElevation } from '../../catalog/placement';
 import { getCatalogItem } from '../../catalog/registry';
+import { mountLift } from '../../objects/bounds';
 import { CustomObject3D } from '../../objects/CustomObject3D';
 import { useProjectStore } from '../../state/projectStore';
 import type { Floor, MaterialDef, PlacedItem, Quality } from '../../types/model';
@@ -24,7 +25,13 @@ export const Items3D = memo(function Items3D({ floor, materials, quality }: Prop
     if (source.kind === 'uploaded') return <UploadedItem assetId={source.assetId} />;
     if (source.kind === 'custom') {
       const object = customObjects.find((o) => o.id === source.customObjectId);
-      return object && <CustomObject3D object={object} materials={materials} quality={quality} overrides={item.materialOverrides} />;
+      return (
+        object && (
+          <group position-y={mountLift(object)}>
+            <CustomObject3D object={object} materials={materials} quality={quality} overrides={item.materialOverrides} />
+          </group>
+        )
+      );
     }
     const def = getCatalogItem(source.catalogItemId);
     return def && <CatalogItem def={def} item={item} materials={materials} quality={quality} />;
@@ -37,7 +44,7 @@ export const Items3D = memo(function Items3D({ floor, materials, quality }: Prop
         return (
           <group
             key={item.id}
-            position={[position.x, itemElevation(item, floor), position.z]}
+            position={[position.x, itemElevation(item, floor, customObjects), position.z]}
             rotation={[0, -rotationY, 0]}
             scale={[scale.x, scale.y, scale.z]}
             userData={{ ref: { type: 'item', id: item.id } }}

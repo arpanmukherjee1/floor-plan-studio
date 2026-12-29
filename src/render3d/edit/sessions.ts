@@ -40,6 +40,7 @@ function snapOrigin(e: Extent, x: number, z: number, r: number, floor: Floor): {
   return { x: x + c.x - f.center.x, z: z + c.y - f.center.y };
 }
 
+const customObjects = () => useProjectStore.getState().doc.customObjects;
 const centimetres = (v: number) => Math.round(v * 100) / 100;
 
 interface Pose {
@@ -55,7 +56,7 @@ function transformOf(item: PlacedItem, t: Pose): Transform {
 
 /** Shows an item, and whatever stands on it, somewhere else without touching the document. */
 function previewer(root: Object3D, o: Object3D, item: PlacedItem, floor: Floor): (t: Pose) => void {
-  const riders = ridersOf(item, floor.items).map((rider) => ({ rider, object: findByRef(root, { type: 'item', id: rider.id }) }));
+  const riders = ridersOf(item, floor.items, customObjects()).map((rider) => ({ rider, object: findByRef(root, { type: 'item', id: rider.id }) }));
   const y0 = mountOf(item.source) === 'surface' ? floor.elevation : o.position.y - item.transform.position.y; // see itemElevation
   return (t) => {
     o.position.set(t.x, y0 + t.y, t.z);
@@ -71,7 +72,7 @@ function previewer(root: Object3D, o: Object3D, item: PlacedItem, floor: Floor):
 /** 0, meaning "on whatever is below", when that is where it stands; the height itself on shelves and in nooks. */
 function restingHeight(item: PlacedItem, floor: Floor): number {
   const { y } = item.transform.position;
-  return Math.abs(y - surfaceUnder(item, floor.items)) < 0.03 ? 0 : y;
+  return Math.abs(y - surfaceUnder(item, floor.items, customObjects())) < 0.03 ? 0 : y;
 }
 
 /** Drag an item: over the floor, along walls, or across surfaces, depending on how it is mounted. */

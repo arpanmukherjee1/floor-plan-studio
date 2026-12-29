@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Copy, FileUp, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useProjectStore } from '../../state/projectStore';
 import type { CustomObject } from '../../types/model';
-import { templatePreview } from '../preview/previews';
+import { objectThumbnail, templatePicture } from '../preview/previews';
 import { createBlank, createFromTemplate, duplicateObject, placeInPlan, refreshThumbnail } from '../state/objectActions';
 import { useStudioStore } from '../state/studioStore';
 import { objectFromTemplate, TEMPLATES, type ObjectTemplate } from '../templates';
@@ -75,12 +75,12 @@ function ObjectCard({ object }: { object: CustomObject }) {
     if (missing) void refreshThumbnail(object.id);
   }, [missing, object.id]);
   return (
-    <div data-testid={`object-${object.id}`} className={CARD}>
+    <div data-testid={`object-${object.id}`} className={`relative ${CARD}`}>
       <button type="button" data-testid="object-open" onClick={open} className="block w-full" aria-label={`Edit ${object.name}`}>
         {object.thumbnail ? <img src={object.thumbnail} alt="" className={PICTURE} /> : <div className={PICTURE} />}
       </button>
-      <div className="flex items-center gap-0.5 px-2 py-1.5">
-        <span className="mr-auto truncate text-sm">{object.name}</span>
+      <span className="block truncate px-2 py-2 text-sm">{object.name}</span>
+      <div className="absolute right-1 top-1 flex gap-0.5 rounded-md bg-white/90 opacity-0 shadow-sm focus-within:opacity-100 group-hover:opacity-100 dark:bg-neutral-800/90 [@media(hover:none)]:opacity-100">
         <IconButton label="Place in plan" testid="object-place" onClick={() => void placeInPlan(object.id)}><MapPin size={14} /></IconButton>
         <IconButton label="Edit" onClick={open}><Pencil size={14} /></IconButton>
         <IconButton label="Duplicate" testid="object-duplicate" onClick={() => duplicateObject(object)}><Copy size={14} /></IconButton>
@@ -91,15 +91,14 @@ function ObjectCard({ object }: { object: CustomObject }) {
 }
 
 function TemplateCard({ template }: { template: ObjectTemplate }) {
-  const [src, setSrc] = useState('');
-  useEffect(() => {
-    let live = true;
-    void templatePreview(template.id, () => objectFromTemplate(template)).then((url) => live && setSrc(url));
-    return () => void (live = false);
-  }, [template]);
+  const [src, setSrc] = useState(() => templatePicture(template.id));
+  const render = () => {
+    const { object, materials } = objectFromTemplate(template);
+    void objectThumbnail(object, materials).then(setSrc);
+  };
   return (
     <button type="button" data-testid={`template-${template.id}`} onClick={() => createFromTemplate(template)} className={CARD}>
-      {src ? <img src={src} alt="" className={PICTURE} /> : <div className={`${PICTURE} animate-pulse`} />}
+      <img src={src} alt="" className={PICTURE} onError={() => !src.startsWith('data:') && render()} />
       <span className="block px-2 py-2 text-sm">{template.name}</span>
     </button>
   );

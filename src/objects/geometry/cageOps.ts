@@ -209,6 +209,23 @@ export function toggleCrease(c: EditCage, edges: string[]): EditCage {
   return out;
 }
 
+/** Pull edges into the padding by `depth` and sharpen them: a sewn seam or channel. Negative = push out. */
+export function sewSeam(c: EditCage, edges: string[], depth: number): EditCage {
+  const normals = new Map<number, number[]>();
+  for (const f of c.faces) {
+    const n = faceNormal(c, f);
+    for (const v of f) normals.set(v, (normals.get(v) ?? [0, 0, 0]).map((x, i) => x + n[i]));
+  }
+  const vertices = [...new Set(edges.flatMap((k) => k.split('_').map(Number)))];
+  const out = clone(c);
+  for (const v of vertices) {
+    const n = normals.get(v)!, l = Math.hypot(...n) || 1;
+    n.forEach((x, i) => (out.positions[v * 3 + i] -= (x / l) * depth));
+  }
+  for (const k of edges) out.creases.add(k);
+  return out;
+}
+
 /** Edges implied by a selection of any kind (edges fully inside the selection). */
 export function selectedEdges(c: EditCage, mode: CageMode, sel: CageSelection): string[] {
   if (mode === 'edge') return [...sel];

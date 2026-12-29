@@ -151,3 +151,75 @@ test('templates export to JSON and GLB and come back in', async ({ page }) => {
   await page.getByTestId('studio-import-input').setInputFiles({ name: 'cube.glb', mimeType: 'model/gltf-binary', buffer: cube });
   await expect.poll(async () => (await object(page))?.parts[0].mesh?.faces.length).toBe(12);
 });
+
+test('padding with piping stays one group; copies, alignment and light', async ({ page }) => {
+  await openStudio(page);
+  await page.getByTestId('studio-blank').click();
+  await page.getByTestId('add-cushion').click();
+  await page.getByTestId('part-piping').click();
+  await expect(page.getByTestId('group-row')).toHaveCount(1);
+  await page.getByTestId('group-row').click();
+  await page.getByTestId('toolbar-duplicate').click();
+  let o = await object(page);
+  expect(o.parts.map((p: any) => p.group)).toEqual(['Cushion', 'Cushion', 'Cushion 2', 'Cushion 2']);
+  const x = o.parts.map((p: any) => p.position.x);
+  expect(x[2]).toBeGreaterThan(x[0] + 0.5); // beside the original, not on top of it
+  expect(x[2]).toBeCloseTo(x[3]);
+
+  // arrow keys move the selection, Ctrl+Z works while a slider has the focus
+  await page.keyboard.press('PageUp');
+  expect((await object(page)).parts[2].position.y).toBeCloseTo(o.parts[2].position.y + 0.01);
+  await page.getByTestId('texture-scale').focus();
+  await setRange(page, 'texture-scale', 2);
+  expect((await object(page)).parts[3].texture.scale).toBe(2);
+  await page.keyboard.press('Control+z');
+  expect((await object(page)).parts[3].texture).toBeUndefined();
+
+  await page.getByTestId('part-add').click();
+  await page.getByTestId('add-sphere').click();
+  await page.getByTestId('align-open').click();
+  await page.getByTestId('rest-below').click();
+  o = await object(page);
+  expect(o.parts[4].position.y - o.parts[4].size.y / 2).toBeGreaterThan(0.1); // on the cushion, not in it
+  await page.getByTestId('light-toggle').click();
+  await setRange(page, 'light-strength', 3);
+  const lit = (await object(page)).parts[4].materialId;
+  const project = (await call(page, 'getProject')) as any;
+  expect(project.materials.find((m: any) => m.id === lit).pbr).toMatchObject({ emissiveIntensity: 3 });
+  expect(o.parts[0].materialId).not.toBe(lit); // the cushions keep the plain finish
+});
+
+test('recolour one placed copy, edit the object from the room and come back', async ({ page }) => {
+  await openStudio(page);
+  await page.getByTestId('template-side-table').click();
+  await page.getByTestId('object-place-now').click();
+  await expect.poll(async () => (await getState(page)).mode).toBe('design');
+  await call(page, 'centerView');
+  await clickWorld(page, -2, 0);
+  await expect.poll(async () => (await getState(page)).items).toBe(1);
+  await clickWorld(page, 2, 0);
+  await expect.poll(async () => (await getState(page)).items).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await getState(page)).tool).toBe('select');
+  await page.waitForTimeout(500); // longer than a double click
+  await clickWorld(page, 2, 0);
+  await expect(page.getByTestId('prop-edit-custom')).toBeVisible();
+
+  await page.getByTestId('prop-material').click(); // every part of the table is walnut: one row changes them all
+  await page.getByTestId('pick-mat.wood.oakveneer').click();
+  const items = ((await call(page, 'getProject')) as any).building.floors[0].items;
+  expect(items[0].materialOverrides ?? {}).toEqual({});
+  expect(new Set(Object.values(items[1].materialOverrides))).toEqual(new Set(['mat.wood.oakveneer']));
+
+  await page.getByTestId('prop-edit-custom').click();
+  await expect(page.getByTestId('object-name')).toHaveValue('Side table');
+  await page.getByTestId('object-save').click();
+  await expect.poll(async () => (await getState(page)).mode).toBe('design');
+
+  // the house GLB carries both tables, each in its own finish
+  await page.getByTestId('export-menu-btn').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-glb').click()]);
+  const glb = readFileSync(await download.path());
+  const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
+  expect(gltf.nodes.filter((n: any) => n.name === 'Side table' && n.children?.length > 1)).toHaveLength(2);
+});

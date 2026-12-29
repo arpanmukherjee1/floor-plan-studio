@@ -101,6 +101,9 @@ const customPart = z.object({
   bend: z.number(),
   profile: z.array(vec2).optional(),
   mesh: z.object({ positions: z.array(z.number()), faces: z.array(z.array(z.number().int())) }).optional(),
+  wrinkle: z.number().optional(),
+  texture: z.object({ scale: z.number().positive(), rotation: z.number(), x: z.number(), y: z.number() }).optional(),
+  group: z.string().optional(),
   hidden: z.boolean().optional(),
 });
 

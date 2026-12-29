@@ -9,14 +9,15 @@ const pbr = (id: string, name: string, category: MaterialDef['category'], baseCo
 });
 
 export const TEMPLATE_MATERIALS: MaterialDef[] = [
-  pbr('mat.object.shade', 'Lit Linen Shade', 'fabric', '#f1e4cb', { textureSet: 'rough_linen', tileSize: 0.35, tint: true, roughness: 0.95, emissive: '#ffc58a', emissiveIntensity: 0.32 }),
+  pbr('mat.object.shade', 'Lit Linen Shade', 'fabric', '#f1e4cb', { textureSet: 'rough_linen', tileSize: 0.35, tint: true, roughness: 0.95, emissive: '#ffc58a', emissiveIntensity: 0.6 }),
   pbr('mat.object.bulb', 'Warm Bulb', 'glass', '#fff3dc', { roughness: 0.3, emissive: '#ffd9a0', emissiveIntensity: 3 }),
   pbr('mat.object.stoneware', 'Sand Stoneware', 'stone', '#cdbda4', { textureSet: 'brushed_concrete', tileSize: 0.5, tint: true, roughness: 0.55, normalScale: 0.6 }),
   pbr('mat.object.celadon', 'Celadon Glaze', 'other', '#7f9488', { textureSet: 'brushed_concrete', tileSize: 0.4, tint: true, roughness: 0.22, normalScale: 0.08, clearcoat: 0.7 }),
+  pbr('mat.object.enamel', 'Satin Green Enamel', 'metal', '#3d5245', { roughness: 0.48 }),
   pbr('mat.object.stonepot', 'Cast Concrete', 'stone', '#b3aea5', { textureSet: 'brushed_concrete', tileSize: 1.1, tint: true, roughness: 0.75, normalScale: 0.8 }),
   pbr('mat.object.soil', 'Potting Soil', 'plant', '#4a3a2e', { textureSet: 'gravel_floor_02', tileSize: 0.35, tint: true, roughness: 1, normalScale: 1.6 }),
   pbr('mat.object.leaf', 'Leaf Green', 'plant', '#66824c', { textureSet: 'velour_velvet', tileSize: 0.3, tint: true, roughness: 0.48, normalScale: 0.5, sheen: 0.2 }),
-  pbr('mat.object.leafpale', 'Dried Sage', 'plant', '#8f9a7c', { roughness: 0.75, sheen: 0.3 }),
+  pbr('mat.object.leafpale', 'Dried Sage', 'plant', '#76855f', { roughness: 0.7, sheen: 0.3 }),
   pbr('mat.object.twig', 'Twig', 'wood', '#6d5540', { textureSet: 'bark_brown_02', tileSize: 0.3, tint: true, roughness: 0.9 }),
 ];
 
@@ -48,6 +49,24 @@ export function lamp(): CustomPart[] {
   ];
 }
 
+/** Pendant lamp: spun metal dome, pale inside, on a textile cord. Modelled from the rim up. */
+export function pendant(): CustomPart[] {
+  const [R, H, cord] = [0.23, 0.22, 0.95];
+  const outer = encodeProfile([c(1, 0), s(0.985, 0.08), s(0.86, 0.45), s(0.55, 0.78), s(0.25, 0.92), c(0.13, 1), c(0, 1)]);
+  const inner = encodeProfile([c(0.975, 0), s(0.96, 0.08), s(0.835, 0.45), s(0.52, 0.77), s(0.22, 0.9), c(0, 0.92)]);
+  return [
+    makePart('lathe', [R * 2, H, R * 2], { name: 'Dome', mat: 'mat.object.enamel', at: [0, H / 2, 0], sub: 3, profile: outer }),
+    makePart('lathe', [R * 2, H, R * 2], { name: 'Dome lining', mat: 'mat.fixed.shadeinner', at: [0, H / 2, 0], sub: 3, profile: inner }),
+    makePart('torus', [R * 2 + 0.003, 0.006, R * 2 + 0.003], { name: 'Rim', mat: 'mat.metal.brass', at: [0, 0.001, 0] }),
+    makePart('sphere', [0.085, 0.1, 0.085], { name: 'Bulb', mat: 'mat.fixed.bulb', at: [0, 0.085, 0] }),
+    makePart('cylinder', [0.036, 0.05, 0.036], { name: 'Socket', mat: 'mat.metal.brass', at: [0, H - 0.055, 0], bevel: 0.004 }),
+    makePart('cylinder', [0.05, 0.045, 0.05], { name: 'Cap', mat: 'mat.metal.brass', at: [0, H + 0.02, 0], bevel: 0.006 }),
+    makePart('cone', [0.022, 0.03, 0.022], { name: 'Cord grip', mat: 'mat.metal.brass', at: [0, H + 0.055, 0] }),
+    makePart('cylinder', [0.0065, cord, 0.0065], { name: 'Cord', mat: 'mat.fabric.charcoal', at: [0, H + 0.04 + cord / 2, 0] }),
+    makePart('cylinder', [0.11, 0.025, 0.11], { name: 'Ceiling cap', mat: 'mat.metal.brass', at: [0, H + 0.04 + cord, 0], bevel: 0.007 }),
+  ];
+}
+
 /** Hand-thrown stoneware vase with an open neck and dried sage stems. */
 export function vase(): CustomPart[] {
   const H = 0.3;
@@ -66,8 +85,8 @@ export function vase(): CustomPart[] {
     for (let i = 0; i < 13; i++) {
       const t = 0.42 + (0.58 * i) / 12;
       leaves.push(leafCage({
-        base: at(t), length: 0.052 - 0.022 * (i / 12), width: 0.03 - 0.012 * (i / 12), heading: dir + (i % 2 ? 1.25 : -1.25) + i * 0.4,
-        lean: i === 12 ? 0.3 : 0.95, curl: 0.5, twist: 0.3, belly: 0.5,
+        base: at(t), length: 0.068 - 0.026 * (i / 12), width: 0.034 - 0.012 * (i / 12), heading: dir + (i % 2 ? 1.25 : -1.25) + i * 0.4,
+        lean: i === 12 ? 0.3 : 1.2, curl: 0.35, twist: 0.3, belly: 0.5,
       }));
     }
   }

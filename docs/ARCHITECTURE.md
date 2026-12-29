@@ -38,8 +38,10 @@ and is referenced by id.
 - **Item objects.** `buildItemObject` makes the one three.js object used by the live view, the GLB export and the thumbnails.
   The group carries `userData.ref`, every mesh `userData.slot`.
 - **Item height.** `catalog/placement.ts` `itemElevation` is the only place that works it out. `y = 0` always means "where it
-  belongs": wall and ceiling items have their height baked in, small `surface` items rest on the furniture below them.
-- **Lamps.** `getFixture(catalogId)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local. `lighting/` renders it.
+  belongs": wall and ceiling items have their height baked in, small `surface` items rest on the furniture below them. Custom objects
+  follow the same rule through `objects/bounds.ts` (`mountLift`, `surfaceHeightAt`).
+- **Lamps.** `getFixture(item, …)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local: catalog lamps carry it in their
+  definition, custom objects get it from parts with a glowing material (`objects/glow.ts`). `lighting/` renders it.
 - **Mirrors.** Glass in the slot `mat.fixed.mirror` gets a true reflection in the live view (`lighting/mirrors.ts`), drawn only
   while it can be seen. Photo mode and exports use the plain mirror material.
 - **Film look.** Tone mapping, contrast and highlight recovery have one set of numbers, `lighting/filmLook.ts`, used by the

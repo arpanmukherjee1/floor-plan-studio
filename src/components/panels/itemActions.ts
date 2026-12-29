@@ -7,6 +7,7 @@ import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
 import type { Floor, Id, ItemSource, PlacedItem, Transform } from '../../types/model';
+import { openFromRoom } from '../../objects/state/openFromRoom';
 import { usePanelStore } from './panelStore';
 
 const activeFloor = () => getFloor(useProjectStore.getState().doc, useViewStore.getState().activeFloorId);
@@ -51,7 +52,7 @@ export function moveItems(floor: Floor, moves: { item: PlacedItem; to: Transform
   const moving = new Set(moves.map((m) => m.item.id));
   ps.beginHistoryGroup();
   for (const { item, to } of moves) {
-    for (const rider of ridersOf(item, floor.items))
+    for (const rider of ridersOf(item, floor.items, ps.doc.customObjects))
       if (!moving.has(rider.id)) ps.updateItem(floor.id, rider.id, { transform: carried(rider.transform, item.transform, to) });
     ps.updateItem(floor.id, item.id, { transform: to });
   }
@@ -111,4 +112,9 @@ export function startPlacingSource(source: ItemSource) {
     assetId: source.kind === 'uploaded' ? source.assetId : undefined,
     customId: source.kind === 'custom' ? source.customObjectId : undefined,
   });
+}
+
+/** Open a placed custom object in the Object Studio; saving it there comes back to this view. */
+export function editCustomObject(item: PlacedItem) {
+  if (item.source.kind === 'custom') openFromRoom(item.source.customObjectId);
 }

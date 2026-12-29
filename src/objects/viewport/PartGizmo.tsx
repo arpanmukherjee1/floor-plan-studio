@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TransformControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
+import { BufferGeometry, Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import type { CustomPart, Vec3 } from '../../types/model';
 import { useProjectStore } from '../../state/projectStore';
-import { partsExtents } from '../bounds';
+import { partExtents, partsExtents, type Extents } from '../bounds';
+import { shift } from '../model/partOps';
+import { snapToParts, type Guide } from '../model/snapParts';
 import { editSelected, selectedParts } from '../state/objectActions';
 import { useStudioStore } from '../state/studioStore';
 
@@ -13,11 +15,14 @@ const vec = (v: Vec3) => new Vector3(v.x, v.y, v.z);
 const plain = (v: { x: number; y: number; z: number }): Vec3 => ({ x: v.x, y: v.y, z: v.z });
 
 /** Move / rotate / scale handles for the selected parts. Works on a proxy; parts follow from their start state. */
-export function PartGizmo({ parts }: { parts: CustomPart[] }) {
+export function PartGizmo({ parts, others }: { parts: CustomPart[]; others: CustomPart[] }) {
   const { gizmo, snap, snapStep } = useStudioStore();
   const invalidate = useThree((s) => s.invalidate);
+  const camera = useThree((s) => s.camera);
+  const handles = useRef<{ axis: string | null }>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
   const proxy = useMemo(() => new Object3D(), []);
-  const drag = useRef<{ parts: CustomPart[]; inverse: Matrix4 } | null>(null);
+  const drag = useRef<{ parts: CustomPart[]; inverse: Matrix4; around: Extents[] } | null>(null);
 
   useEffect(() => {
     if (drag.current || !parts.length) return;
@@ -39,10 +44,11 @@ export function PartGizmo({ parts }: { parts: CustomPart[] }) {
   const start = () => {
     useProjectStore.getState().beginHistoryGroup();
     proxy.updateMatrix();
-    drag.current = { parts: selectedParts(), inverse: proxy.matrix.clone().invert() };
+    drag.current = { parts: selectedParts(), inverse: proxy.matrix.clone().invert(), around: others.map(partExtents) };
   };
   const stop = () => {
     drag.current = null;
+    setGuides([]);
     useProjectStore.getState().endHistoryGroup();
     proxy.scale.set(1, 1, 1);
   };
@@ -51,13 +57,23 @@ export function PartGizmo({ parts }: { parts: CustomPart[] }) {
     if (!d) return;
     proxy.updateMatrix();
     const delta = proxy.matrix.clone().multiply(d.inverse);
-    editSelected(() => d.parts.map((p) => (gizmo === 'scale' ? scaled(p, proxy.scale, proxy.position, d.parts.length > 1) : moved(p, delta))));
+    let next = d.parts.map((p) => (gizmo === 'scale' ? scaled(p, proxy.scale, proxy.position, d.parts.length > 1) : moved(p, delta)));
+    if (gizmo === 'translate' && snap) {
+      const reach = Math.min(0.03, camera.position.distanceTo(proxy.position) * 0.008);
+      const axes = [0, 1, 2].filter((i) => handles.current?.axis?.includes('XYZ'[i]));
+      const line = snapToParts(partsExtents(next), d.around, reach, axes);
+      next = next.map((p) => shift(p, { x: line.shift[0], y: line.shift[1], z: line.shift[2] }));
+      setGuides(line.guides);
+    }
+    editSelected(() => next);
   };
 
   return (
     <>
       <primitive object={proxy} />
+      {guides.map((g) => <GuideLines key={g.axis} guide={g} moving={partsExtents(parts)} />)}
       <TransformControls
+        ref={handles as never}
         object={proxy}
         mode={gizmo}
         space={gizmo === 'translate' || parts.length > 1 ? 'world' : 'local'}
@@ -70,6 +86,22 @@ export function PartGizmo({ parts }: { parts: CustomPart[] }) {
         onObjectChange={change}
       />
     </>
+  );
+}
+
+/** Two crossing lines in the plane the selection has snapped to. */
+function GuideLines({ guide: { axis, at, with: e }, moving }: { guide: Guide; moving: Extents }) {
+  const geometry = useMemo(() => {
+    const min = e.min.map((v, i) => Math.min(v, moving.min[i]) - 0.05), max = e.max.map((v, i) => Math.max(v, moving.max[i]) + 0.05);
+    const points = [0, 1, 2].filter((i) => i !== axis).flatMap((along) =>
+      [min[along], max[along]].map((end) => new Vector3(...([0, 1, 2].map((i) => (i === axis ? at : i === along ? end : (moving.min[i] + moving.max[i]) / 2)) as [number, number, number]))),
+    );
+    return new BufferGeometry().setFromPoints(points);
+  }, [axis, at, e, moving]);
+  return (
+    <lineSegments geometry={geometry} renderOrder={10} raycast={() => null} userData={{ helper: true }}>
+      <lineBasicMaterial color="#ec4899" depthTest={false} toneMapped={false} />
+    </lineSegments>
   );
 }
 

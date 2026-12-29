@@ -219,15 +219,16 @@ test('wall-mounted objects slide along the wall', async ({ page }) => {
   };
   await addItems(
     page,
-    [{ id: 'art1', source: { kind: 'custom', customObjectId: 'art' }, materialOverrides: {}, transform: spot(-1.5, 1.4, -1.925) }],
+    [{ id: 'art1', source: { kind: 'custom', customObjectId: 'art' }, materialOverrides: {}, transform: spot(-1.5, 0.2, -1.925) }],
     [{ id: 'art', name: 'Picture', mount: 'wall', parts: [part] }],
   );
+  // hangs at 1.2 m by itself, y is added to that
   const art: XYZ = [-1.5, 1.7, -1.9];
   await click3D(page, art);
   await expect(page.getByTestId('selection-bar')).toContainText('Picture');
   await drag3D(page, art, [1, 1.9, -1.9]);
   const moved = (await floor(page)).items[1].transform.position;
   expect(moved.x).toBeCloseTo(1, 1);
-  expect(moved.y).toBeCloseTo(1.6, 1);
+  expect(moved.y).toBeCloseTo(0.4, 1);
   expect(moved.z).toBeCloseTo(-1.925, 2); // still flat on the wall
 });

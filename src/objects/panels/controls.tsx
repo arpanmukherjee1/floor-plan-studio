@@ -45,11 +45,12 @@ export function IconButton({ label, testid, active, disabled, onClick, children 
   );
 }
 
-export function TextButton({ testid, primary, disabled, onClick, children }: { testid?: string; primary?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+export function TextButton({ testid, title, primary, disabled, onClick, children }: { testid?: string; title?: string; primary?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       data-testid={testid}
+      title={title}
       disabled={disabled}
       onClick={onClick}
       className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium disabled:opacity-40 ${

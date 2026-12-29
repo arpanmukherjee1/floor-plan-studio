@@ -5,6 +5,7 @@ import {
   MathUtils,
   MeshLambertMaterial,
   MeshPhysicalMaterial,
+  MirroredRepeatWrapping,
   OneFactor,
   OneMinusSrcAlphaFactor,
   SRGBColorSpace,
@@ -28,17 +29,21 @@ const cache = new Map<string, Material>();
 const WEAVE_CONTRAST = 2.2;
 const FALLBACK: MaterialDef = { id: 'fallback', name: 'Fallback', kind: 'flat', flatColor: '#c8ccd2' };
 
-/** Same image and GPU source, own transform. Clones made before the image loads are kept in step. */
-function placed(base: Texture, tile: number, rotationDeg: number): Texture {
+/**
+ * Same image and GPU source, own transform. Clones made before the image loads are kept in step.
+ * `own` pictures come in any shape: `tile` is then the width, and the height follows from the picture.
+ */
+function placed(base: Texture, tile: number, rotationDeg: number, own: boolean, mirror: boolean): Texture {
   const t = base.clone();
   if (!base.image) t.version = 0; // clone() flags an upload even when there is nothing to upload yet
   t.repeat.setScalar(1 / tile);
   t.rotation = MathUtils.degToRad(rotationDeg);
-  followers.push({ base, t, version: -1 });
+  if (mirror) t.wrapS = t.wrapT = MirroredRepeatWrapping;
+  followers.push({ base, t, own, version: -1 });
   sync();
   return t;
 }
-const followers: { base: Texture; t: Texture; version: number }[] = [];
+const followers: { base: Texture; t: Texture; own: boolean; version: number }[] = [];
 
 /** Copy freshly loaded images onto placed clones. Cheap; called when images land. */
 export function sync(): void {
@@ -48,6 +53,8 @@ export function sync(): void {
     if (!f.base.image) continue;
     f.t.dispose();
     f.t.source = f.base.source;
+    const { width, height } = f.base.image as { width: number; height: number };
+    if (f.own) f.t.repeat.y = (f.t.repeat.x * width) / height;
     f.t.needsUpdate = true;
   }
 }
@@ -105,16 +112,16 @@ function realistic(d: MaterialDef): Material {
   const tile = p.tileSize ?? 1;
   const rot = p.textureRotation ?? 0;
   const set = p.textureSet;
-  const at = (t: Texture) => placed(t, tile, rot);
-  if (p.map) m.map = at(refTexture(p.map, SRGBColorSpace));
+  const at = (t: Texture, own = false) => placed(t, tile, rot, own, !!p.mirrorRepeat);
+  if (p.map) m.map = at(refTexture(p.map, SRGBColorSpace), true);
   // Paint is an even colour: it takes relief from the scan, not the scan's stains.
   else if (set && d.category !== 'paint') m.map = at(p.tint ? detailTexture(set, d.category === 'fabric' ? WEAVE_CONTRAST : 1) : setTexture(set, 'diff'));
   if (p.emissive && m.map) m.emissiveMap = m.map; // light through the cloth of a lampshade
   if (m.map && !p.tint) m.color.set('#ffffff');
-  if (p.normalMap) m.normalMap = at(refTexture(p.normalMap, LinearSRGBColorSpace));
+  if (p.normalMap) m.normalMap = at(refTexture(p.normalMap, LinearSRGBColorSpace), true);
   else if (set) m.normalMap = at(setTexture(set, 'nor'));
   if (m.normalMap) m.normalScale = new Vector2().setScalar(p.normalScale ?? 1);
-  if (p.roughnessMap) m.roughnessMap = at(refTexture(p.roughnessMap, LinearSRGBColorSpace));
+  if (p.roughnessMap) m.roughnessMap = at(refTexture(p.roughnessMap, LinearSRGBColorSpace), true);
   else if (set) m.roughnessMap = at(setTexture(set, 'rough'));
   // The map holds the variation; the slider shifts it. 0.65 or above leaves the scan as captured.
   if (m.roughnessMap) m.roughness = Math.min(1, p.roughness * 1.5);

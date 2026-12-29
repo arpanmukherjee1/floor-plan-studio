@@ -1,17 +1,23 @@
-import type { CustomObject, CustomPart, Id, MaterialDef } from '../../types/model';
+import type { CustomObject, CustomPart, Id, MaterialDef, Vec3 } from '../../types/model';
 import { newId } from '../../lib/id';
 import { useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
-import type { EditCage } from '../geometry/cage';
-import { withCage } from '../geometry/cage';
-import { centreFootprint, copyPart, dropToFloor } from '../model/partOps';
+import { cageOf, withCage, type EditCage } from '../geometry/cage';
+import { mergeCages } from '../geometry/cageShapes';
+import { hardEdges, pipingCages } from '../geometry/piping';
+import { toMesh } from '../geometry/toMesh';
+import { copyMaterial, isBuiltin, lookup } from '../materials/materialActions';
+import { centreFootprint, copyPart, dropToFloor, nameCopies, partsWidth, shift, withGroups } from '../model/partOps';
 import { objectFromTemplate, type ObjectTemplate } from '../templates';
 import { useStudioStore } from './studioStore';
 
 /** Every change the studio makes to the document. All go through projectStore, so all can be undone. */
 
 const project = () => useProjectStore.getState();
+/** m; a 9 mm cord, as upholsterers use. */
+const PIPING_RADIUS = 0.0045;
+
 const studio = () => useStudioStore.getState();
 
 export function currentObject(): CustomObject | undefined {
@@ -26,6 +32,7 @@ export function useCurrentObject(): CustomObject | undefined {
 
 /** Run several edits as one undo step. */
 export function asOneStep(fn: () => void): void {
+  if (project().grouping) return fn(); // a slider drag is one step already
   project().beginHistoryGroup();
   try {
     fn();
@@ -56,7 +63,33 @@ export function addParts(parts: CustomPart[]): void {
   studio().select(parts.map((p) => p.id));
 }
 
-export const duplicateSelected = () => addParts(selectedParts().map((p) => copyPart(p, ' copy')));
+/** Add batches of copies, named and grouped so they don't mix with what is there. */
+export const addCopies = (batches: CustomPart[][]) => addParts(nameCopies(batches, currentObject()?.parts ?? []));
+
+/** Copies land beside the original, where they can be seen and grabbed. */
+export function duplicateSelected(): void {
+  const parts = selectedParts();
+  if (parts.length) addCopies([parts.map((p) => shift(copyPart(p), { x: partsWidth(parts) + 0.02 }))]);
+}
+
+/** Select parts together with the groups they belong to. */
+export const selectGrouped = (ids: Id[], additive = false) => studio().select(withGroups(currentObject()?.parts ?? [], ids), additive);
+
+export function groupSelected(): void {
+  const parts = selectedParts();
+  if (parts.length < 2) return;
+  const taken = new Set(currentObject()!.parts.flatMap((p) => p.group ?? []));
+  let n = 1;
+  while (taken.has(`Group ${n}`)) n++;
+  editSelected((all) => all.map((p) => ({ ...p, group: `Group ${n}` })));
+}
+
+export const ungroupSelected = () => editSelected((all) => all.map((p) => ({ ...p, group: undefined })));
+
+export const renameGroup = (from: string, to: string) => editParts((parts) => parts.map((p) => (p.group === from ? { ...p, group: to } : p)));
+
+/** Arrow keys: move by steps along x, y, z. */
+export const nudgeSelected = (d: Partial<Vec3>) => studio().selected.length && editSelected((all) => all.map((p) => shift(p, d)));
 
 export function deleteSelected(): void {
   const ids = new Set(studio().selected);
@@ -81,6 +114,35 @@ export function reorderPart(id: Id, before: Id): void {
 /** Store an edited cage; `part` is the version the cage was taken from. */
 export const saveCage = (part: CustomPart, cage: EditCage) => patchPart(part.id, withCage(part, cage));
 
+/** Cords along edges of a part (all hard edges by default), grouped with it. */
+export function addPiping(source: CustomPart, edges?: string[]): void {
+  const part = toMesh(source);
+  const cage = cageOf(part);
+  const cords = pipingCages(cage, edges ?? hardEdges(cage), part.subdivision, PIPING_RADIUS);
+  if (!cords.length) return;
+  const group = source.group ?? source.name;
+  const base: CustomPart = { ...part, id: newId(), name: `${source.name} piping`, group, subdivision: 0, wrinkle: undefined, texture: undefined };
+  const cord = withCage(base, { creases: new Set(), ...mergeCages(cords) });
+  editParts((parts) => [...parts.map((p) => (p.id === source.id ? { ...p, group } : p)), cord]);
+}
+
+/** Make parts shine (`glow` in 0..6) or switch them off. Each finish gets a copy, so other parts keep theirs. */
+export function setGlow(parts: CustomPart[], glow: { color: string; strength: number } | null): void {
+  asOneStep(() => {
+    const swap = new Map([...new Set(parts.map((p) => p.materialId))].map((id) => {
+      const m = lookup(id);
+      const pbr = { roughness: 0.6, metalness: 0, baseColor: m?.flatColor ?? '#ffffff', ...m?.pbr, emissive: glow?.color, emissiveIntensity: glow?.strength ?? 0 };
+      if (m && !isBuiltin(id) && m.pbr?.emissiveIntensity !== undefined) {
+        project().updateMaterial(id, { pbr });
+        return [id, id];
+      }
+      return [id, copyMaterial(id, { name: `${m?.name ?? 'Finish'} (lit)`, pbr })];
+    }));
+    const ids = new Set(parts.map((p) => p.id));
+    editParts((all) => all.map((p) => (ids.has(p.id) ? { ...p, materialId: swap.get(p.materialId)! } : p)));
+  });
+}
+
 // --- objects ---------------------------------------------------------------------------------------
 
 export function createObject(object: CustomObject, materials: MaterialDef[] = []): void {
@@ -100,7 +162,7 @@ export function createFromTemplate(t: ObjectTemplate): void {
 export const createBlank = () => createObject({ id: newId(), name: 'New object', mount: 'floor', parts: [] });
 
 export function duplicateObject(o: CustomObject): void {
-  project().upsertCustomObject({ ...o, id: newId(), name: `${o.name} copy`, parts: o.parts.map((p) => copyPart(p)) });
+  project().upsertCustomObject({ ...o, id: newId(), name: `${o.name} copy`, parts: o.parts.map(copyPart) });
 }
 
 /**
@@ -121,7 +183,7 @@ async function finish(): Promise<Id | undefined> {
   const o = currentObject();
   if (!o) return undefined;
   if (o.parts.length) {
-    const parts = o.mount === 'ceiling' || o.mount === 'wall' ? centreFootprint(o.parts) : centreFootprint(dropToFloor(o.parts));
+    const parts = centreFootprint(dropToFloor(o.parts));
     const moved = parts.some((p, i) => Math.hypot(p.position.x - o.parts[i].position.x, p.position.y - o.parts[i].position.y, p.position.z - o.parts[i].position.z) > 1e-3);
     if (moved) project().upsertCustomObject({ ...o, parts });
     await refreshThumbnail(o.id);
@@ -129,9 +191,12 @@ async function finish(): Promise<Id | undefined> {
   return o.id;
 }
 
+/** Back to the library, or to the room when the object was opened from a placed one. */
 export async function saveAndClose(): Promise<void> {
   await finish();
+  const { returnTo } = studio();
   studio().open(null);
+  if (returnTo) useViewStore.getState().setMode(returnTo);
 }
 
 /** Save, switch to the plan and hang the object on the cursor. */

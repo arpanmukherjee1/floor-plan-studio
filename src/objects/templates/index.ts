@@ -1,8 +1,8 @@
 import type { CatalogMount, CustomObject, MaterialDef } from '../../types/model';
 import { newId } from '../../lib/id';
-import { chair, sofa } from './seating';
-import { cabinet, shelf, table } from './tables';
-import { TEMPLATE_MATERIALS, lamp, planter, vase } from './decor';
+import { chair, lounge, sofa } from './seating';
+import { cabinet, shelf, sideTable, table, wallShelf } from './tables';
+import { TEMPLATE_MATERIALS, lamp, pendant, planter, vase } from './decor';
 import type { CustomPart } from '../../types/model';
 
 /** Starting points for new objects. Add one here and it shows up in the library. */
@@ -15,12 +15,16 @@ export interface ObjectTemplate {
 }
 
 export const TEMPLATES: ObjectTemplate[] = [
+  { id: 'lounge', name: 'Lounge chair', mount: 'floor', build: lounge },
   { id: 'chair', name: 'Dining chair', mount: 'floor', build: chair },
   { id: 'table', name: 'Dining table', mount: 'floor', build: table },
   { id: 'sofa', name: 'Sofa', mount: 'floor', build: sofa },
+  { id: 'side-table', name: 'Side table', mount: 'floor', build: sideTable },
+  { id: 'pendant', name: 'Pendant lamp', mount: 'ceiling', build: pendant },
   { id: 'lamp', name: 'Table lamp', mount: 'surface', build: lamp },
   { id: 'vase', name: 'Vase', mount: 'surface', build: vase },
   { id: 'shelf', name: 'Bookcase', mount: 'floor', build: shelf },
+  { id: 'wall-shelf', name: 'Wall shelf', mount: 'wall', build: wallShelf },
   { id: 'planter', name: 'Planter', mount: 'floor', build: planter },
   { id: 'cabinet', name: 'Sideboard', mount: 'floor', build: cabinet },
 ];

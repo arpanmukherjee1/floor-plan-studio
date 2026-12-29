@@ -7,7 +7,7 @@ import type { Id, MaterialDef } from '../../types/model';
 export type Pbr = NonNullable<MaterialDef['pbr']>;
 
 const BUILTIN_IDS = new Set(BUILTIN_MATERIALS.map((m) => m.id));
-export const isBuiltin = (id: Id) => BUILTIN_IDS.has(id);
+export const isBuiltin = (id: Id) => BUILTIN_IDS.has(id) || id.startsWith('mat.fixed.'); // the lit finishes outside the palette
 
 export const lookup = (id: Id): MaterialDef | undefined => findMaterial(useProjectStore.getState().doc.materials, id);
 

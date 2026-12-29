@@ -3,7 +3,8 @@ import {
   Scene, ShadowMaterial, SphereGeometry, Texture, Vector3, WebGLRenderer, type Material,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { getMaterial, texturesReady } from '../../render3d/materials';
+import { frame } from '../../render3d/items/thumbnailRenderer';
+import { assetUrl, getMaterial, texturesReady } from '../../render3d/materials';
 import type { CustomObject, MaterialDef } from '../../types/model';
 import { buildObjectGroup } from './objectGroup';
 
@@ -78,9 +79,9 @@ async function shoot(group: Group, size: [number, number], view: [number, number
   const box = new Box3().setFromObject(group);
   const mid = box.getCenter(new Vector3());
   const radius = box.getSize(new Vector3()).length() / 2;
-  const dir = new Vector3(...view).normalize();
-  camera.position.copy(mid).addScaledVector(dir, (radius * 1.02) / Math.sin((camera.fov * Math.PI) / 360));
-  camera.lookAt(mid);
+  camera.aspect = size[0] / size[1];
+  camera.updateProjectionMatrix();
+  frame(camera, box, new Vector3(...view));
   key.position.copy(mid).add(new Vector3(-0.5, 1.8, 0.8).multiplyScalar(radius * 2));
   key.target.position.copy(mid);
   const c = key.shadow.camera;
@@ -93,8 +94,6 @@ async function shoot(group: Group, size: [number, number], view: [number, number
   floor.position.y = box.min.y;
   scene.add(group);
   gl.setSize(size[0], size[1], false);
-  camera.aspect = size[0] / size[1];
-  camera.updateProjectionMatrix();
   gl.render(scene, camera);
   const url = gl.domElement.toDataURL('image/webp', 0.9);
   scene.remove(group);
@@ -126,12 +125,9 @@ function ballGeometry() {
 }
 
 export function objectThumbnail(o: CustomObject, materials: MaterialDef[]): Promise<string> {
-  return enqueue(() => shoot(buildObjectGroup(o, materials), PICTURE, [0.75, 0.42, 1], o.mount !== 'ceiling' && o.mount !== 'wall'));
+  const hangs = o.mount === 'ceiling' || o.mount === 'wall';
+  return enqueue(() => shoot(buildObjectGroup(o, materials), PICTURE, [0.75, o.mount === 'ceiling' ? -0.16 : 0.42, 1], !hangs));
 }
 
-/** Library picture of a template, rendered once per session. */
-export const templatePreview = (key: string, make: () => { object: CustomObject; materials: MaterialDef[] }): Promise<string> =>
-  cached(`template|${key}`, async () => {
-    const { object, materials } = make();
-    return shoot(buildObjectGroup(object, materials), PICTURE, [0.75, 0.42, 1], true);
-  });
+/** Ready-made library picture of a template, written by scripts/template-pictures.mjs. */
+export const templatePicture = (id: string): string => assetUrl(`thumbnails/objects/${id}.webp`);

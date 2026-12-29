@@ -13,13 +13,14 @@ const edgeKey = (a: number, b: number): string => (a < b ? `${a}_${b}` : `${b}_$
 export function catmullClark(cage: Cage, levels: number, creases: ReadonlySet<string> = new Set()): Cage {
   let mesh = cage;
   let sharp = creases;
-  for (let i = 0; i < levels; i++) [mesh, sharp] = step(mesh, sharp);
+  for (let i = 0; i < levels; i++) [mesh, sharp] = subdivide(mesh, sharp);
   return mesh;
 }
 
 export { edgeKey };
 
-function step({ positions: P, faces }: Cage, creases: ReadonlySet<string>): [Cage, Set<string>] {
+/** One level. Vertices come out as: the old ones, one per face, one per edge in order of first use. */
+export function subdivide({ positions: P, faces }: Cage, creases: ReadonlySet<string>): [Cage, Set<string>] {
   const nv = P.length / 3;
   const out: number[] = new Array(nv * 3).fill(0);
   const push = (x: number, y: number, z: number) => out.push(x, y, z) / 3 - 1;

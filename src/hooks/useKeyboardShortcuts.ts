@@ -14,7 +14,7 @@ import { useViewStore } from '../state/viewStore';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  return !!el && (el.matches?.('input:not([type=range], [type=checkbox], [type=color]), textarea, select') || el.isContentEditable);
 }
 
 /** Step back one level: stop drawing, stop placing, put the brush down, then deselect. */

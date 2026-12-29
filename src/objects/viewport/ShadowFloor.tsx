@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { ShaderChunk, ShadowMaterial } from 'three';
 
-/** Invisible floor that shows only shadows, so the backdrop has no horizon. */
-export function ShadowFloor({ opacity }: { opacity: number }) {
+/** Invisible floor (or the wall `behind` at this depth) that shows only shadows, so the backdrop has no horizon. */
+export function ShadowFloor({ opacity, behind }: { opacity: number; behind?: number }) {
   const material = useMemo(() => {
     const m = new ShadowMaterial({ opacity });
     // three darkens fully wherever ANY light is blocked; averaging the lights gives a real penumbra
@@ -16,7 +16,7 @@ export function ShadowFloor({ opacity }: { opacity: number }) {
     return m;
   }, [opacity]);
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={-0.001} receiveShadow material={material} userData={{ helper: true }}>
+    <mesh rotation-x={behind === undefined ? -Math.PI / 2 : 0} position={behind === undefined ? [0, -0.001, 0] : [0, 0, behind - 0.001]} receiveShadow material={material} userData={{ helper: true }}>
       <planeGeometry args={[30, 30]} />
     </mesh>
   );
