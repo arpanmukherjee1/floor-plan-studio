@@ -1,8 +1,9 @@
 import { Trash2 } from 'lucide-react';
 import { useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
-import type { FenceRun, SiteZone, SiteZoneKind } from '../../types/model';
+import type { BedPlanting, FenceRun, SiteZone, SiteZoneKind } from '../../types/model';
 import { FENCE_DEFAULTS, FENCE_STYLES, ZONE_DEFAULTS, ZONE_KINDS } from '../constants';
+import { PLANTINGS } from '../planting/plantingPlan';
 import { LengthField, outdoorMaterials, SelectField, TextField } from './fields';
 
 /** Properties of the selected zone or fence. */
@@ -42,6 +43,9 @@ function ZoneFields({ zone }: { zone: SiteZone }) {
       <TextField label="Name" testid="zone-name" value={zone.name} onChange={(name) => update({ name })} />
       <SelectField label="Type" testid="zone-kind" value={zone.kind} options={ZONE_KINDS.map((k) => ({ value: k, label: ZONE_DEFAULTS[k].name }))} onChange={(k) => changeKind(k as SiteZoneKind)} />
       <SelectField label={defaults.materialLabel} testid="zone-material" value={zone.materialId} options={outdoorMaterials(materials, 'paving', zone.materialId)} onChange={(materialId) => update({ materialId })} />
+      {zone.kind === 'bed' && (
+        <SelectField label="Plants" testid="zone-planting" value={zone.planting ?? 'mixed'} options={PLANTINGS} onChange={(p) => update({ planting: p as BedPlanting })} />
+      )}
       {defaults.heightLabel && (
         <LengthField label={defaults.heightLabel} testid="zone-height" value={zone.height} min={0.01} max={zone.kind === 'pool' ? 3 : 1.5} onChange={(height) => update({ height })} />
       )}

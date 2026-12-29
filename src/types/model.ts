@@ -7,7 +7,7 @@
  *  - All ids are strings (crypto.randomUUID, except stable built-in catalog/material ids).
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type Id = string;
 
@@ -281,6 +281,11 @@ export interface CustomObject {
 
 export type SiteZoneKind = 'lawn' | 'patio' | 'deck' | 'path' | 'driveway' | 'bed' | 'gravel' | 'pool';
 
+/** What grows in a planting bed: a mix the app composes, one group of plants, or trees of one species. */
+export type BedPlanting =
+  | 'mixed' | 'lavender' | 'grasses' | 'flowers' | 'shrubs' | 'box' | 'groundcover'
+  | 'maple' | 'olive' | 'birch' | 'cherry' | 'cypress';
+
 export interface SiteZone {
   id: Id;
   name: string;
@@ -288,6 +293,7 @@ export interface SiteZone {
   boundary: Vec2[];
   materialId: Id;
   height: number; // m above ground (deck/patio); water depth for a pool
+  planting?: BedPlanting; // beds only; unset = 'mixed'
 }
 
 export type RoofKind = 'none' | 'flat' | 'gable' | 'hip';

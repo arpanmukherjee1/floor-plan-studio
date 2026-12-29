@@ -43,7 +43,7 @@ export const BUILTIN_MATERIALS: MaterialDef[] = [
   tex('mat.plaster.stucco', 'White Stucco', 'stone', 'white_stucco', 2.0, '#e6e2da', 0.9),
   tinted('mat.plaster.clay', 'Clay Plaster', 'stone', 'clay_plaster', 2.0, '#c2a88b', 0.9),
   tex('mat.brick.red', 'Red Brick', 'stone', 'red_brick', 2.0, '#9a5842', 0.85),
-  tex('mat.brick.white', 'White Brick', 'stone', 'white_bricks', 2.0, '#d8d4cc', 0.8),
+  tinted('mat.brick.white', 'White Brick', 'stone', 'red_brick', 2.0, '#ece7dc', 0.85),
   tex('mat.stone.stacked', 'Stacked Stone', 'stone', 'stacked_stone_wall', 2.0, '#8d8273', 0.9),
   // ground and paving
   tex('mat.ground.grass', 'Lawn', 'plant', 'leafy_grass', 2.5, '#5d7a3c', 0.95),

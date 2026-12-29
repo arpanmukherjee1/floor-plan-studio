@@ -3,6 +3,7 @@ import { dist, normalize, sub } from '../../geometry/vec';
 import { borderPieces } from '../geometry/paving';
 import { offsetPolygon } from '../geometry/polygon';
 import { FASCIA_HEIGHT, type PitchedRoof, type Segment3 } from '../geometry/roof';
+import type { Random } from '../geometry/random';
 import type { SolidBuilder } from '../mesh/solid';
 
 /** Turns the abstract roof into tiles, boards, gutters and caps. One function per material. */
@@ -10,7 +11,7 @@ import type { SolidBuilder } from '../mesh/solid';
 const TILE = 0.045; // m, thickness of the tile layer seen at the edges
 const raise = (p: Vec3, y: number): Vec3 => ({ ...p, y: p.y + y });
 const plan = (p: Vec3): Vec2 => ({ x: p.x, y: p.z });
-const facadeUv = (points: Vec3[]) => {
+export const facadeUv = (points: Vec3[]) => {
   const alongX = Math.abs(points[0].x - points[1].x) > Math.abs(points[0].z - points[1].z);
   return (p: Vec3): [number, number] => [alongX ? p.x : p.z, p.y];
 };
@@ -132,6 +133,21 @@ export function buildDownpipes(b: SolidBuilder, outline: Vec2[], ground: number,
 
 const PARAPET = { height: 0.34, width: 0.24 };
 
+const SOFFIT = 0.03; // m, boards under the overhang and the line they show on the fascia
+
+/** Timber boards under the overhang of a flat roof, running along each side. */
+export function buildSoffit(board: () => SolidBuilder, r: Random, outline: Vec2[], overhang: number, wallTop: number): void {
+  const rows = Math.max(1, Math.round((overhang + 0.05) / 0.12));
+  const pitch = (overhang + 0.05) / rows;
+  for (let i = 0; i < rows; i++)
+    for (const p of borderPieces(outline, -0.05 + i * pitch, -0.05 + (i + 1) * pitch - 0.005, 4)) {
+      const b = board();
+      const frame = { angle: Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x), u: r() * 5, v: r() * 5 };
+      b.prism(p, wallTop + 0.006, wallTop + SOFFIT, 0, frame);
+      b.flat(p, wallTop + 0.006, frame, [], true);
+    }
+}
+
 /** Flat roof in three materials: parapet (facade), coping (metal) and gravel. */
 export function buildFlat(b: SolidBuilder, outline: Vec2[], overhang: number, wallTop: number, part: 'parapet' | 'coping' | 'gravel'): void {
   const outer = offsetPolygon(outline, overhang);
@@ -139,14 +155,13 @@ export function buildFlat(b: SolidBuilder, outline: Vec2[], overhang: number, wa
   const top = wallTop + PARAPET.height;
   if (part === 'gravel') b.flat(inner, wallTop + 0.14);
   if (part === 'parapet') {
-    b.band(outer, wallTop, outer, top);
+    b.band(outer, wallTop + SOFFIT, outer, top);
     const inward = [...inner].reverse();
     b.band(inward, wallTop + 0.1, inward, top);
-    b.flat(outer, wallTop + 0.006, {}, [], true);
   }
   if (part === 'coping')
     for (const p of borderPieces(outer, -PARAPET.width - 0.02, 0.025, 2.4, 0.003)) {
-      b.prism(p, top - 0.045, top + 0.012, 0.003);
-      b.flat(p, top - 0.045, {}, [], true);
+      b.prism(p, top - 0.09, top + 0.012, 0.003);
+      b.flat(p, top - 0.09, {}, [], true);
     }
 }

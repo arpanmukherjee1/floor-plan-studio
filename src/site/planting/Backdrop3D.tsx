@@ -4,43 +4,44 @@ import { GROUND_Y } from '../constants';
 import { between, seeded } from '../geometry/random';
 import { distantTrees } from './plants';
 import { InstancedPlants } from './Plants3D';
+import type { Plant } from './plantingPlan';
 
 const SECTORS = 8; // separate meshes per direction, so only the trees in view are drawn
 
-interface Spot {
-  x: number;
-  y: number;
-  turn: number;
-  scale: number;
-}
+type Spot = Pick<Plant, 'x' | 'y' | 'turn' | 'scale'>;
 
-/** Belts of trees far outside the plot, so the garden doesn't end at a bare horizon. */
-export function Backdrop3D({ center, quality }: { center: Vec2; quality: Quality }) {
+/** Woods and copses far outside the plot, so the garden doesn't end at a bare horizon. `clear` holds the streets. */
+export function Backdrop3D({ center, clear, quality }: { center: Vec2; clear: (p: Vec2) => boolean; quality: Quality }) {
   const groups = useMemo(() => {
     const r = seeded('backdrop');
     const out: Spot[][][] = distantTrees().map(() => Array.from({ length: SECTORS }, () => []));
-    const ring = (n: number, near: number, far: number, lo: number, hi: number, kind?: number) => {
-      for (let i = 0; i < n; i++) {
-        const t = (i + r() * 0.9) / n;
-        const a = t * Math.PI * 2;
-        const d = between(r, near, far);
-        const spot = { x: center.x + Math.cos(a) * d, y: center.y + Math.sin(a) * d, turn: r() * 6.28, scale: between(r, lo, hi) };
-        out[kind ?? Math.floor(r() * out.length)][Math.floor(t * SECTORS) % SECTORS].push(spot);
-      }
+    const put = (a: number, d: number, scale: number, kind = Math.floor(r() * out.length)) => {
+      const spot = { x: center.x + Math.cos(a) * d, y: center.y + Math.sin(a) * d, turn: r() * 6.28, scale };
+      const sector = Math.floor(((a / (Math.PI * 2) + 1) % 1) * SECTORS);
+      if (clear(spot)) out[kind][sector].push(spot);
     };
-    ring(120, 108, 126, 0.45, 0.8, 2); // undergrowth closes the gaps between trunks
-    ring(130, 98, 124, 0.8, 1.25);
-    ring(26, 72, 96, 0.7, 1.05);
+    // the wood's edge swings in and out, and its height with it
+    const edge = (a: number) => 118 + 14 * Math.sin(a * 3 + 1) + 7 * Math.sin(a * 7);
+    const WOOD = 260;
+    for (let i = 0; i < WOOD; i++) {
+      const a = ((i + r()) / WOOD) * Math.PI * 2;
+      const back = r();
+      put(a, edge(a) + back * 26, between(r, 0.65, 1) * (0.85 + 0.35 * back) * (1 + 0.18 * Math.sin(a * 5)));
+      if (i % 2) put(a, edge(a) - between(r, 1, 5), between(r, 0.28, 0.5), 2); // bushes along the edge
+    }
+    // copses and single trees in the fields
+    for (let i = 0; i < 9; i++) {
+      const a = ((i + r() * 0.8) / 9) * Math.PI * 2;
+      const d = between(r, 62, 92);
+      const n = 1 + Math.floor(r() * 6);
+      for (let k = 0; k < n; k++) put(a + (k - n / 2) * between(r, 0.03, 0.06), d + between(r, -4, 4), between(r, 0.45, 0.85));
+    }
     return out;
-  }, [center.x, center.y]);
+  }, [center.x, center.y, clear]);
   return (
     <group>
-      {distantTrees().flatMap((parts, kind) =>
-        parts.flatMap((part, p) =>
-          groups[kind].map((spots, s) => (
-            <InstancedPlants key={`${kind}-${p}-${s}`} part={part} plants={spots} y={GROUND_Y} quality={quality} shadows={false} haze={0.12} />
-          )),
-        ),
+      {distantTrees().flatMap((part, kind) =>
+        groups[kind].map((spots, s) => spots.length > 0 && <InstancedPlants key={`${kind}-${s}`} part={part} plants={spots} y={GROUND_Y} quality={quality} shadows={false} />),
       )}
     </group>
   );

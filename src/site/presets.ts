@@ -1,8 +1,9 @@
 import { doorStyle } from '../geometry/openings';
-import type { Building, FenceRun, Opening, Site, SiteZone, SiteZoneKind, Vec2 } from '../types/model';
-import { closestPointOnSegment, dist, dot, lerp, normalize, sub } from '../geometry/vec';
+import type { Building, FenceRun, Site, SiteZone, SiteZoneKind, Vec2 } from '../types/model';
+import { dot, sub } from '../geometry/vec';
 import { FENCE_DEFAULTS, ZONE_DEFAULTS } from './constants';
 import { groundOutlines } from './geometry/buildingOutline';
+import { facadeOpenings, type FacadeOpening } from './geometry/facadeOpenings';
 import { boundsOf, orient } from './geometry/polygon';
 
 /**
@@ -48,7 +49,7 @@ function frameOf(building: Building): Frame {
   const c = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
   const entrance = frontDoor(building, outline);
   // street side = outside of the wall that holds the front door, snapped to the plan's axes
-  const out = entrance?.outward ?? { x: 0, y: 1 };
+  const out = entrance?.out ?? { x: 0, y: 1 };
   const v = Math.abs(out.x) > Math.abs(out.y) ? { x: Math.sign(out.x), y: 0 } : { x: 0, y: Math.sign(out.y) || 1 };
   const u = { x: v.y, y: -v.x };
   const halfX = (b.maxX - b.minX) / 2;
@@ -61,24 +62,11 @@ function frameOf(building: Building): Frame {
   };
 }
 
-/** First door in an outside wall. */
 /** The entrance: an ordinary outside door. Glazed and sliding ones lead to the garden and only count when there is no other. */
-function frontDoor(building: Building, outline: Vec2[]): { at: Vec2; outward: Vec2 } | null {
+function frontDoor(building: Building, outline: Vec2[]): FacadeOpening | undefined {
   const floor = building.floors.find((f) => f.walls.length >= 3);
-  const toGarden = (o: Opening) => Number(['sliding', 'glazed'].includes(doorStyle(o)));
-  for (const o of [...(floor?.openings ?? [])].sort((a, b) => toGarden(a) - toGarden(b))) {
-    const wall = floor!.walls.find((w) => w.id === o.hostWallId);
-    if (o.kind !== 'door' || !wall) continue;
-    const at = lerp(wall.start, wall.end, o.offset / (dist(wall.start, wall.end) || 1));
-    for (let i = 0; i < outline.length; i++) {
-      const a = outline[i];
-      const b = outline[(i + 1) % outline.length];
-      if (dist(at, closestPointOnSegment(at, a, b).point) > wall.thickness / 2 + 0.05) continue;
-      const d = normalize(sub(b, a));
-      return { at, outward: { x: d.y, y: -d.x } };
-    }
-  }
-  return null;
+  const doors = floor ? facadeOpenings(floor, [outline]).filter((o) => o.opening.kind === 'door') : [];
+  return doors.find((o) => !['sliding', 'glazed'].includes(doorStyle(o.opening))) ?? doors[0];
 }
 
 /** Collects zones and fences given in frame coordinates. */
@@ -171,10 +159,10 @@ const LAYOUTS: Record<PresetId, (f: Frame) => PresetLayout> = {
     const [front, back, side] = [d + 7.5, -d - 9, w + 4.4];
     const drive0 = s * (w + 0.5);
     const drive1 = s * (w + 3.7);
-    l.zone('driveway', drive0, -d + 1.5, drive1, front + 2.4);
+    l.zone('driveway', drive0, -d + 1.5, drive1, front + 0.6);
     l.zone('path', door - 0.6, d, door + 0.6, front + 0.6);
-    l.zone('path', -90, front + 0.6, 90, front + 2.4, { name: 'Pavement', height: 0.045 });
-    l.zone('driveway', -90, front + 2.6, 90, front + 8.6, { name: 'Street', height: 0.01 });
+    l.zone('path', -160, front + 0.6, 160, front + 2.4, { name: 'Pavement', height: 0.09 });
+    l.zone('driveway', -160, front + 2.4, 160, front + 8.4, { name: 'Street', height: 0.01 });
     l.zone('bed', s * w, d + 0.05, door + s * 0.95, d + 1.35);
     l.zone('bed', -s * w, d + 0.05, door - s * 0.95, d + 1.35);
     l.tree(-s * (w * 0.75), d + 4.4, 1.3);

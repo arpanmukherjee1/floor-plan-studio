@@ -61,7 +61,9 @@ export function buildPhotoScene(live: Scene, balance: Balance): { scene: Scene; 
       copy.matrixWorldAutoUpdate = true;
       const first = Array.isArray(o.material) ? o.material[0] : (o.material as Material);
       // Sun and lamp light must get through window panes and through the shade around a bulb.
-      if (isGlass(first) || (glows(first) && surrounds(o, bulbs))) copy.visibleToShadowRays = false;
+      // Grass and leaves that cast no shadow in the live view would turn the garden black here.
+      const thin = isFoliage(first) && !o.castShadow;
+      if (isGlass(first) || thin || (glows(first) && surrounds(o, bulbs))) copy.visibleToShadowRays = false;
       scene.add(copy);
     } else if (o instanceof Light) addLight(scene, o, balance);
     o.children.forEach(visit);
@@ -77,6 +79,9 @@ export function buildPhotoScene(live: Scene, balance: Balance): { scene: Scene; 
 }
 
 const isGlass = (m: Material) => m.userData.transmission != null;
+const isFoliage = (m: Material) => m.userData.foliage === true;
+/** Stands in for the light that passes through leaves, which the tracer does not simulate. */
+const LEAF_GAIN = 1.9;
 const glows = (m: Material) => m instanceof MeshStandardMaterial && m.emissiveIntensity > 0 && m.emissive.getHex() !== 0;
 
 function isSolid(mesh: Mesh): boolean {
@@ -104,6 +109,11 @@ function convertMaterial(m: Material, balance: Balance): Material {
       thickness: 0,
       side: m.side,
     });
+  }
+  if (isFoliage(m)) {
+    const c = (m as MeshStandardMaterial).clone();
+    c.color.multiplyScalar(LEAF_GAIN);
+    return c;
   }
   if (!glows(m)) return m;
   const c = (m as MeshStandardMaterial).clone();

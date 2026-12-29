@@ -9,7 +9,6 @@ import { useViewStore } from '../../state/viewStore';
 import type { SiteZone, Vec2 } from '../../types/model';
 import { area, mainAngle, offsetPolygon, orient } from '../geometry/polygon';
 import { scatter, seeded } from '../geometry/random';
-import { outdoorTimber } from '../mesh/timber';
 import { planBed, type Plant } from '../planting/plantingPlan';
 import { siteHandlers } from './dragMove';
 import { useTexturePattern } from './texturePattern';
@@ -19,6 +18,9 @@ const flat = (points: Vec2[]) => points.flatMap((p) => [p.x, p.y]);
 const PLANT_LOOK: Partial<Record<Plant['kind'], { r: number; color: string }>> = {
   maple: { r: 1.5, color: '#5f8f3e' },
   olive: { r: 1.1, color: '#8fa37a' },
+  birch: { r: 1.2, color: '#9cb368' },
+  cherry: { r: 1.6, color: '#e6b3c4' },
+  cypress: { r: 0.6, color: '#3f5f3d' },
   laurel: { r: 0.45, color: '#4c8040' },
   photinia: { r: 0.45, color: '#a3553a' },
   box: { r: 0.3, color: '#3f6b35' },
@@ -32,7 +34,7 @@ const PLANT_LOOK: Partial<Record<Plant['kind'], { r: number; color: string }>> =
 export function ZoneShape2D({ zone, selected }: { zone: SiteZone; selected: boolean }) {
   const zoom = useViewStore((s) => s.twoD.zoom);
   const tool = useSelectionStore((s) => s.tool);
-  const def = outdoorTimber(useProjectStore((s) => findMaterial(s.doc.materials, zone.materialId)));
+  const def = useProjectStore((s) => findMaterial(s.doc.materials, zone.materialId));
   const colors = useCanvasColors();
   const dark = useIsDark();
   const pattern = useTexturePattern(zone.kind === 'bed' || zone.kind === 'pool' ? undefined : def);
@@ -98,7 +100,7 @@ function BedPlants({ zone }: { zone: SiteZone }) {
       {plants.map((p, i) => {
         const look = PLANT_LOOK[p.kind];
         if (!look) return null;
-        const tree = look.r > 1;
+        const tree = look.r > 0.5;
         return (
           <Circle
             key={i}
