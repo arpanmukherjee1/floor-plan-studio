@@ -2,13 +2,14 @@
  * Runs the WebGPU path tracer on a canvas. Loaded on demand by PhotoView; knows nothing about React.
  * Follows the live camera, restarts when the camera or scene changes, and reports progress.
  */
-import { ACESFilmicToneMapping, HalfFloatType, Raycaster, Vector2, type Box3, type PerspectiveCamera, type Scene } from 'three';
+import { HalfFloatType, Raycaster, Vector2, type Box3, type PerspectiveCamera, type Scene } from 'three';
 import { RenderTarget, WebGPURenderer, type StorageArrayTexture } from 'three/webgpu';
 import { WebGPUPathTracer, type OIDNDenoiser } from 'three-gpu-pathtracer/webgpu';
 import { PhysicalCamera } from 'three-gpu-pathtracer/src/objects/PhysicalCamera.js';
 import type { CameraSetting } from '../lighting/exposure';
 import { buildPhotoScene } from './photoScene';
 import { favourIndoorLights } from './lightSampling';
+import { setFilmTone } from './filmTone';
 import type { PhotoStage } from './photoStore';
 import { WaveletDenoiser } from './WaveletDenoiser';
 
@@ -78,7 +79,7 @@ export class PhotoEngine {
     const renderer = new WebGPURenderer({ canvas, antialias: false, trackTimestamp: true, powerPreference: 'high-performance', requiredLimits: await bufferLimits() });
     await renderer.init();
     renderer.setPixelRatio(1);
-    renderer.toneMapping = ACESFilmicToneMapping;
+    setFilmTone(renderer);
     renderer.onDeviceLost = (info) => onLost(info.message ?? 'The graphics device was lost.');
     if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
       renderer.dispose();

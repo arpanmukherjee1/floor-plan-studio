@@ -1,9 +1,12 @@
 import {
+  CustomBlending,
   DoubleSide,
   LinearSRGBColorSpace,
   MathUtils,
   MeshLambertMaterial,
   MeshPhysicalMaterial,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   SRGBColorSpace,
   Vector2,
   type Material,
@@ -21,6 +24,8 @@ import { detailTexture, refTexture, setTexture } from './textureLibrary';
  */
 
 const cache = new Map<string, Material>();
+/** The scans are lit so evenly that their weave vanishes two steps away. */
+const WEAVE_CONTRAST = 2.2;
 const FALLBACK: MaterialDef = { id: 'fallback', name: 'Fallback', kind: 'flat', flatColor: '#c8ccd2' };
 
 /** Same image and GPU source, own transform. Clones made before the image loads are kept in step. */
@@ -78,7 +83,7 @@ function realistic(d: MaterialDef): Material {
   });
   if (p.sheen) {
     m.sheen = p.sheen;
-    m.sheenRoughness = 0.6;
+    m.sheenRoughness = 0.5;
     m.sheenColor.set(p.baseColor).lerp(m.sheenColor.clone().set('#ffffff'), 0.5);
   }
   if (d.transparent) {
@@ -88,6 +93,13 @@ function realistic(d: MaterialDef): Material {
     m.opacity = d.opacity ?? 0.3;
     m.depthWrite = false;
     m.userData.transmission = p.transmission ?? 1;
+    m.userData.glassColor = p.baseColor;
+    if (m.userData.transmission === 1) {
+      // A clear pane has no body colour, which would veil the view like mist: it dims what is behind it
+      // and adds full-strength reflections. Below 1 (water) the body colour shows.
+      m.color.multiplyScalar(m.opacity ** 2);
+      Object.assign(m, { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+    }
   }
 
   const tile = p.tileSize ?? 1;
@@ -96,7 +108,8 @@ function realistic(d: MaterialDef): Material {
   const at = (t: Texture) => placed(t, tile, rot);
   if (p.map) m.map = at(refTexture(p.map, SRGBColorSpace));
   // Paint is an even colour: it takes relief from the scan, not the scan's stains.
-  else if (set && d.category !== 'paint') m.map = at(p.tint ? detailTexture(set) : setTexture(set, 'diff'));
+  else if (set && d.category !== 'paint') m.map = at(p.tint ? detailTexture(set, d.category === 'fabric' ? WEAVE_CONTRAST : 1) : setTexture(set, 'diff'));
+  if (p.emissive && m.map) m.emissiveMap = m.map; // light through the cloth of a lampshade
   if (m.map && !p.tint) m.color.set('#ffffff');
   if (p.normalMap) m.normalMap = at(refTexture(p.normalMap, LinearSRGBColorSpace));
   else if (set) m.normalMap = at(setTexture(set, 'nor'));

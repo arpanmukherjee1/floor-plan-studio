@@ -92,6 +92,17 @@ describe('buildShell', () => {
     expect(inside({ flipFacing: true }).min.z).toBeLessThan(-0.8);
   });
 
+  it('hangs front doors shut on the centre line, in daylight outside and lamplight inside', () => {
+    for (const flipFacing of [false, true]) {
+      const door = byId(buildShell(box([opening('d', 'a', 'door', { style: 'flush', materialId: 'mat.wood.black', flipFacing })]), OPTS), 'd');
+      const leaf = door.parts.find((p) => p.materialId === 'mat.wood.black')!.geometry.attributes.position;
+      // the middle of the opening holds nothing but the leaf's two faces
+      const zs = Array.from({ length: leaf.count }, (_, i) => i).filter((i) => Math.abs(leaf.getX(i)) < 0.42 && leaf.getY(i) < 2).map((i) => leaf.getZ(i));
+      expect(Math.min(...zs)).toBeCloseTo(-0.03, 2);
+      expect(Math.max(...zs)).toBeCloseTo(0.01, 2);
+    }
+  });
+
   it('is far lighter without detail', () => {
     const count = (detail: boolean) =>
       buildShell(box([opening('d', 'a', 'door'), opening('w', 'b', 'window')]), { ...OPTS, detail })

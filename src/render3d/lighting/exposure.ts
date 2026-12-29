@@ -2,14 +2,14 @@
 import type { SunState } from './sunPosition';
 
 /** Scene brightness that lands on a well lit but not glaring picture. */
-const KEY = 0.55;
+const KEY = 0.46;
 /** Below 1: dim places stay a little dim. */
-const ADAPTATION = 0.92;
+const ADAPTATION = 0.97;
 /** Brightest an average patch of sky may get in the picture. */
-const SKY_KEY = 0.65;
+const SKY_KEY = 0.69;
 const LIMITS = [0.05, 14] as const;
 /** How much of a colour cast (warm lamps, timber bounce) is balanced out, so white walls read as white. */
-const WHITE_BALANCE = 0.6;
+const WHITE_BALANCE = 0.85;
 
 export function exposureFor(averageLuminance: number): number {
   const e = KEY * Math.max(averageLuminance, 1e-4) ** -ADAPTATION;
@@ -45,7 +45,9 @@ export function meterRoom(pixels: Float32Array): CameraSetting {
   samples.sort((a, b) => a.l - b.l);
   const kept = samples.slice(Math.floor(samples.length * 0.15), Math.ceil(samples.length * 0.9));
   const log = kept.reduce((s, k) => s + Math.log(k.l), 0) / kept.length;
-  const rgb = [0, 1, 2].map((c) => kept.reduce((s, k) => s + pixels[k.i + c], 1e-6));
+  // The colour of the light shows on pale surfaces, which are the bright ones: a green or clay wall is no colour cast.
+  const pale = kept.slice(Math.floor(kept.length * 0.6));
+  const rgb = [0, 1, 2].map((c) => pale.reduce((s, k) => s + pixels[k.i + c], 1e-6));
   const gain = rgb.map((v) => (luminance(rgb[0], rgb[1], rgb[2]) / v) ** WHITE_BALANCE);
   const norm = luminance(rgb[0], rgb[1], rgb[2]) / luminance(rgb[0] * gain[0], rgb[1] * gain[1], rgb[2] * gain[2]);
   const clamp = (g: number) => Math.max(0.6, Math.min(1.8, g * norm));

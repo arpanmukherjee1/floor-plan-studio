@@ -1,7 +1,7 @@
 import { built, len, scanned } from './types';
 
 const CEILING = 2.7; // nominal room height the hanging lamps are made for
-const WARM = '#ffd6a1';
+const WARM = '#ffdfb6';
 
 export const LIGHTING = [
   built('floor.lamp', 'lighting', 'Floor Lamp', [0.4, 0.4], {

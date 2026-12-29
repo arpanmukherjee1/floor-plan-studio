@@ -9,17 +9,21 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BloomEffect, Effect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import { HalfFloatType, Matrix4, NoToneMapping, Uniform, Vector3, type Camera, type Scene, type WebGLRenderer } from 'three';
+import { HalfFloatType, Matrix4, NoToneMapping, Uniform, Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { Quality } from '../../types/model';
 import { cameraBridge } from '../cameras/cameraBridge';
 import { useViewStore } from '../../state/viewStore';
 import type { CameraSetting } from './exposure';
+import { FILM_LOOK, HIGHLIGHTS } from './filmLook';
 import { lightingState, useLightingStore, type QualityTier } from './lightingStore';
+import { Mirrors } from './mirrors';
 
 const STILL_AFTER = 0.25; // s without movement before the supersampled frame
 const STILL_SCALE = 2;
+const STILL_SAMPLES = 4; // per pixel on top: hairline gaps in joinery break up into dashes without
 const SLOW_FRAME = 34; // ms; slower than this for a while -> lower the tier
 const WINDOW = 40; // frames averaged for that decision
+const BLOOM = 0.2;
 const EXPOSURE_SPEED = 3.5; // 1/s
 
 const TIERS: Record<QualityTier, { scale: number; ao: boolean; bloom: boolean }> = {
@@ -39,23 +43,56 @@ class WhiteBalance extends Effect {
   }
 }
 
+/** Keeps windows and lamps from burning out (see filmLook.ts). Runs before tone mapping. */
+class Highlights extends Effect {
+  private exposure = new Uniform(1);
+  constructor() {
+    const [from, strength] = [HIGHLIGHTS.from.toFixed(3), HIGHLIGHTS.strength.toFixed(3)];
+    super('Highlights', `uniform float exposure; void mainImage(const in vec4 c, const in vec2 uv, out vec4 o) {
+      float l = max(max(c.r, c.g), max(c.b, 1e-6)) * exposure;
+      float over = max(l - ${from}, 0.0);
+      o = vec4(c.rgb * (min(l, ${from}) + over / (1.0 + over * ${strength})) / l, c.a);
+    }`);
+    this.uniforms.set('exposure', this.exposure);
+  }
+  setExposure(exposure: number): void {
+    this.exposure.value = exposure;
+  }
+}
+
+/** Contrast and colour on top of AgX (see filmLook.ts). Runs after tone mapping. */
+class FilmLook extends Effect {
+  constructor() {
+    super('FilmLook', `void mainImage(const in vec4 c, const in vec2 uv, out vec4 o) {
+      vec3 v = pow(max(c.rgb, 0.0), vec3(1.0 / 2.2));
+      float l = dot(v, vec3(0.2126, 0.7152, 0.0722));
+      v = clamp(l + (v - l) * ${FILM_LOOK.saturation.toFixed(3)}, 0.0, 1.0);
+      v = mix(v, v * v * (3.0 - 2.0 * v), ${FILM_LOOK.contrast.toFixed(3)});
+      o = vec4(pow(v, vec3(2.2)), c.a);
+    }`);
+  }
+}
+
 class Pipeline {
   readonly composer: EffectComposer;
   private ao: N8AOPostPass;
+  private mirrors: Mirrors;
   private bloom: BloomEffect;
   private balance = new WhiteBalance();
+  private highlights = new Highlights();
   private size = '';
   private still = false;
 
-  constructor(private gl: WebGLRenderer, scene: Scene, camera: Camera) {
+  constructor(private gl: WebGLRenderer, scene: Scene, private camera: PerspectiveCamera) {
+    this.mirrors = new Mirrors(gl, scene);
     this.composer = new EffectComposer(gl, { frameBufferType: HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(scene, camera));
     this.ao = new N8AOPostPass(scene, camera);
-    Object.assign(this.ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.7, intensity: 2.2, gammaCorrection: false });
+    Object.assign(this.ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.7, intensity: 3, gammaCorrection: false });
     this.ao.configuration.color.set('#0b0705');
     this.composer.addPass(this.ao);
-    this.bloom = new BloomEffect({ luminanceThreshold: 1.1, luminanceSmoothing: 0.4, intensity: 0.35, radius: 0.72, mipmapBlur: true });
-    this.composer.addPass(new EffectPass(camera, this.balance, this.bloom, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })));
+    this.bloom = new BloomEffect({ intensity: BLOOM, radius: 0.72, mipmapBlur: true });
+    this.composer.addPass(new EffectPass(camera, this.balance, this.highlights, this.bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new FilmLook()));
     this.composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
   }
 
@@ -71,20 +108,26 @@ class Pipeline {
     if (size !== this.size || this.gl.getPixelRatio() !== scale) {
       this.size = size;
       this.gl.setPixelRatio(scale);
+      this.composer.multisampling = still ? STILL_SAMPLES : 0;
       this.composer.setSize(width, height, false);
     }
     this.ao.enabled = tier.ao;
-    this.bloom.intensity = tier.bloom ? 0.35 : 0;
-    // Bloom looks at the exposed picture, not at raw scene light.
-    this.bloom.luminanceMaterial.threshold = 1.6 / exposure;
-    this.bloom.luminanceMaterial.smoothing = 0.8 / exposure;
+    this.bloom.intensity = tier.bloom ? BLOOM : 0;
+    // Bloom looks at the exposed picture, not at raw scene light. Only bulbs and glints glow: a daylit window
+    // that does veils the whole room in mist.
+    this.bloom.luminanceMaterial.threshold = 5 / exposure;
+    this.bloom.luminanceMaterial.smoothing = 3 / exposure;
+    this.highlights.setExposure(exposure);
     this.balance.gain.set(...balance);
     this.gl.toneMapping = NoToneMapping;
     this.gl.toneMappingExposure = exposure;
+    // Not while the first light is being baked: the GPU is busy and the reflection would be dark anyway.
+    if (lightingState.rooms.size) this.mirrors.render(this.camera, width * scale, height * scale, !still);
     this.composer.render(dt);
   }
 
   dispose(): void {
+    this.mirrors.dispose();
     this.composer.dispose();
   }
 }
@@ -96,7 +139,7 @@ export function FrameLoop({ quality }: { quality: Quality }) {
 
   useEffect(() => {
     if (quality !== 'realistic') return;
-    const p = new Pipeline(gl, scene, camera);
+    const p = new Pipeline(gl, scene, camera as PerspectiveCamera);
     pipeline.current = p;
     lightingState.tier = 0;
     lightingState.dirty = lightingState.snapExposure = true;

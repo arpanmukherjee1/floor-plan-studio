@@ -103,9 +103,12 @@ export function refTexture(ref: TextureRef, colorSpace: ColorSpace): Texture {
 const DETAIL_SIZE = 1024;
 const DETAIL_MEAN = 225; // sRGB grey the detail averages to, so tint × detail ≈ tint
 
-/** Greyscale version of a set's albedo, normalised so multiplying by a colour gives that colour + weave. */
-export function detailTexture(set: string): Texture {
-  const key = `${set}/detail`;
+/**
+ * Greyscale version of a set's albedo, normalised so multiplying by a colour gives that colour + weave.
+ * `contrast` above 1 deepens the weave.
+ */
+export function detailTexture(set: string, contrast = 1): Texture {
+  const key = `${set}/detail${contrast}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const canvas = document.createElement('canvas');
@@ -128,8 +131,8 @@ export function detailTexture(set: string): Texture {
         d[i] = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
         sum += d[i];
       }
-      const k = DETAIL_MEAN / (sum / (d.length / 4) || 1);
-      for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.min(255, d[i] * k);
+      const mean = sum / (d.length / 4) || 1;
+      for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = DETAIL_MEAN * (1 + (d[i] / mean - 1) * contrast); // clamped by the array
       ctx.putImageData(data, 0, 0);
       t.dispose(); // the GPU copy has the placeholder's size
       t.image = out;

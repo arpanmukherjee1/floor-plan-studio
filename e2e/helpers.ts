@@ -24,9 +24,10 @@ export async function waitBootstrapped(page: Page): Promise<void> {
     .toBe(true);
 }
 
-/** Click a world coordinate on the 2D canvas. */
+/** Click a world coordinate on the 2D canvas, once it has drawn the last change: Konva finds what is clicked in its last drawing. */
 export async function clickWorld(page: Page, x: number, z: number): Promise<void> {
   const c = (await call(page, 'worldToClient', x, z)) as { x: number; y: number };
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await page.mouse.click(c.x, c.y);
 }
 

@@ -73,6 +73,13 @@ export const DECOR = [
     mount: 'wall',
     mountHeight: 1.1,
   }),
+  built('wall.slats', 'decor', 'Slatted Wall Panel', [2.4, 0.035], {
+    builderId: 'slatPanel',
+    materials: { body: 'mat.wood.oakveneer', back: 'mat.paint.charcoal' },
+    params: [len('width', 'Width', 2.4, 0.4, 5.0), len('height', 'Height', 2.6, 0.6, 3.2)],
+    mount: 'wall',
+    mountHeight: 0.08,
+  }),
   scanned('clock.wall', 'decor', 'Wall Clock', 'wall_clock', [0.32, 0.32, 0.05], { mount: 'wall', mountHeight: 1.75 }),
   // small things
   scanned('vase', 'decor', 'Ceramic Vase', 'ceramic_vase_01', [0.2, 0.4, 0.2], { materials: { body: 'mat.ceramic.white' }, slots: [{ slot: 'body' }], mount: 'surface' }),
@@ -80,6 +87,18 @@ export const DECOR = [
   scanned('books', 'decor', 'Encyclopedia Set', 'book_encyclopedia_set_01', [0.55, 0.24, 0.16], { mount: 'surface' }),
   scanned('basket', 'decor', 'Wicker Basket', 'wicker_basket_01', [0.42, 0.16, 0.33], { mount: 'surface' }),
   built('bowl', 'decor', 'Bowl', [0.3, 0.3], { materials: { body: 'mat.stone.microcement' }, mount: 'surface' }),
+  built('bowl.lemons', 'decor', 'Bowl of Lemons', [0.3, 0.3], { builderId: 'fruitBowl', materials: { body: 'mat.ceramic.white', fruit: 'mat.fixed.lemon' }, mount: 'surface' }),
+  built('books.coffee', 'decor', 'Coffee Table Books', [0.34, 0.26], {
+    builderId: 'coffeeTableBooks',
+    materials: { cover1: 'mat.paint.charcoal', cover2: 'mat.paint.warmwhite', object: 'mat.wood.walnut' },
+    mount: 'surface',
+  }),
+  built('vase.branches', 'decor', 'Vase with Eucalyptus', [0.6, 0.6], {
+    builderId: 'branchVase',
+    materials: { body: 'mat.stone.microcement', stems: 'mat.fixed.bark', leaves: 'mat.plant.eucalyptus' },
+    params: [len('height', 'Height', 0.85, 0.5, 1.4)],
+    mount: 'surface',
+  }),
   built('candles', 'decor', 'Candle Tray', [0.26, 0.26], { materials: { body: 'mat.metal.brass' }, mount: 'surface' }),
   built('fireplace', 'decor', 'Fireplace', [1.4, 0.4], { materials: { body: 'mat.stone.marble' }, params: [len('width', 'Width', 1.4, 1.1, 2.0)], surfaceHeight: 1.15 }),
 ];

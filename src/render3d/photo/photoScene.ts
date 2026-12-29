@@ -94,7 +94,7 @@ function surrounds(mesh: Mesh, points: Vector3[]): boolean {
 
 function convertMaterial(m: Material, balance: Balance): Material {
   if (isGlass(m)) {
-    const color = 'color' in m ? (m.color as Color).clone() : new Color('#ffffff');
+    const color = new Color(m.userData.glassColor ?? '#ffffff');
     // thickness 0 = thin pane: no refraction offset, no caustics to wait for
     return new MeshPhysicalMaterial({
       color: color.lerp(new Color('#ffffff'), 0.7),

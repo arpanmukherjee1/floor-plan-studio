@@ -40,6 +40,10 @@ and is referenced by id.
 - **Item height.** `catalog/placement.ts` `itemElevation` is the only place that works it out. `y = 0` always means "where it
   belongs": wall and ceiling items have their height baked in, small `surface` items rest on the furniture below them.
 - **Lamps.** `getFixture(catalogId)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local. `lighting/` renders it.
+- **Mirrors.** Glass in the slot `mat.fixed.mirror` gets a true reflection in the live view (`lighting/mirrors.ts`), drawn only
+  while it can be seen. Photo mode and exports use the plain mirror material.
+- **Film look.** Tone mapping, contrast and highlight recovery have one set of numbers, `lighting/filmLook.ts`, used by the
+  live view (`FrameLoop.tsx`) and photo mode (`photo/filmTone.ts`). Change both shaders together.
 - **Wall faces.** `left` is the +perp side of start->end (`geometry/walls.ts`). Unset finish = automatic: room-facing sides
   get interior paint, the rest the site's facade material.
 - **Shell.** `buildShell(floor, options)` turns a storey into nodes of `{ ref, position, parts: [{ geometry, materialId, surface }] }`.
@@ -48,7 +52,7 @@ and is referenced by id.
 - **Picking.** A shell group has `userData.ref = { type: 'wall' | 'room' | 'opening', id }`; its meshes have
   `userData.surface = 'left' | 'right' | 'floor' | 'ceiling'` when they carry an editable finish.
 - **Doors.** The 2D arc and the 3D leaf share one rule: hinges at the wall-start side, opening to `left`; `flipHinge` / `flipFacing`
-  mirror it. Outside doors are drawn shut, inside doors ajar. An unset `style` picks one from the size (`geometry/openings.ts`).
+  mirror it. Outside doors are drawn shut on the wall's centre line, inside doors ajar. An unset `style` picks one from the size (`geometry/openings.ts`).
 - **Wood grain** follows U in every wood material, so builders only choose the grain axis.
 - **Scene readiness.** `cameraBridge.ready` turns true when textures, models and light probes are done. Snapshots wait for it.
 - **Photo mode** renders the same three.js scene as the live view. Mark helpers (gizmos, labels, catchers) with
