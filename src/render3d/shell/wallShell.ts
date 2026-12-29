@@ -134,11 +134,12 @@ function reveal(e: { x0: number; y0: number; x1: number; y1: number; nx: number;
 }
 
 /** Horizontal polygon at height y. Points are (x, z); `up` is 1 for a top and -1 for an underside. */
-export function flatPolygon(points: Vec2[], y: number, up: 1 | -1, uv: (x: number, z: number) => [number, number] = (x, z) => [x, z]) {
+export function flatPolygon(points: Vec2[], y: number, up: 1 | -1, uv: (x: number, z: number) => [number, number] = (x, z) => [x, z], holes: Vec2[][] = []) {
   const q = new Quads();
-  const contour = points.map((p) => new Vector2(p.x, p.y));
-  for (const [i, j, k] of ShapeUtils.triangulateShape(contour, [])) {
-    const [a, b, c] = [contour[i], contour[j], contour[k]];
+  const [contour, ...rings] = [points, ...holes].map((ring) => ring.map((p) => new Vector2(p.x, p.y)));
+  const all = [contour, ...rings].flat();
+  for (const [i, j, k] of ShapeUtils.triangulateShape(contour, rings)) {
+    const [a, b, c] = [all[i], all[j], all[k]];
     const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     const [p, r, s] = cross * up < 0 ? [a, b, c] : [a, c, b]; // x cross z points down
     q.triangle([p.x, y, p.y], [r.x, y, r.y], [s.x, y, s.y], [0, up, 0], (v) => uv(v[0], v[2]));

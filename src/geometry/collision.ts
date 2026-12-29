@@ -10,12 +10,12 @@ export interface CollSeg {
 
 /**
  * Build horizontal collision segments for first-person walking. Door spans are removed
- * (walkable); windows remain solid (you can't walk through a window).
+ * (walkable), like open passages; windows remain solid (you can't walk through a window).
  */
 export function wallCollisionSegments(walls: Wall[], openings: Opening[]): CollSeg[] {
   const byWall = new Map<string, Opening[]>();
   for (const o of openings) {
-    if (o.kind !== 'door') continue; // only doors are passable
+    if (o.kind === 'window' || o.sillHeight > 0.2) continue; // doors and open passages are walkable
     const list = byWall.get(o.hostWallId) ?? [];
     list.push(o);
     byWall.set(o.hostWallId, list);

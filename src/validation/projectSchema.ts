@@ -163,6 +163,16 @@ const projectNote = z.object({
   order: z.number(),
 });
 
+const viewpoint = z.object({
+  id: z.string(),
+  name: z.string(),
+  position: z.tuple([z.number(), z.number(), z.number()]),
+  target: z.tuple([z.number(), z.number(), z.number()]),
+  fov: z.number(),
+  mode: z.enum(['firstPerson', 'orbit']),
+  floorId: z.string().nullable(),
+});
+
 const settings = z
   .object({
     units: z.enum(['metric', 'imperial']),
@@ -185,6 +195,7 @@ export const projectSchema = z.object({
   projectNotes: z.array(projectNote),
   customObjects: z.array(customObject),
   site,
+  viewpoints: z.array(viewpoint).optional(),
   settings,
   thumbnailDataUrl: z.string().optional(),
 });

@@ -1,9 +1,12 @@
 // Actions on the selected furniture, shared by keyboard shortcuts, the 3D selection bar and the panels.
+import { carried, ridersOf } from '../../catalog/placement';
+import { isStairs } from '../../geometry/stairwell';
+import { SLAB_THICKNESS } from '../../lib/factory';
 import { useEditStore } from '../../render3d/edit/editStore';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
-import type { Id, ItemSource, PlacedItem } from '../../types/model';
+import type { Floor, Id, ItemSource, PlacedItem, Transform } from '../../types/model';
 import { usePanelStore } from './panelStore';
 
 const activeFloor = () => getFloor(useProjectStore.getState().doc, useViewStore.getState().activeFloorId);
@@ -42,14 +45,30 @@ export function duplicateSelection() {
   if (floor && items.length) selectItems(useProjectStore.getState().duplicateItems(floor.id, items.map((i) => i.id)));
 }
 
-/** Change the transform of every selected, unlocked item in one undo step. */
-function transformSelection(change: (t: PlacedItem['transform']) => PlacedItem['transform']) {
-  const floor = activeFloor();
-  if (!floor) return;
+/** Give items new transforms in one undo step. Things standing on them come along. */
+export function moveItems(floor: Floor, moves: { item: PlacedItem; to: Transform }[]) {
   const ps = useProjectStore.getState();
+  const moving = new Set(moves.map((m) => m.item.id));
   ps.beginHistoryGroup();
-  for (const it of selectedItems()) if (!it.locked) ps.updateItem(floor.id, it.id, { transform: change(it.transform) });
+  for (const { item, to } of moves) {
+    for (const rider of ridersOf(item, floor.items))
+      if (!moving.has(rider.id)) ps.updateItem(floor.id, rider.id, { transform: carried(rider.transform, item.transform, to) });
+    ps.updateItem(floor.id, item.id, { transform: to });
+  }
   ps.endHistoryGroup();
+}
+
+/** Put a new item on a floor and return its id. */
+export function addItemTo(floor: Floor, source: ItemSource, transform: Transform): Id {
+  // stairs come as tall as this storey needs
+  const params = isStairs({ source }) ? { rise: floor.height + SLAB_THICKNESS } : undefined;
+  return useProjectStore.getState().addItem(floor.id, { source, transform, ...(params && { params }) });
+}
+
+/** Change the transform of every selected, unlocked item in one undo step. */
+function transformSelection(change: (t: Transform) => Transform) {
+  const floor = activeFloor();
+  if (floor) moveItems(floor, selectedItems().filter((i) => !i.locked).map((item) => ({ item, to: change(item.transform) })));
 }
 
 export const rotateSelection = (degrees: number) =>

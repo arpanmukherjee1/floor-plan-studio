@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { findMaterial } from '../catalog/materials';
-import { useViewStore } from '../state/viewStore';
-import type { Building, MaterialDef, Quality, Site } from '../types/model';
+import type { Building, Floor, MaterialDef, Quality, Site } from '../types/model';
 import { groundOutlines, topFloor } from './geometry/buildingOutline';
 import { boundsOf, offsetPolygon, orient } from './geometry/polygon';
 import { isLawn } from './constants';
@@ -19,6 +18,8 @@ export interface Site3DProps {
   building: Building;
   materials: MaterialDef[];
   quality: Quality;
+  /** Storeys on screen, bottom up. */
+  floors: Floor[];
   /** Roof is hidden in the open dollhouse view and shown in first person, photo mode or on request. */
   showRoof: boolean;
 }
@@ -30,12 +31,11 @@ export interface Site3DProps {
  * planting/ roof/ the 3D parts · plan2d/ the 2D plan · panel/ the settings · presets.ts gardens ·
  * siteTools.ts drawing and preset actions.
  */
-export function Site3D({ site, building, materials, quality, showRoof }: Site3DProps) {
+export function Site3D({ site, building, floors, materials, quality, showRoof }: Site3DProps) {
   const ground = findMaterial(materials, site.groundMaterialId);
   const outlines = useMemo(() => groundOutlines(building), [building]);
   // the roof belongs to the top floor, so it only shows together with that floor
-  const topVisible = useViewStore((s) => s.threeD.showAllFloors || s.activeFloorId === topFloor(building)?.id);
-  const allFloors = useViewStore((s) => s.threeD.showAllFloors);
+  const topVisible = floors.some((f) => f.id === topFloor(building)?.id);
 
   const center = useMemo(() => {
     if (!outlines.length) return { x: 0, y: 0 };
@@ -65,7 +65,7 @@ export function Site3D({ site, building, materials, quality, showRoof }: Site3DP
       <Zones3D zones={site.zones} materials={materials} quality={quality} />
       <Fences3D fences={site.fences} materials={materials} quality={quality} />
       <Plinth3D building={building} quality={quality} />
-      {allFloors && showRoof && <FloorBands3D building={building} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
+      {floors.length > 1 && <FloorBands3D building={building} upTo={floors.length} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
       {showRoof && topVisible && <Roof3D site={site} building={building} materials={materials} quality={quality} />}
     </group>
   );

@@ -366,6 +366,20 @@ export interface ProjectNote {
 }
 
 // ---------------------------------------------------------------------------
+// Saved camera positions
+// ---------------------------------------------------------------------------
+
+export interface Viewpoint {
+  id: Id;
+  name: string;
+  position: [number, number, number]; // world
+  target: [number, number, number];
+  fov: number; // degrees
+  mode: CameraMode;
+  floorId: Id | null;
+}
+
+// ---------------------------------------------------------------------------
 // Settings (per project) + app-level enums
 // ---------------------------------------------------------------------------
 
@@ -402,6 +416,8 @@ export interface Project {
   projectNotes: ProjectNote[];
   customObjects: CustomObject[];
   site: Site;
+  /** Saved camera positions for the 3D view and photos. */
+  viewpoints?: Viewpoint[];
   settings: ProjectSettings;
   thumbnailDataUrl?: string;
 }

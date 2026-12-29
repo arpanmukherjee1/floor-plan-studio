@@ -1,5 +1,5 @@
 // Header: project, mode switch, floor, and project-wide actions. Secondary actions fold into a menu on phones.
-import { Box, HelpCircle, Moon, MoreHorizontal, PencilRuler, Plus, Redo2, Ruler, ScanLine, Shapes, StickyNote, Sun, Undo2 } from 'lucide-react';
+import { Box, HelpCircle, Moon, MoreHorizontal, PencilRuler, Redo2, Ruler, ScanLine, Shapes, StickyNote, Sun, Undo2 } from 'lucide-react';
 import { useIsDark } from '../../render2d/colors';
 import { useProjectStore } from '../../state/projectStore';
 import { useSettingsStore } from '../../state/settingsStore';
@@ -7,6 +7,7 @@ import { useViewStore } from '../../state/viewStore';
 import type { EditorMode } from '../../types/model';
 import { IconButton, Menu, Segmented, type SegmentOption } from '../ui';
 import { ExportMenu } from './ExportMenu';
+import { StoreyMenu } from './StoreyMenu';
 
 const MODES: SegmentOption<EditorMode>[] = [
   { value: 'design', label: 'Plan', icon: <PencilRuler size={14} />, testid: 'mode-design', title: 'Draw and furnish the floor plan' },
@@ -48,7 +49,7 @@ export function TopBar() {
       <Segmented compact value={mode} options={MODES} onChange={setMode} />
 
       <div className="flex flex-1 items-center justify-end gap-0.5">
-        <FloorSwitcher />
+        <StoreyMenu />
         <span className="mx-1.5 hidden h-5 w-px bg-line md:block" />
         <IconButton label="Undo (Ctrl+Z)" data-testid="undo-btn" disabled={!canUndo} onClick={undo}>
           <Undo2 size={16} />
@@ -115,31 +116,5 @@ function ProjectName() {
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       className="hidden h-7 min-w-0 truncate rounded-md bg-transparent px-1.5 font-semibold outline-none hover:bg-hover focus:bg-field sm:block"
     />
-  );
-}
-
-function FloorSwitcher() {
-  const floors = useProjectStore((s) => s.doc.building.floors);
-  const activeFloorId = useViewStore((s) => s.activeFloorId);
-  const setActiveFloor = useViewStore((s) => s.setActiveFloor);
-  return (
-    <div className="hidden items-center sm:flex">
-      <select
-        data-testid="floor-select"
-        aria-label="Floor"
-        value={activeFloorId ?? ''}
-        onChange={(e) => setActiveFloor(e.target.value)}
-        className="h-8 max-w-32 rounded-md bg-transparent px-1.5 hover:bg-hover"
-      >
-        {floors.map((f) => (
-          <option key={f.id} value={f.id} className="bg-panel">
-            {f.name}
-          </option>
-        ))}
-      </select>
-      <IconButton label="Add floor" data-testid="add-floor-btn" onClick={() => setActiveFloor(useProjectStore.getState().addFloor())}>
-        <Plus size={16} />
-      </IconButton>
-    </div>
   );
 }

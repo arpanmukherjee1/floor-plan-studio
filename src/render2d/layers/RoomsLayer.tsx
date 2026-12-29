@@ -44,6 +44,7 @@ export function RoomsLayer() {
               strokeWidth={(sel ? 3 : 1) / zoom}
               perfectDrawEnabled={false}
               onClick={(e) => onClick(e, r.id)}
+              onTap={(e) => onClick(e as unknown as Konva.KonvaEventObject<MouseEvent>, r.id)}
             />
         );
       })}

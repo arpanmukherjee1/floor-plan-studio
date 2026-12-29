@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { EntityRef, Id } from '../../types/model';
+import type { EntityRef, Id, Opening } from '../../types/model';
 
 /**
  * Transient state shared by the side panels and the 3D EditLayer (never saved, no three.js here).
@@ -22,6 +22,8 @@ export interface EditStore {
   placingRotation: number;
   /** The item being placed or dragged overlaps something. */
   blocked: boolean;
+  /** Door or window being placed or dragged in 3D, drawn as a frame on its wall until it is let go. */
+  openingPreview: Pick<Opening, 'hostWallId' | 'offset' | 'width' | 'height' | 'sillHeight'> | null;
   /** Leave out outer walls that stand between a raised camera and the rooms. */
   cutaway: boolean;
   /** Textures and models have arrived at least once since the 3D view opened. */
@@ -34,6 +36,7 @@ export interface EditStore {
   setReplacing: (id: Id | null) => void;
   setPlacingRotation: (r: number) => void;
   setBlocked: (b: boolean) => void;
+  setOpeningPreview: (o: EditStore['openingPreview']) => void;
   toggleCutaway: () => void;
   setSceneShown: (b: boolean) => void;
 }
@@ -46,6 +49,7 @@ export const useEditStore = create<EditStore>()((set, get) => ({
   replacingItemId: null,
   placingRotation: 0,
   blocked: false,
+  openingPreview: null,
   cutaway: true,
   sceneShown: false,
 
@@ -54,6 +58,7 @@ export const useEditStore = create<EditStore>()((set, get) => ({
   setDragMaterial: (dragMaterialId) => set({ dragMaterialId }),
   setReplacing: (replacingItemId) => set({ replacingItemId }),
   setPlacingRotation: (placingRotation) => set({ placingRotation }),
+  setOpeningPreview: (openingPreview) => set({ openingPreview }),
   setSceneShown: (sceneShown) => set({ sceneShown }),
   toggleCutaway: () => set((s) => ({ cutaway: !s.cutaway })),
   setBlocked: (blocked) => {

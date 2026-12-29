@@ -3,6 +3,7 @@ import { Circle, Group, Line, Text } from 'react-konva';
 import { findMaterial } from '../../catalog/materials';
 import { polygonCentroid } from '../../geometry/rooms';
 import { useCanvasColors, useIsDark } from '../../render2d/colors';
+import { canDrag } from '../../render2d/dragging';
 import { useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
@@ -46,7 +47,7 @@ export function ZoneShape2D({ zone, selected }: { zone: SiteZone; selected: bool
   const c = polygonCentroid(zone.boundary);
   const label = area(zone.boundary) * zoom * zoom > 9000;
   return (
-    <Group {...handlers} draggable={tool === 'select'} opacity={dark ? 0.75 : 1}>
+    <Group {...handlers} draggable={canDrag(tool, selected)} opacity={dark ? 0.75 : 1}>
       <Line points={points} closed fill={base} perfectDrawEnabled={false} />
       {pattern && (
         <Line

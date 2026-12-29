@@ -1,4 +1,5 @@
 import { Group } from 'three';
+import { wellsOf } from '../geometry/stairwell';
 import { texturesReady } from '../render3d/materials';
 import { buildShell } from '../render3d/shell/buildShell';
 import { shellToObject3D } from '../render3d/shell/toObject3D';
@@ -15,7 +16,7 @@ export async function buildExportScene(project: Project): Promise<Group> {
     const fg = new Group();
     fg.name = floor.name;
 
-    const shell = buildShell(floor, {
+    const shell = buildShell({ ...floor, wells: wellsOf(project.building, floor) }, {
       facadeMaterialId: project.site.facadeMaterialId,
       ceiling: false, // open from above, like the dollhouse view
       topSlab: false,

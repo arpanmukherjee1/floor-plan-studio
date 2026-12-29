@@ -13,13 +13,13 @@ export function PresetButtons() {
           key={p.id}
           data-testid={`site-preset-${p.id}`}
           onClick={() => applyPreset(p.id)}
-          className="rounded-md border border-neutral-200 px-2.5 py-1.5 text-left hover:border-sky-400 hover:bg-sky-50 dark:border-neutral-700 dark:hover:border-sky-500 dark:hover:bg-neutral-800"
+          className="rounded-md border border-line px-3 py-2 text-left hover:border-accent hover:bg-accent-soft"
         >
-          <span className="block text-sm font-medium">{p.name}</span>
-          <span className="block text-xs text-neutral-500">{p.hint}</span>
+          <span className="block font-medium">{p.name}</span>
+          <span className="block text-xs text-muted">{p.hint}</span>
         </button>
       ))}
-      {hasContent && <p className="text-xs text-neutral-500">Replaces the current garden. Undo brings it back.</p>}
+      {hasContent && <p className="text-xs text-muted">Replaces the current garden. Undo brings it back.</p>}
     </Section>
   );
 }

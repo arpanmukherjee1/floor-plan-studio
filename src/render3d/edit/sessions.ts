@@ -1,13 +1,17 @@
 import { Plane, Vector3, type Object3D, type Ray } from 'three';
+import { carried, ridersOf, surfaceUnder } from '../../catalog/placement';
 import { getCatalogItem } from '../../catalog/registry';
+import { moveItems } from '../../components/panels/itemActions';
+import { clampOffset, DEFAULT_DIMS } from '../../geometry/openings';
 import { dot, normalize, rotate, sub } from '../../geometry/vec';
+import { wallLength } from '../../geometry/walls';
 import { useProjectStore } from '../../state/projectStore';
-import type { CatalogMount, Floor, ItemSource, PlacedItem, Transform } from '../../types/model';
+import type { CatalogMount, Floor, ItemSource, Opening, PlacedItem, Transform, Wall } from '../../types/model';
 import { useEditStore } from './editStore';
 import { obstacles } from './obstacles';
 import type { Pick } from './pick';
 import { facing, mountOnWall, rotationNearWall, sideOf, snapAngle, snapToWalls } from './placement';
-import { footprintAt, measure, type Extent } from './sceneRefs';
+import { findByRef, footprintAt, measure, type Extent } from './sceneRefs';
 
 /**
  * Pointer gestures on items. A session moves the three.js object directly while the pointer is down and
@@ -38,13 +42,36 @@ function snapOrigin(e: Extent, x: number, z: number, r: number, floor: Floor): {
 
 const centimetres = (v: number) => Math.round(v * 100) / 100;
 
-function preview(o: Object3D, floor: Floor, t: { x: number; y: number; z: number; r: number }) {
-  o.position.set(t.x, floor.elevation + t.y, t.z);
-  o.rotation.y = -t.r;
+interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
 }
 
-function transformOf(item: PlacedItem, t: { x: number; y: number; z: number; r: number }): Transform {
+function transformOf(item: PlacedItem, t: Pose): Transform {
   return { ...item.transform, position: { x: t.x, y: t.y, z: t.z }, rotationY: t.r };
+}
+
+/** Shows an item, and whatever stands on it, somewhere else without touching the document. */
+function previewer(root: Object3D, o: Object3D, item: PlacedItem, floor: Floor): (t: Pose) => void {
+  const riders = ridersOf(item, floor.items).map((rider) => ({ rider, object: findByRef(root, { type: 'item', id: rider.id }) }));
+  const y0 = mountOf(item.source) === 'surface' ? floor.elevation : o.position.y - item.transform.position.y; // see itemElevation
+  return (t) => {
+    o.position.set(t.x, y0 + t.y, t.z);
+    o.rotation.y = -t.r;
+    for (const { rider, object } of riders) {
+      const { position: p, rotationY } = carried(rider.transform, item.transform, transformOf(item, t));
+      object?.position.setX(p.x).setZ(p.z);
+      if (object) object.rotation.y = -rotationY;
+    }
+  };
+}
+
+/** 0, meaning "on whatever is below", when that is where it stands; the height itself on shelves and in nooks. */
+function restingHeight(item: PlacedItem, floor: Floor): number {
+  const { y } = item.transform.position;
+  return Math.abs(y - surfaceUnder(item, floor.items)) < 0.03 ? 0 : y;
 }
 
 /** Drag an item: over the floor, along walls, or across surfaces, depending on how it is mounted. */
@@ -52,8 +79,10 @@ export function moveSession(root: Object3D, o: Object3D, item: PlacedItem, floor
   const e = measure(o)!;
   const mount = mountOf(item.source);
   const { position: p, rotationY } = item.transform;
-  const start = { x: p.x, y: p.y, z: p.z, r: rotationY };
+  // small things are dragged by the height they are seen at, whatever they stand on
+  const start = { x: p.x, y: mount === 'surface' ? o.position.y - floor.elevation : p.y, z: p.z, r: rotationY };
   let now = { ...start };
+  const preview = previewer(root, o, item, floor);
   const hitsSomething = obstacles(root, floor, item.id);
   // where the item was grabbed, seen from its own origin: sideways and out from its back
   const held = rotate({ x: grab.x - p.x, y: grab.z - p.z }, -rotationY);
@@ -88,11 +117,15 @@ export function moveSession(root: Object3D, o: Object3D, item: PlacedItem, floor
           now = { ...now, x, z };
         }
       }
-      preview(o, floor, now);
+      preview(now);
       useEditStore.getState().setBlocked(mount !== 'wall' && hitsSomething(e, now.x, now.y, now.z, now.r));
     },
-    commit: () => useProjectStore.getState().updateItem(floor.id, item.id, { transform: transformOf(item, now) }),
-    cancel: () => preview(o, floor, start),
+    commit: () => {
+      const to = transformOf(item, now);
+      if (mount === 'surface') to.position.y = restingHeight({ ...item, transform: to }, floor);
+      moveItems(floor, [{ item, to }]);
+    },
+    cancel: () => preview(start),
   };
 }
 
@@ -104,16 +137,18 @@ export function rotateSession(root: Object3D, o: Object3D, item: PlacedItem, flo
   const from = angle(grab);
   const hitsSomething = obstacles(root, floor, item.id);
   let r = rotationY;
+  const seenY = mountOf(item.source) === 'surface' ? o.position.y - floor.elevation : p.y;
+  const preview = previewer(root, o, item, floor);
   return {
     move(ray, _pick, { shift }) {
       const at = onPlane(ray, grab.y);
       if (!at) return;
       r = snapAngle(rotationY + angle(at) - from, shift);
-      preview(o, floor, { ...p, r });
+      preview({ ...p, y: seenY, r });
       useEditStore.getState().setBlocked(hitsSomething(e, p.x, p.y, p.z, r));
     },
-    commit: () => useProjectStore.getState().updateItem(floor.id, item.id, { transform: transformOf(item, { ...p, r }) }),
-    cancel: () => preview(o, floor, { ...p, r: rotationY }),
+    commit: () => moveItems(floor, [{ item, to: transformOf(item, { ...p, r }) }]),
+    cancel: () => preview({ ...p, y: seenY, r: rotationY }),
   };
 }
 
@@ -150,4 +185,38 @@ export function placeAt(source: ItemSource, e: Extent, floor: Floor, ray: Ray, h
 function defaultFacing(ray: Ray): number {
   const back = facing(normalize({ x: -ray.direction.x, y: -ray.direction.z }));
   return Math.round(back / (Math.PI / 2)) * (Math.PI / 2);
+}
+
+/** Slide a door or window along its wall (Alt: 1 cm steps). The wall is only rebuilt on release. */
+export function openingSession(opening: Opening, wall: Wall, floor: Floor, grab: Vector3): Session {
+  const dir = normalize(sub(wall.end, wall.start));
+  const normal = new Vector3(-dir.y, 0, dir.x);
+  const face = new Plane().setFromNormalAndCoplanarPoint(normal, grab);
+  const along = (p: Vector3) => dot(sub({ x: p.x, y: p.z }, wall.start), dir);
+  const held = along(grab) - opening.offset;
+  let offset = opening.offset;
+  const { setOpeningPreview } = useEditStore.getState();
+  return {
+    move(ray, _pick, { alt }) {
+      const at = ray.intersectPlane(face, new Vector3());
+      if (!at) return;
+      const step = alt ? 100 : 20;
+      offset = clampOffset(Math.round((along(at) - held) * step) / step, opening.width, wallLength(wall));
+      setOpeningPreview({ ...opening, offset });
+    },
+    commit() {
+      setOpeningPreview(null);
+      useProjectStore.getState().updateOpening(floor.id, opening.id, { offset });
+    },
+    cancel: () => setOpeningPreview(null),
+  };
+}
+
+/** The door or window that a click on this wall would add, or null when there is no room for it. */
+export function openingAt(kind: 'door' | 'window', hit: Pick | null, floor: Floor): Omit<Opening, 'id'> | null {
+  const wall = wallOf(hit, floor);
+  const size = DEFAULT_DIMS[kind];
+  if (!wall || !hit || wallLength(wall) < size.width + 0.1) return null;
+  const along = dot(sub({ x: hit.point.x, y: hit.point.z }, wall.start), normalize(sub(wall.end, wall.start)));
+  return { kind, hostWallId: wall.id, offset: clampOffset(Math.round(along * 20) / 20, size.width, wallLength(wall)), ...size };
 }

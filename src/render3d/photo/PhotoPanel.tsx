@@ -26,14 +26,14 @@ export function PhotoPanel({ save }: { save: (() => Promise<Blob>) | null }) {
 
   if (stage === 'unsupported' || stage === 'failed')
     return (
-      <div data-testid="photo-problem" className="pointer-events-auto absolute inset-0 m-auto flex h-fit w-80 flex-col gap-3 rounded-lg bg-white p-4 text-sm text-neutral-800 shadow-xl dark:bg-neutral-800 dark:text-neutral-100">
+      <div data-testid="photo-problem" className="pointer-events-auto absolute inset-0 m-auto flex h-fit w-80 flex-col gap-3 rounded-xl border border-line bg-panel p-4 shadow-xl">
         <p className="font-medium">{stage === 'unsupported' ? 'Photo mode needs WebGPU' : 'The photo could not be rendered'}</p>
-        <p className="text-neutral-600 dark:text-neutral-300">
+        <p className="text-muted">
           {stage === 'unsupported'
             ? 'This browser or graphics card does not offer it yet. A current Chrome or Edge on a computer usually does. The live view keeps working.'
             : message || 'Try a smaller size, or close other tabs that use the graphics card.'}
         </p>
-        <button data-testid="photo-close" onClick={close} className="self-end rounded bg-sky-500 px-3 py-1.5 text-white hover:bg-sky-600">
+        <button data-testid="photo-close" onClick={close} className="self-end rounded-md bg-accent px-3 py-1.5 text-white hover:bg-accent-strong">
           Back to live view
         </button>
       </div>
@@ -63,18 +63,18 @@ export function PhotoPanel({ save }: { save: (() => Promise<Blob>) | null }) {
         </>
       }
       action={
-        <button data-testid="photo-close" aria-label="Close photo mode" onClick={close} className="rounded p-1 hover:bg-neutral-200 dark:hover:bg-neutral-700">
+        <button data-testid="photo-close" aria-label="Close photo mode" onClick={close} className="rounded p-1 hover:bg-hover">
           <X size={15} />
         </button>
       }
     >
       <div>
-        <div className="mb-1 flex justify-between text-xs text-neutral-500 dark:text-neutral-400">
+        <div className="mb-1 flex justify-between text-xs text-muted">
           <span data-testid="photo-stage">{STAGES[stage]}</span>
           <span className="tabular-nums">{stage === 'rendering' ? `${Math.floor(done)} / ${samples}` : ''}</span>
         </div>
-        <div className="h-1 overflow-hidden rounded bg-neutral-200 dark:bg-neutral-700">
-          <div className="h-full bg-sky-500 transition-[width]" style={{ width: `${share * 100}%` }} />
+        <div className="h-1 overflow-hidden rounded bg-field">
+          <div className="h-full bg-accent transition-[width]" style={{ width: `${share * 100}%` }} />
         </div>
       </div>
       <Row label="Size">
@@ -108,13 +108,13 @@ export function PhotoPanel({ save }: { save: (() => Promise<Blob>) | null }) {
       <ExposureSlider />
       <label className="flex items-center justify-between text-xs">
         Remove grain
-        <input data-testid="photo-denoise" type="checkbox" checked={denoise} onChange={(e) => set({ denoise: e.target.checked })} className="accent-sky-500" />
+        <input data-testid="photo-denoise" type="checkbox" checked={denoise} onChange={(e) => set({ denoise: e.target.checked })} className="accent-accent" />
       </label>
       <button
         data-testid="photo-save"
         onClick={() => void download()}
         disabled={!save || saving || done < 1}
-        className="flex items-center justify-center gap-1.5 rounded bg-sky-500 px-3 py-1.5 text-sm text-white hover:bg-sky-600 disabled:opacity-50"
+        className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-white hover:bg-accent-strong disabled:opacity-50"
       >
         <Download size={15} /> Save PNG
       </button>

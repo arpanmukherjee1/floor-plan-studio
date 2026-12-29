@@ -19,6 +19,7 @@ export function SelectionBar() {
   const { brushMaterialId, surface, along, blocked } = useEditStore();
 
   if (tool === 'place') return <Hint>Click to place, R to turn, Esc to cancel</Hint>;
+  if (tool === 'door' || tool === 'window') return <Hint>Click a wall to add a {tool}, Esc to cancel</Hint>;
   if (tool === 'note') return <Hint>Click the floor to pin a note</Hint>;
   if (brushMaterialId) return <Hint>Painting with {findMaterial(doc.materials, brushMaterialId)?.name}. Esc to stop</Hint>;
   if (!selection.length) return <Hint>Click furniture, a wall or a floor to edit it</Hint>;

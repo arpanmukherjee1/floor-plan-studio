@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo } from 'react';
 import { findMaterial } from '../../catalog/materials';
+import type { Wells } from '../../geometry/stairwell';
 import type { Floor, MaterialDef, Quality, Site } from '../../types/model';
 import { SurfaceMaterial } from '../materials';
 import { buildShell, disposeShell } from './buildShell';
@@ -10,21 +11,26 @@ export interface ShellProps {
   site: Site;
   quality: Quality;
   showCeiling: boolean;
+  wells?: Wells;
 }
 
 /**
  * Everything built into the building: walls, floors, ceilings, trim, doors and windows.
  * Groups carry `userData.ref` and wall/room meshes `userData.surface`, which the edit layer picks by.
  */
-export const BuildingShell = memo(function BuildingShell({ floor, materials, site, quality, showCeiling }: ShellProps) {
+export const BuildingShell = memo(function BuildingShell({ floor, materials, site, quality, showCeiling, wells: wellsNow }: ShellProps) {
   const { walls, openings, rooms, height, index } = floor;
   const facadeMaterialId = site.facadeMaterialId;
   const topSlab = showCeiling && site.roof.kind === 'none';
   const detail = quality === 'realistic';
+  // same outlines, same object: only moving stairs may rebuild the shell
+  const wellKey = JSON.stringify(wellsNow);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- wellKey stands for wellsNow
+  const wells = useMemo(() => wellsNow, [wellKey]);
   // Moving furniture replaces `floor` but not these fields, so the shell is only rebuilt when it changes.
   const nodes = useMemo(
-    () => buildShell({ walls, openings, rooms, height, index }, { facadeMaterialId, ceiling: showCeiling, topSlab, detail }),
-    [walls, openings, rooms, height, index, facadeMaterialId, showCeiling, topSlab, detail],
+    () => buildShell({ walls, openings, rooms, height, index, wells }, { facadeMaterialId, ceiling: showCeiling, topSlab, detail }),
+    [walls, openings, rooms, height, index, wells, facadeMaterialId, showCeiling, topSlab, detail],
   );
   useEffect(() => () => disposeShell(nodes), [nodes]);
 

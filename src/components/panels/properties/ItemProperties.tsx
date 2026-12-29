@@ -6,14 +6,14 @@ import { useViewStore } from '../../../state/viewStore';
 import type { Floor, ParamSpec, PlacedItem, Transform } from '../../../types/model';
 import { MaterialField } from '../../materials/MaterialField';
 import { Button, NumberField, Section, SelectField, TextField, ToggleField } from '../../ui';
-import { startReplacing } from '../itemActions';
+import { moveItems, startReplacing } from '../itemActions';
 import { LengthField } from './LengthField';
 
 export function ItemProperties({ floor, item }: { floor: Floor; item: PlacedItem }) {
   const doc = useProjectStore((s) => s.doc);
   const updateItem = useProjectStore((s) => s.updateItem);
   const set = (patch: Partial<PlacedItem>) => updateItem(floor.id, item.id, patch);
-  const setTransform = (patch: Partial<Transform>) => set({ transform: { ...item.transform, ...patch } });
+  const setTransform = (patch: Partial<Transform>) => moveItems(floor, [{ item, to: { ...item.transform, ...patch } }]);
 
   const def = item.source.kind === 'catalog' ? getCatalogItem(item.source.catalogItemId) : undefined;
   const params = def?.build.kind === 'parametric' ? def.build.params : [];

@@ -15,10 +15,10 @@ function ToolChip({ active, onClick, testid, children }: { active: boolean; onCl
         useViewStore.getState().setMode('design'); // drawing happens on the plan
         onClick();
       }}
-      className={`rounded-md px-2 py-1 text-xs ${
+      className={`rounded-md px-2.5 py-1.5 text-xs ${
         active
-          ? 'bg-sky-500 text-white'
-          : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700'
+          ? 'bg-accent text-white'
+          : 'bg-field hover:bg-hover'
       }`}
     >
       {children}
@@ -60,4 +60,4 @@ export function FenceTools() {
   );
 }
 
-const Hint = ({ text }: { text: string }) => <p className="text-xs text-sky-600 dark:text-sky-400">{text}</p>;
+const Hint = ({ text }: { text: string }) => <p className="text-xs text-accent-ink">{text}</p>;
