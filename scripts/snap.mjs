@@ -30,6 +30,8 @@ if (!(await up())) {
   for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 200));
 }
 const browser = await chromium.launch({
+  // the headless shell cannot open a WebGPU device on Windows; full Chromium can
+  channel: opt('render', 'live') === 'photo' ? 'chromium' : undefined,
   args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'],
 });
 let failed = false;

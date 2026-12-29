@@ -9,12 +9,6 @@ import type { Floor, MaterialDef, PlacedItem, Quality } from '../../types/model'
 import { ColorMaterial } from '../materials3d';
 import { useAssetScene } from '../uploadedAssets';
 
-/** Catalog lights that cast a warm point light from their bulb (local coords), realistic only. */
-const FIXTURE_LIGHTS: Record<string, { pos: [number, number, number]; intensity: number; distance: number }> = {
-  'floor.lamp': { pos: [0, 1.5, 0], intensity: 9, distance: 7 },
-  'pendant.light': { pos: [0, 2.0, 0], intensity: 13, distance: 8 },
-};
-
 function PrimMesh({ prim, quality }: { prim: Prim; quality: Quality }) {
   const mat = (
     <ColorMaterial
@@ -110,7 +104,6 @@ export const Items3D = memo(function Items3D({
         const def = getCatalogItem(it.source.catalogItemId);
         if (!def) return null;
         const prims = buildItemPrims(def, it, materials);
-        const light = quality === 'realistic' ? FIXTURE_LIGHTS[def.id] : undefined;
         return (
           <group
             key={it.id}
@@ -121,9 +114,6 @@ export const Items3D = memo(function Items3D({
             {prims.map((p, i) => (
               <PrimMesh key={i} prim={p} quality={quality} />
             ))}
-            {light && (
-              <pointLight position={light.pos} color="#ffe0b0" intensity={light.intensity} distance={light.distance} decay={2} />
-            )}
           </group>
         );
       })}

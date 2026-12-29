@@ -1,0 +1,221 @@
+/**
+ * Bakes indirect light for one floor: a grid of light probes (sky through the windows, sun patches and lamps,
+ * bounced a few times) plus one reflection capture per room, and meters each room for the exposure.
+ * Works in slices so the view stays responsive; results replace the previous bake in one go.
+ */
+import {
+  CubeCamera,
+  DataTexture,
+  FloatType,
+  LinearFilter,
+  Mesh,
+  NearestFilter,
+  PMREMGenerator,
+  RGFormat,
+  RedFormat,
+  Vector3,
+  WebGLCubeRenderTarget,
+  type CubeTexture,
+  type Object3D,
+  type Scene,
+  type WebGLRenderer,
+} from 'three';
+import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
+import type { Floor } from '../../types/model';
+import { meterRoom, type CameraSetting } from './exposure';
+import { lightingState } from './lightingStore';
+import { buildRoomMap, placeProbes, type ProbeColumns, type RoomInfo, type RoomMap } from './roomMap';
+import { roomUniforms } from './roomShader';
+
+const PASSES = 4; // direct light + 3 bounces
+const LAYERS = 3; // probes above each other
+const CUBE = 16; // px per face of a probe's view
+const FAR = 80;
+const METER_SIZE = 16;
+const MAX_REFLECTIONS = 10; // rooms with their own reflection, largest first
+
+/** A probe grid whose columns can be nudged out of walls. */
+class RoomProbeGrid extends LightProbeGridWebGL {
+  constructor(private columns: ProbeColumns, y: number, height: number) {
+    super(columns.size.x, height, columns.size.y, columns.nx, LAYERS, columns.nz);
+    this.position.set(columns.min.x + columns.size.x / 2, y + height / 2, columns.min.y + columns.size.y / 2);
+    this.updateBoundingBox();
+    this.updateMatrixWorld();
+  }
+  override getProbePosition(ix: number, iy: number, iz: number, target: Vector3): Vector3 {
+    super.getProbePosition(ix, iy, iz, target);
+    const p = this.columns?.positions[iz * this.columns.nx + ix];
+    return p ? target.set(p.x, target.y, p.y) : target;
+  }
+}
+
+export interface RoomReflection {
+  room: RoomInfo;
+  texture: CubeTexture;
+  position: Vector3;
+  maxLod: number;
+  dispose: () => void;
+}
+
+/** One finished (or running) bake and everything the shaders need from it. */
+export interface Bake {
+  map: RoomMap;
+  grid: RoomProbeGrid;
+  roomTexture: DataTexture;
+  columnTexture: DataTexture;
+  indoorY: [number, number];
+  reflections: Map<number, RoomReflection>;
+  settings: Map<number, CameraSetting>;
+}
+
+function byteTexture(data: Uint8Array, w: number, h: number, format: typeof RedFormat | typeof RGFormat): DataTexture {
+  const t = new DataTexture(data as Uint8Array<ArrayBuffer>, w, h, format);
+  t.unpackAlignment = 1;
+  t.minFilter = t.magFilter = format === RGFormat ? LinearFilter : NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** @param top height up to which spots over the rooms count as indoors (roof included when it is shown) */
+export function createBake(floor: Floor, top: number): Bake | null {
+  const map = buildRoomMap(floor);
+  if (!map) return null;
+  const columns = placeProbes(map, floor);
+  return {
+    map,
+    grid: new RoomProbeGrid(columns, floor.elevation, floor.height),
+    roomTexture: byteTexture(map.data, map.width, map.height, RGFormat),
+    columnTexture: byteTexture(columns.rooms, columns.nx, columns.nz, RedFormat),
+    indoorY: [floor.elevation - 0.25, top],
+    reflections: new Map(),
+    settings: new Map(),
+  };
+}
+
+export function disposeBake(bake: Bake): void {
+  bake.grid.removeFromParent();
+  bake.grid.dispose();
+  bake.roomTexture.dispose();
+  bake.columnTexture.dispose();
+  bake.reflections.forEach((r) => r.dispose());
+}
+
+/** Point the shaders at a bake. */
+export function applyBake(bake: Bake): void {
+  const { map } = bake;
+  roomUniforms.fpRoomMap.value = bake.roomTexture;
+  roomUniforms.fpProbeRooms.value = bake.columnTexture;
+  roomUniforms.fpRoomRect.value.set(map.min.x, map.min.y, 1 / map.size.x, 1 / map.size.y);
+  roomUniforms.fpIndoorY.value.set(bake.indoorY[0], bake.indoorY[1], 0, 0);
+}
+
+export function showReflection(r: RoomReflection | undefined, floor: Floor, strength: number): void {
+  const info = roomUniforms.fpReflectionInfo.value;
+  if (!r) return void info.set(0, 0, 0);
+  roomUniforms.fpReflection.value = r.texture;
+  roomUniforms.fpReflectionPos.value.copy(r.position);
+  roomUniforms.fpReflectionMin.value.set(r.room.min.x, floor.elevation, r.room.min.y);
+  roomUniforms.fpReflectionMax.value.set(r.room.max.x, floor.elevation + floor.height, r.room.max.y);
+  info.set(r.room.id, r.maxLod, strength);
+}
+
+export class ProbeBaker {
+  private pass = 0;
+  private next = 0;
+  private rooms: RoomInfo[];
+  private pmrem: PMREMGenerator;
+  private meterTarget = new WebGLCubeRenderTarget(METER_SIZE, { type: FloatType });
+  private meterCamera = new CubeCamera(0.05, FAR, this.meterTarget);
+
+  constructor(
+    private gl: WebGLRenderer,
+    private scene: Scene,
+    private floor: Floor,
+    readonly bake: Bake,
+    /** The bake on screen, hidden while this one renders. */
+    private shown: Bake | null,
+  ) {
+    this.rooms = [...bake.map.rooms].sort((a, b) => b.area - a.area);
+    this.pmrem = new PMREMGenerator(gl);
+    bake.grid.visible = false;
+    scene.add(bake.grid);
+  }
+
+  /** Work for about `budget` ms. True when finished. Shadow maps must be up to date. */
+  step(budget: number): boolean {
+    const { bake, gl, scene, shown } = this;
+    const total = bake.grid.resolution.x * bake.grid.resolution.y * bake.grid.resolution.z;
+    const until = performance.now() + budget;
+    const hidden = hideHelpers(scene);
+    if (shown) shown.grid.visible = false;
+    applyBake(bake);
+    const reflection = roomUniforms.fpReflectionInfo.value.clone();
+    roomUniforms.fpReflectionInfo.value.set(0, 0, 0);
+    // The grid re-renders all shadow maps on every call; nothing moved, so skip that.
+    const { shadowMap } = gl;
+    const renderShadows = shadowMap.render;
+    shadowMap.render = () => undefined;
+    try {
+      while (performance.now() < until) {
+        if (this.pass < PASSES) {
+          const count = Math.min(4, total - this.next);
+          bake.grid.bake(gl, scene, { start: this.next, count, pass: this.pass, cubemapSize: CUBE, near: 0.05, far: FAR });
+          this.next += count;
+          if (this.next >= total) [this.next, this.pass] = [0, this.pass + 1];
+        } else if (this.rooms.length) {
+          bake.grid.visible = true;
+          this.captureRoom(this.rooms.shift()!);
+        } else return true;
+      }
+      return false;
+    } finally {
+      shadowMap.render = renderShadows;
+      shadowMap.needsUpdate = false;
+      bake.grid.visible = false;
+      hidden.forEach((o) => (o.visible = true));
+      roomUniforms.fpReflectionInfo.value.copy(reflection);
+      if (shown) {
+        shown.grid.visible = true;
+        applyBake(shown);
+      }
+    }
+  }
+
+  private captureRoom(room: RoomInfo): void {
+    const { bake, gl, scene, floor } = this;
+    const position = new Vector3(room.center.x, floor.elevation + Math.min(1.5, floor.height * 0.6), room.center.y);
+    this.meterCamera.position.copy(position);
+    this.meterCamera.update(gl, scene);
+    const face = new Float32Array(METER_SIZE * METER_SIZE * 4);
+    const all = new Float32Array(face.length * 6);
+    for (let i = 0; i < 6; i++) {
+      gl.readRenderTargetPixels(this.meterTarget, 0, 0, METER_SIZE, METER_SIZE, face, i);
+      all.set(face, i * face.length);
+    }
+    bake.settings.set(room.id, meterRoom(all));
+    if (bake.reflections.size >= MAX_REFLECTIONS) return;
+    const target = this.pmrem.fromScene(scene, 0, 0.05, FAR, { position });
+    bake.reflections.set(room.id, {
+      room,
+      position,
+      texture: target.texture as unknown as CubeTexture,
+      maxLod: target.texture.mipmaps.length - 1,
+      dispose: () => target.dispose(),
+    });
+  }
+
+  dispose(): void {
+    this.pmrem.dispose();
+    this.meterTarget.dispose();
+    lightingState.dirty = true;
+  }
+}
+
+function hideHelpers(scene: Scene): Object3D[] {
+  const hidden: Object3D[] = [];
+  scene.traverseVisible((o) => {
+    if (o.userData.helper && (o instanceof Mesh || o.children.length || 'isLine' in o || 'isSprite' in o)) hidden.push(o);
+  });
+  hidden.forEach((o) => (o.visible = false));
+  return hidden;
+}
