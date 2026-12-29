@@ -1,135 +1,97 @@
 import { useEffect } from 'react';
-import { newId } from '../lib/id';
-import { getFloor, useProjectStore } from '../state/projectStore';
+import {
+  copySelection,
+  deleteSelection,
+  duplicateSelection,
+  nudgeSelection,
+  pasteClipboard,
+  rotateSelection,
+} from '../components/panels/itemActions';
+import { useEditStore } from '../render3d/edit/editStore';
+import { useProjectStore } from '../state/projectStore';
 import { useSelectionStore, type Tool } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
-import type { PlacedItem } from '../types/model';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 }
 
-function selectedItemIds(): string[] {
-  return useSelectionStore.getState().selection.filter((r) => r.type === 'item').map((r) => r.id);
-}
-
-function copySelection() {
-  const fid = useViewStore.getState().activeFloorId;
-  const floor = getFloor(useProjectStore.getState().doc, fid);
-  if (!floor) return;
-  const ids = new Set(selectedItemIds());
-  const items = floor.items.filter((i) => ids.has(i.id)).map((i) => structuredClone(i));
-  if (items.length) useSelectionStore.getState().setClipboard(items);
-}
-
-function pasteClipboard() {
-  const fid = useViewStore.getState().activeFloorId;
-  if (!fid) return;
-  const clip = useSelectionStore.getState().clipboard;
-  const ps = useProjectStore.getState();
-  const newRefs = clip.map((src) => {
-    const clone: PlacedItem = structuredClone(src);
-    clone.id = newId();
-    clone.transform.position.x += 0.5;
-    clone.transform.position.z += 0.5;
-    const { id, ...rest } = clone;
-    void id;
-    return { type: 'item' as const, id: ps.addItem(fid, rest) };
-  });
-  if (newRefs.length) useSelectionStore.getState().select(newRefs);
-}
-
-function duplicateSelection() {
-  const fid = useViewStore.getState().activeFloorId;
-  if (!fid) return;
-  const ids = selectedItemIds();
-  if (!ids.length) return;
-  const newIds = useProjectStore.getState().duplicateItems(fid, ids);
-  useSelectionStore.getState().select(newIds.map((id) => ({ type: 'item' as const, id })));
-}
-
-function rotateSelection(sign: number) {
-  const fid = useViewStore.getState().activeFloorId;
-  const ids = selectedItemIds();
-  if (!fid || !ids.length) return;
-  const ps = useProjectStore.getState();
-  ps.beginHistoryGroup();
-  for (const id of ids) {
-    const it = getFloor(ps.doc, fid)?.items.find((x) => x.id === id);
-    if (it) ps.updateItem(fid, id, { transform: { ...it.transform, rotationY: it.transform.rotationY + sign * (Math.PI / 12) } });
-  }
-  ps.endHistoryGroup();
-}
-
-function deleteSelection() {
-  const fid = useViewStore.getState().activeFloorId;
-  const sel = useSelectionStore.getState();
-  if (fid && sel.selection.length) {
-    useProjectStore.getState().deleteEntities(fid, sel.selection);
-    sel.clearSelection();
-  }
-}
-
+/** Step back one level: stop drawing, stop placing, put the brush down, then deselect. */
 function handleEscape() {
   const sel = useSelectionStore.getState();
+  const edit = useEditStore.getState();
   if (sel.draftWall) {
     sel.setDraftWall(null);
     useProjectStore.getState().endHistoryGroup();
   } else if (sel.tool === 'place') {
     sel.stopPlacing();
+  } else if (edit.replacingItemId) {
+    edit.setReplacing(null);
+  } else if (edit.brushMaterialId) {
+    edit.setBrush(null);
   } else {
     sel.clearSelection();
     sel.setTool('select');
   }
 }
 
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', w: 'wall', d: 'door', n: 'window', p: 'note', h: 'pan' };
+function rotate(sign: number) {
+  const edit = useEditStore.getState();
+  if (useSelectionStore.getState().tool === 'place') edit.setPlacingRotation(edit.placingRotation + (sign * Math.PI) / 12);
+  else rotateSelection(sign * 15);
+}
 
-/** Global keyboard shortcuts. Edit shortcuts apply only in design mode (3D uses WASD). */
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', w: 'wall', d: 'door', n: 'window', p: 'note', h: 'pan' };
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** The plan, and the orbit view with 3D editing on, share the editing keys. Walking uses WASD instead. */
+function canEdit(): boolean {
+  const { mode, threeD } = useViewStore.getState();
+  return mode === 'design' || (mode === 'walkthrough' && threeD.editing && threeD.cameraMode === 'orbit' && threeD.render === 'live');
+}
+
+/** Global keyboard shortcuts. */
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
       const vs = useViewStore.getState();
+      const editing = canEdit();
 
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase();
+        const ps = useProjectStore.getState();
         if (k === 'z') {
           e.preventDefault();
-          if (e.shiftKey) useProjectStore.getState().redo();
-          else useProjectStore.getState().undo();
+          if (e.shiftKey) ps.redo();
+          else ps.undo();
         } else if (k === 'y') {
           e.preventDefault();
-          useProjectStore.getState().redo();
-        } else if (k === 'c' && vs.mode === 'design') {
+          ps.redo();
+        } else if (editing && k === 'c') {
           copySelection();
-        } else if (k === 'v' && vs.mode === 'design') {
+        } else if (editing && k === 'v') {
           pasteClipboard();
-        } else if (k === 'd' && vs.mode === 'design') {
+        } else if (editing && k === 'd') {
           e.preventDefault();
           duplicateSelection();
         }
         return;
       }
 
-      if (e.key === '?') {
-        vs.toggleHelp();
-        return;
-      }
-      if (e.key === 'Escape') {
-        if (vs.helpOpen) vs.setHelp(false);
-        else if (vs.mode === 'design') handleEscape();
-        return;
-      }
+      if (e.key === '?') return vs.toggleHelp();
+      if (e.key === 'Escape' && vs.helpOpen) return vs.setHelp(false);
+      if (!editing) return;
 
-      if (vs.mode !== 'design') return; // 3D handles its own keys (WASD)
-
-      const lower = e.key.toLowerCase();
-      if (TOOL_KEYS[lower]) {
-        useSelectionStore.getState().setTool(TOOL_KEYS[lower]);
-      } else if (lower === 'r') {
-        rotateSelection(e.shiftKey ? -1 : 1);
+      const key = e.key.toLowerCase();
+      if (e.key === 'Escape') handleEscape();
+      else if (vs.mode === 'design' && TOOL_KEYS[key]) useSelectionStore.getState().setTool(TOOL_KEYS[key]);
+      else if (key === 'r') rotate(e.shiftKey ? -1 : 1);
+      else if (ARROWS[e.key] && useSelectionStore.getState().selection.length) {
+        e.preventDefault();
+        const step = e.shiftKey ? 0.01 : 0.05;
+        nudgeSelection(ARROWS[e.key][0] * step, ARROWS[e.key][1] * step);
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelection();

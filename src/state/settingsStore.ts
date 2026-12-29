@@ -12,7 +12,7 @@ export interface SettingsStore {
 export const useSettingsStore = create<SettingsStore>()(
   persist(
     (set) => ({
-      theme: 'dark',
+      theme: 'light',
       setTheme: (t) => set({ theme: t }),
     }),
     { name: 'floorplan-app-settings' },

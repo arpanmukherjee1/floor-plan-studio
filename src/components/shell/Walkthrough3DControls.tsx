@@ -1,87 +1,80 @@
-import { Footprints, Home, Layers, MapPin, Orbit, Sparkles, Zap } from 'lucide-react';
+// Floating controls over the 3D view: camera, rendering, what is shown, and the bar for the selected item.
+import { Aperture, Footprints, Home, Layers, MapPin, Orbit, PanelTopOpen, PencilLine, Sparkles, Zap } from 'lucide-react';
+import { useEditStore } from '../../render3d/edit/editStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
+import { IconButton, Segmented } from '../ui';
+import { SelectionBar } from './SelectionBar';
 
-/** Floating controls for the 3D walkthrough: camera mode, quality, and floor stacking. */
+const FLOATING = 'pointer-events-auto rounded-lg border border-line bg-panel shadow-md';
+
 export function Walkthrough3DControls() {
-  const cameraMode = useViewStore((s) => s.threeD.cameraMode);
-  const setCameraMode = useViewStore((s) => s.setCameraMode);
-  const quality = useViewStore((s) => s.threeD.quality);
-  const setQuality = useViewStore((s) => s.setQuality);
-  const showAll = useViewStore((s) => s.threeD.showAllFloors);
-  const toggleShowAll = useViewStore((s) => s.toggleShowAllFloors);
-  const showRoof = useViewStore((s) => s.threeD.showRoof);
-  const toggleRoof = useViewStore((s) => s.toggleRoof);
+  const { cameraMode, quality, showAllFloors, showRoof, editing, render } = useViewStore((s) => s.threeD);
+  const { setCameraMode, setQuality, toggleShowAllFloors, toggleRoof, setEditing3D, setRender } = useViewStore.getState();
   const tool = useSelectionStore((s) => s.tool);
   const setTool = useSelectionStore((s) => s.setTool);
+  const { cutaway, toggleCutaway } = useEditStore();
+  const walking = cameraMode === 'firstPerson';
+  const photo = render === 'photo';
 
   return (
-    <div className="pointer-events-none absolute left-3 top-3 flex flex-col gap-2">
-      <Group>
-        <Seg active={cameraMode === 'orbit'} testid="cam-orbit" onClick={() => setCameraMode('orbit')}>
-          <Orbit size={15} /> Orbit
-        </Seg>
-        <Seg active={cameraMode === 'firstPerson'} testid="cam-fp" onClick={() => setCameraMode('firstPerson')}>
-          <Footprints size={15} /> Walk
-        </Seg>
-      </Group>
-      <Group>
-        <Seg active={quality === 'realistic'} testid="quality-realistic" onClick={() => setQuality('realistic')}>
-          <Sparkles size={15} /> Realistic
-        </Seg>
-        <Seg active={quality === 'flat'} testid="quality-flat" onClick={() => setQuality('flat')}>
-          <Zap size={15} /> Fast
-        </Seg>
-      </Group>
-      <Group>
-        <Seg active={showAll} testid="show-all-toggle" onClick={toggleShowAll}>
-          <Layers size={15} /> All floors
-        </Seg>
-        <Seg active={showRoof || cameraMode === 'firstPerson'} testid="roof-toggle" onClick={toggleRoof}>
-          <Home size={15} /> Roof
-        </Seg>
-        <Seg active={tool === 'note'} testid="note3d-toggle" onClick={() => setTool(tool === 'note' ? 'select' : 'note')}>
-          <MapPin size={15} /> Note
-        </Seg>
-      </Group>
-      {cameraMode === 'firstPerson' && (
-        <div className="pointer-events-none rounded bg-neutral-900/75 px-2 py-1 text-xs text-white">
-          Click to look · WASD to move
+    <>
+      <div data-ui-overlay className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
+        <Segmented
+          className={`${FLOATING} !bg-panel`}
+          value={cameraMode}
+          onChange={setCameraMode}
+          compact
+          options={[
+            { value: 'orbit', label: 'Orbit', icon: <Orbit size={14} />, testid: 'cam-orbit', title: 'Look from outside and edit' },
+            { value: 'firstPerson', label: 'Walk', icon: <Footprints size={14} />, testid: 'cam-fp', title: 'Walk through at eye level' },
+          ]}
+        />
+        <Segmented
+          className={`${FLOATING} !bg-panel`}
+          value={photo ? 'photo' : quality}
+          onChange={(v) => {
+            setRender(v === 'photo' ? 'photo' : 'live');
+            if (v !== 'photo') setQuality(v);
+          }}
+          compact
+          options={[
+            { value: 'flat', label: 'Fast', icon: <Zap size={14} />, testid: 'quality-flat', title: 'Plain colours, for slow machines' },
+            { value: 'realistic', label: 'Realistic', icon: <Sparkles size={14} />, testid: 'quality-realistic', title: 'Real materials and light' },
+            { value: 'photo', label: 'Photo', icon: <Aperture size={14} />, testid: 'render-photo', title: 'Path-traced picture of this view' },
+          ]}
+        />
+        <div className={`${FLOATING} flex p-0.5`}>
+          {!walking && (
+            <IconButton label="Edit in 3D" active={editing} data-testid="edit3d-toggle" onClick={() => setEditing3D(!editing)} className="!size-7">
+              <PencilLine size={15} />
+            </IconButton>
+          )}
+          <IconButton label="Show all floors" active={showAllFloors} data-testid="show-all-toggle" onClick={toggleShowAllFloors} className="!size-7">
+            <Layers size={15} />
+          </IconButton>
+          {!walking && (
+            <IconButton label="Show ceilings and roof" active={showRoof} data-testid="roof-toggle" onClick={toggleRoof} className="!size-7">
+              <Home size={15} />
+            </IconButton>
+          )}
+          {!walking && !showRoof && (
+            <IconButton label="Hide walls that are in the way" active={cutaway} data-testid="cutaway-toggle" onClick={toggleCutaway} className="!size-7">
+              <PanelTopOpen size={15} />
+            </IconButton>
+          )}
+          <IconButton label="Pin a note" active={tool === 'note'} data-testid="note3d-toggle" onClick={() => setTool(tool === 'note' ? 'select' : 'note')} className="!size-7">
+            <MapPin size={15} />
+          </IconButton>
         </div>
-      )}
-    </div>
+      </div>
+      <div data-ui-overlay className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
+        {walking ? <Hint>Click to look around, W A S D to walk, Esc to let go</Hint> : editing && !photo && <SelectionBar />}
+      </div>
+    </>
   );
 }
 
-function Group({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="pointer-events-auto flex overflow-hidden rounded-md border border-neutral-300 bg-white/90 shadow-sm backdrop-blur dark:border-neutral-600 dark:bg-neutral-800/90">
-      {children}
-    </div>
-  );
-}
-
-function Seg({
-  active,
-  testid,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  testid: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      data-testid={testid}
-      aria-pressed={active}
-      onClick={onClick}
-      className={`flex items-center gap-1.5 px-2.5 py-1 text-sm ${
-        active ? 'bg-sky-500 text-white' : 'hover:bg-neutral-200 dark:hover:bg-neutral-700'
-      }`}
-    >
-      {children}
-    </button>
-  );
+export function Hint({ children }: { children: React.ReactNode }) {
+  return <div className="rounded-full bg-neutral-900/75 px-3.5 py-1.5 text-xs text-white shadow">{children}</div>;
 }

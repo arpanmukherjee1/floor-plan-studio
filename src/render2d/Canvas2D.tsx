@@ -21,6 +21,8 @@ import { OpeningsLayer } from './layers/OpeningsLayer';
 import { ItemsLayer } from './layers/ItemsLayer';
 import { NotesLayer } from './layers/NotesLayer';
 import { DimensionsLayer } from './layers/DimensionsLayer';
+import { RoomLabels } from './layers/RoomLabels';
+import { Button } from '../components/ui';
 import { useCanvasColors } from './colors';
 
 const signedArea = (poly: Vec2[]): number => {
@@ -123,7 +125,7 @@ export function Canvas2D() {
     }
     const bw = Math.max(maxX - minX, 1);
     const bh = Math.max(maxY - minY, 1);
-    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(size.w / bw, size.h / bh) * 0.85));
+    const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(size.w / bw, size.h / bh) * 0.82));
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
     setView2D({ zoom, panX: size.w / 2 - cx * zoom, panY: size.h / 2 - cy * zoom });
@@ -397,7 +399,8 @@ export function Canvas2D() {
     <div
       ref={containerRef}
       data-testid="canvas-2d"
-      className={`relative h-full w-full bg-neutral-100 dark:bg-[#0b0f15] ${cursorClass}`}
+      style={{ background: colors.bg }}
+      className={`relative h-full w-full ${cursorClass}`}
     >
       <Stage
         ref={stageRef}
@@ -432,6 +435,7 @@ export function Canvas2D() {
 
         <Layer listening={false}>
           <DimensionsLayer />
+          <RoomLabels />
         </Layer>
 
         <Layer>
@@ -520,7 +524,7 @@ export function Canvas2D() {
 
       {/* live length readout while drawing */}
       {drawing && draftLast && cursor && (
-        <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-neutral-900/80 px-2 py-1 font-mono text-xs text-white">
+        <div className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-neutral-900/80 px-2 py-1 text-xs tabular-nums text-white">
           {formatLength(dist(draftLast, cursor), units)}
         </div>
       )}
@@ -528,19 +532,17 @@ export function Canvas2D() {
       {/* empty state (only in idle select mode so it never blocks drawing/placing) */}
       {floorEmpty && tool === 'select' && (
         <div data-testid="empty-state" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="pointer-events-auto max-w-xs rounded-xl border border-neutral-200 bg-white/95 p-6 text-center shadow-lg dark:border-neutral-700 dark:bg-neutral-800/95">
+          <div className="pointer-events-auto w-80 rounded-xl border border-line bg-panel p-6 text-center shadow-lg">
             <h2 className="text-base font-semibold">Start your floor plan</h2>
-            <p className="mt-1 text-sm text-neutral-500">
-              Pick the <span className="font-medium">Wall</span> tool (W) and click to draw — rooms are detected
-              automatically.
-            </p>
-            <button
-              data-testid="open-sample-btn"
-              onClick={openSampleProject}
-              className="mt-3 rounded-md bg-sky-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-400"
-            >
-              Open sample apartment
-            </button>
+            <p className="mt-1.5 text-muted">Draw walls and rooms are found for you, or look around a finished home first.</p>
+            <div className="mt-4 flex justify-center gap-2">
+              <Button variant="primary" data-testid="start-drawing-btn" onClick={() => useSelectionStore.getState().setTool('wall')}>
+                Draw walls
+              </Button>
+              <Button data-testid="open-sample-btn" onClick={openSampleProject}>
+                Open sample home
+              </Button>
+            </div>
           </div>
         </div>
       )}

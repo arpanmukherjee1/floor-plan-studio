@@ -45,15 +45,15 @@ export function Rooms3D({
   return (
     <group>
       {shapes.map(({ id, shape, floorMat, ceilMat }) => (
-        <group key={id}>
+        <group key={id} userData={{ ref: { type: 'room', id } }}>
           {/* floor */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floor.elevation + 0.012, 0]} receiveShadow>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, floor.elevation + 0.012, 0]} receiveShadow userData={{ surface: 'floor' }}>
             <shapeGeometry args={[shape]} />
             <SurfaceMaterial def={floorMat} quality={quality} double />
           </mesh>
           {/* ceiling — double-sided so the underside is lit; same footprint, at ceiling height */}
           {showCeiling && (
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, ceilingY, 0]} receiveShadow>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, ceilingY, 0]} receiveShadow userData={{ surface: 'ceiling' }}>
               <shapeGeometry args={[shape]} />
               <SurfaceMaterial def={ceilMat} quality={quality} double />
             </mesh>

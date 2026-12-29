@@ -41,14 +41,10 @@ export function GridLayer({ width, height }: { width: number; height: number }) 
     drawLines(gridSize * 5, colors.gridMajor);
 
     // origin axes
-    ctx.lineWidth = lw * 1.5;
     ctx.beginPath();
-    ctx.strokeStyle = colors.axisY;
+    ctx.strokeStyle = colors.axis;
     ctx.moveTo(0, tl.y);
     ctx.lineTo(0, br.y);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.strokeStyle = colors.axisX;
     ctx.moveTo(tl.x, 0);
     ctx.lineTo(br.x, 0);
     ctx.stroke();

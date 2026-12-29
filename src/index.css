@@ -3,8 +3,64 @@
 /* Class-based dark mode (toggled on <html>) for Tailwind v4. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens. Use the semantic names in components (bg-panel, border-line, text-muted, bg-accent…);
+ * they switch with the theme, so `dark:` variants are rarely needed.
+ */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --app: #f1f1ef;
+  --panel: #ffffff;
+  --field: #f3f3f1;
+  --hover: #ebebe8;
+  --line: #e2e2de;
+  --ink: #1c1d1f;
+  --muted: #696b70;
+  --accent: #2f5bd3;
+  --accent-strong: #2449ae;
+  --accent-soft: #e8edfb;
+  --accent-ink: #274fbd;
+}
+.dark {
+  color-scheme: dark;
+  --app: #151618;
+  --panel: #1e1f22;
+  --field: #292a2e;
+  --hover: #313338;
+  --line: #34363b;
+  --ink: #ececea;
+  --muted: #a0a2a8;
+  --accent: #4470e4;
+  --accent-strong: #5a83ee;
+  --accent-soft: #27345a;
+  --accent-ink: #9db8ff;
+}
+
+@theme inline {
+  --color-app: var(--app);
+  --color-panel: var(--panel);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+}
+
+@theme {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+
+  /* Tailwind's stock blue is tuned to the accent, so panels written with sky-* stay in the one-accent palette. */
+  --color-sky-300: #9db8ff;
+  --color-sky-400: #5a83ee;
+  --color-sky-500: #3a66dc;
+  --color-sky-600: #2f5bd3;
+  --color-sky-700: #2449ae;
 }
 
 html,
@@ -15,10 +71,12 @@ body,
 }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
-    sans-serif;
+  font-family: var(--font-sans);
+  font-size: 13px;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  background: var(--app);
+  color: var(--ink);
 }
 
 /* App never scrolls as a page; panels scroll internally. */
@@ -26,7 +84,17 @@ body {
   overflow: hidden;
 }
 
+button:not(:disabled),
+select {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* Thin scrollbars inside panels. */
 .fp-scroll {
   scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }

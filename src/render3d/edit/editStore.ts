@@ -1,0 +1,57 @@
+import { create } from 'zustand';
+import type { EntityRef, Id } from '../../types/model';
+
+/**
+ * Transient state shared by the side panels and the 3D EditLayer (never saved, no three.js here).
+ * The selected entity itself lives in selectionStore; this adds which face of it is meant.
+ */
+export type Surface = 'left' | 'right' | 'floor' | 'ceiling';
+
+export interface EditStore {
+  /** Face of the selected wall or room that finishes apply to. */
+  surface: Surface | null;
+  /** Material held as a brush: every surface clicked in 3D gets it until Escape. */
+  brushMaterialId: Id | null;
+  /** Material swatch being dragged from the panel (dataTransfer is unreadable during dragover). */
+  dragMaterialId: Id | null;
+  /** Item waiting for a replacement to be picked in the catalog. */
+  replacingItemId: Id | null;
+  /** Orientation of the item being placed, turned with R. */
+  placingRotation: number;
+  /** The item being placed or dragged overlaps something. */
+  blocked: boolean;
+  /** Leave out outer walls that stand between a raised camera and the rooms. */
+  cutaway: boolean;
+
+  /** Select a wall side, floor or ceiling as the finish target. */
+  setSurface: (s: Surface | null) => void;
+  setBrush: (id: Id | null) => void;
+  setDragMaterial: (id: Id | null) => void;
+  setReplacing: (id: Id | null) => void;
+  setPlacingRotation: (r: number) => void;
+  setBlocked: (b: boolean) => void;
+  toggleCutaway: () => void;
+}
+
+export const useEditStore = create<EditStore>()((set, get) => ({
+  surface: null,
+  brushMaterialId: null,
+  dragMaterialId: null,
+  replacingItemId: null,
+  placingRotation: 0,
+  blocked: false,
+  cutaway: true,
+
+  setSurface: (surface) => set({ surface }),
+  setBrush: (brushMaterialId) => set({ brushMaterialId }),
+  setDragMaterial: (dragMaterialId) => set({ dragMaterialId }),
+  setReplacing: (replacingItemId) => set({ replacingItemId }),
+  setPlacingRotation: (placingRotation) => set({ placingRotation }),
+  toggleCutaway: () => set((s) => ({ cutaway: !s.cutaway })),
+  setBlocked: (blocked) => {
+    if (get().blocked !== blocked) set({ blocked });
+  },
+}));
+
+export const sameRef = (a: EntityRef | null | undefined, b: EntityRef | null | undefined): boolean =>
+  !!a && !!b && a.type === b.type && a.id === b.id;

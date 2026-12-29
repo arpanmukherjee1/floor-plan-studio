@@ -1,53 +1,91 @@
 import { useSettingsStore } from '../state/settingsStore';
 
+/** Palette of the plan drawing: ink on paper in light mode, chalk on slate in dark mode. */
 export interface CanvasColors {
-  bg: string;
+  bg: string; // paper; also "cuts" openings out of walls
   grid: string;
   gridMajor: string;
-  axisX: string;
-  axisY: string;
+  axis: string;
   wall: string;
-  wallStroke: string;
-  wallSelected: string;
   wallHover: string;
-  room: string;
+  wallSelected: string; // accent, used for every selected thing
+  symbol: string; // furniture linework
+  door: string;
   roomStroke: string;
   handle: string;
   handleStroke: string;
   draft: string;
+  text: string;
   dimText: string;
+  dimLine: string;
   dimBg: string;
   marqueeFill: string;
   marqueeStroke: string;
-  opening: string;
   noteFill: string;
+  noteDone: string;
   noteStroke: string;
+  /** How far room fills fade from their floor material towards the paper, 0..1. */
+  roomFade: number;
 }
 
-export function getColors(dark: boolean): CanvasColors {
-  return {
-    bg: dark ? '#0b0f15' : '#f5f5f5',
-    grid: dark ? 'rgba(148,163,184,0.14)' : 'rgba(100,116,139,0.16)',
-    gridMajor: dark ? 'rgba(148,163,184,0.28)' : 'rgba(100,116,139,0.30)',
-    axisX: 'rgba(239,68,68,0.55)',
-    axisY: 'rgba(34,197,94,0.55)',
-    wall: dark ? '#6b7280' : '#475569',
-    wallStroke: dark ? '#0f172a' : '#1e293b',
-    wallSelected: '#0ea5e9',
-    wallHover: dark ? '#9ca3af' : '#334155',
-    room: dark ? 'rgba(56,189,248,0.07)' : 'rgba(14,165,233,0.07)',
-    roomStroke: dark ? 'rgba(56,189,248,0.25)' : 'rgba(14,165,233,0.25)',
-    handle: '#0ea5e9',
-    handleStroke: '#ffffff',
-    draft: '#0ea5e9',
-    dimText: dark ? '#cbd5e1' : '#475569',
-    dimBg: dark ? 'rgba(15,23,42,0.72)' : 'rgba(255,255,255,0.78)',
-    marqueeFill: 'rgba(14,165,233,0.12)',
-    marqueeStroke: '#0ea5e9',
-    opening: dark ? '#fbbf24' : '#d97706',
-    noteFill: '#f59e0b',
-    noteStroke: '#ffffff',
-  };
+const LIGHT: CanvasColors = {
+  bg: '#f8f8f6',
+  grid: 'rgba(40,44,52,0.055)',
+  gridMajor: 'rgba(40,44,52,0.11)',
+  axis: 'rgba(47,91,211,0.28)',
+  wall: '#2b2d31',
+  wallHover: '#50545c',
+  wallSelected: '#2f5bd3',
+  symbol: '#4a4d54',
+  door: '#3d4046',
+  roomStroke: 'rgba(40,44,52,0.2)',
+  handle: '#2f5bd3',
+  handleStroke: '#ffffff',
+  draft: '#2f5bd3',
+  text: '#26282c',
+  dimText: '#5d6067',
+  dimLine: '#a3a6ad',
+  dimBg: '#f8f8f6',
+  marqueeFill: 'rgba(47,91,211,0.10)',
+  marqueeStroke: '#2f5bd3',
+  noteFill: '#e0912f',
+  noteDone: '#4c9a6a',
+  noteStroke: '#ffffff',
+  roomFade: 0.74,
+};
+
+const DARK: CanvasColors = {
+  ...LIGHT,
+  bg: '#1a1b1e',
+  grid: 'rgba(220,224,232,0.045)',
+  gridMajor: 'rgba(220,224,232,0.09)',
+  axis: 'rgba(125,159,245,0.3)',
+  wall: '#c6c8cc',
+  wallHover: '#e4e5e8',
+  wallSelected: '#6f96f6',
+  symbol: '#c3c5ca',
+  door: '#b5b8be',
+  roomStroke: 'rgba(220,224,232,0.2)',
+  handle: '#6f96f6',
+  handleStroke: '#16171a',
+  draft: '#6f96f6',
+  text: '#f0f0ee',
+  dimText: '#a9acb3',
+  dimLine: '#63666d',
+  dimBg: '#1a1b1e',
+  marqueeFill: 'rgba(111,150,246,0.14)',
+  marqueeStroke: '#6f96f6',
+  noteStroke: '#1a1b1e',
+  roomFade: 0.88,
+};
+
+export const getColors = (dark: boolean): CanvasColors => (dark ? DARK : LIGHT);
+
+/** Blend two #rrggbb colours; t = 0 gives a, 1 gives b. Keeps material tints quiet on the plan. */
+export function mix(a: string, b: string, t: number): string {
+  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
+  return `#${[0, 1, 2].map((i) => Math.round(ch(a, i) * (1 - t) + ch(b, i) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function useIsDark(): boolean {

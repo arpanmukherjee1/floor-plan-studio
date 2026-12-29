@@ -66,6 +66,7 @@ function UploadedItem3D({ item, elevation }: { item: PlacedItem; elevation: numb
       position={[item.transform.position.x, elevation + item.transform.position.y, item.transform.position.z]}
       rotation={[0, -item.transform.rotationY, 0]}
       scale={[item.transform.scale.x, item.transform.scale.y, item.transform.scale.z]}
+      userData={{ ref: { type: 'item', id: item.id } }}
     >
       <primitive object={scene} />
     </group>
@@ -117,6 +118,7 @@ export const Items3D = memo(function Items3D({
             position={[it.transform.position.x, floor.elevation + it.transform.position.y, it.transform.position.z]}
             rotation={[0, -it.transform.rotationY, 0]}
             scale={[it.transform.scale.x, it.transform.scale.y, it.transform.scale.z]}
+            userData={{ ref: { type: 'item', id: it.id } }}
           >
             {prims.map((p, i) => (
               <PrimMesh key={i} prim={p} quality={quality} />

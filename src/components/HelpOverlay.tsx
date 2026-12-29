@@ -1,3 +1,4 @@
+// Keyboard shortcut reference.
 import { X } from 'lucide-react';
 import { useViewStore } from '../state/viewStore';
 
@@ -35,11 +36,20 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     ],
   },
   {
-    title: '3D walkthrough',
+    title: 'Editing in 3D',
     rows: [
-      ['Click', 'Lock pointer (look around)'],
-      ['W A S D', 'Move'],
-      ['Esc', 'Release pointer'],
+      ['Click', 'Select furniture, a wall side or a floor'],
+      ['Drag selected item', 'Move it (Alt: no snapping)'],
+      ['Drag the ring', 'Turn it (Shift: 1° steps)'],
+      ['Arrow keys', 'Nudge 5 cm (Shift: 1 cm)'],
+    ],
+  },
+  {
+    title: 'Walking in 3D',
+    rows: [
+      ['Click', 'Look around'],
+      ['W A S D', 'Walk'],
+      ['Esc', 'Release the pointer'],
     ],
   },
 ];
@@ -56,23 +66,23 @@ export function HelpOverlay() {
       <div
         data-testid="help-overlay"
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-5 shadow-2xl dark:bg-neutral-800"
+        className="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-panel p-6 shadow-2xl"
       >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Keyboard shortcuts</h2>
-          <button data-testid="help-close" onClick={() => setHelp(false)} className="rounded p-1 hover:bg-neutral-200 dark:hover:bg-neutral-700">
+          <h2 className="text-base font-semibold">Keyboard shortcuts</h2>
+          <button data-testid="help-close" aria-label="Close" onClick={() => setHelp(false)} className="rounded p-1 hover:bg-hover">
             <X size={18} />
           </button>
         </div>
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           {GROUPS.map((g) => (
             <div key={g.title}>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">{g.title}</h3>
+              <h3 className="mb-2 font-semibold">{g.title}</h3>
               <ul className="flex flex-col gap-1.5">
                 {g.rows.map(([key, desc]) => (
-                  <li key={key} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-neutral-600 dark:text-neutral-300">{desc}</span>
-                    <kbd className="rounded border border-neutral-300 bg-neutral-100 px-1.5 py-0.5 font-mono text-xs dark:border-neutral-600 dark:bg-neutral-700">
+                  <li key={key} className="flex items-center justify-between gap-3 text-[13px]">
+                    <span className="text-muted">{desc}</span>
+                    <kbd className="whitespace-nowrap rounded border border-line bg-field px-1.5 py-0.5 text-xs">
                       {key}
                     </kbd>
                   </li>

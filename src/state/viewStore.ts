@@ -48,7 +48,7 @@ export const useViewStore = create<ViewStore>()((set) => ({
   mode: 'design',
   activeFloorId: null,
   twoD: { panX: 0, panY: 0, zoom: DEFAULT_ZOOM },
-  threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: false },
+  threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: true },
   notesPanelOpen: false,
   helpOpen: false,
 
@@ -57,7 +57,7 @@ export const useViewStore = create<ViewStore>()((set) => ({
       mode: 'design',
       activeFloorId: p.building.floors[0]?.id ?? null,
       twoD: { panX: 0, panY: 0, zoom: DEFAULT_ZOOM },
-      threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: false },
+      threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: true },
     }),
   setMode: (m) => set({ mode: m }),
   setActiveFloor: (id) => set({ activeFloorId: id }),

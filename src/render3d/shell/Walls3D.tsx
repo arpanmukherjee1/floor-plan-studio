@@ -5,8 +5,8 @@ import { normalize, sub } from '../../geometry/vec';
 import { wallAngle, wallConnections, wallLength } from '../../geometry/walls';
 import { DEFAULT_WALL_MATERIAL_ID, findMaterial } from '../../catalog/materials';
 import type { Floor, MaterialDef, Quality } from '../../types/model';
-import { metricBoxUV } from '../materials';
-import { ColorMaterial, SurfaceMaterial } from '../materials3d';
+import { getMaterial, metricBoxUV } from '../materials';
+import { ColorMaterial } from '../materials3d';
 
 const BASEBOARD_COLOR = '#e7e2d7'; // painted skirting trim
 const BASEBOARD_H = 0.09;
@@ -21,7 +21,6 @@ export const Walls3D = memo(function Walls3D({
   quality: Quality;
 }) {
   const conn = useMemo(() => wallConnections(floor.walls), [floor.walls]);
-  const wallMat = findMaterial(materials, DEFAULT_WALL_MATERIAL_ID);
 
   return (
     <group>
@@ -35,6 +34,9 @@ export const Walls3D = memo(function Walls3D({
         const ops = floor.openings
           .filter((o) => o.hostWallId === w.id)
           .map((o) => ({ offset: o.offset, width: o.width, height: o.height, sillHeight: o.sillHeight }));
+        const side = (id?: string) => findMaterial(materials, id ?? DEFAULT_WALL_MATERIAL_ID);
+        // box face order: ends, top, bottom, +z (left side), -z (right side)
+        const faces = [undefined, undefined, undefined, undefined, w.leftMaterialId, w.rightMaterialId].map(side);
         const boxes = splitWallIntoBoxes(len, w.height, ops, flags.start ? ext : 0, flags.end ? ext : 0);
         return boxes.map((b, i) => {
           const along = (b.along0 + b.along1) / 2;
@@ -46,7 +48,7 @@ export const Walls3D = memo(function Walls3D({
           // A baseboard runs along any segment that meets the floor (under windows, not across doors).
           const touchesFloor = b.y0 < 0.01 && quality === 'realistic';
           return (
-            <group key={`${w.id}-${i}`}>
+            <group key={`${w.id}-${i}`} userData={{ ref: { type: 'wall', id: w.id } }}>
               <mesh
                 position={[cx, floor.elevation + (b.y0 + b.y1) / 2, cz]}
                 rotation={[0, -theta, 0]}
@@ -54,7 +56,9 @@ export const Walls3D = memo(function Walls3D({
                 receiveShadow
               >
                 <primitive object={metricBoxUV(new BoxGeometry(boxLen, bh, w.thickness))} attach="geometry" />
-                <SurfaceMaterial def={wallMat} quality={quality} />
+                {faces.map((def, k) => (
+                  <primitive key={k} object={getMaterial(def, quality)} attach={`material-${k}`} />
+                ))}
               </mesh>
               {touchesFloor && (
                 <mesh

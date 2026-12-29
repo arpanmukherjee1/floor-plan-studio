@@ -1,71 +1,32 @@
-import { Group, Line, Rect } from 'react-konva';
+import { Group, Path, Rect } from 'react-konva';
 import type Konva from 'konva';
+import { findMaterial } from '../../catalog/materials';
+import { getCatalogItem } from '../../catalog/registry';
+import { itemSlots } from '../../render3d/edit/finishes';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
-import { getCatalogItem } from '../../catalog/registry';
-import { itemDims } from '../../catalog/builders';
-import { findMaterial } from '../../catalog/materials';
-import { customObjectSize } from '../../objects/bounds';
-import type { CatalogCategory, CustomObject, MaterialDef, PlacedItem } from '../../types/model';
-import { useCanvasColors } from '../colors';
+import type { CustomObject, MaterialDef, PlacedItem } from '../../types/model';
+import { mix, useCanvasColors } from '../colors';
+import { itemFootprint } from '../itemFootprint';
+import { itemSymbol, symbolLayer } from '../symbols/itemSymbol';
 
-const CAT_COLOR: Record<CatalogCategory, string> = {
-  seating: '#7c9cbf',
-  tables: '#b08968',
-  beds: '#9b8bbf',
-  storage: '#8a8f98',
-  kitchen: '#7fa99b',
-  appliances: '#9aa0a6',
-  bathroom: '#86c5da',
-  dining: '#c0966b',
-  office: '#8aa1b1',
-  lighting: '#d9b46a',
-  outdoor: '#7faE7f',
-  decor: '#9ec4a0',
-  structural: '#888888',
-  electronics: '#3f4650',
-  garden: '#6f9a5b',
-};
-
-function footprintOf(
-  item: PlacedItem,
-  uploaded: { id: string; footprint?: { w: number; d: number } }[],
-  customs: CustomObject[],
-) {
-  const src = item.source;
-  if (src.kind === 'catalog') {
-    const def = getCatalogItem(src.catalogItemId);
-    if (def) return itemDims(def, item);
-    return { w: 0.6, d: 0.6 };
-  }
-  if (src.kind === 'custom') return customObjectSize(customs.find((c) => c.id === src.customObjectId));
-  const a = uploaded.find((u) => u.id === src.assetId);
-  return a?.footprint ?? { w: 0.6, d: 0.6 };
+/** The colour an item reads as: its main material, quietened so linework stays legible. */
+function tintOf(item: PlacedItem, materials: MaterialDef[], customs: CustomObject[]): string {
+  const slot = itemSlots(item, customs)[0];
+  return findMaterial(materials, slot?.materialId)?.flatColor ?? '#a9adb3';
 }
 
-function colorOf(item: PlacedItem, materials: MaterialDef[]): string {
-  if (item.source.kind === 'catalog') {
-    const def = getCatalogItem(item.source.catalogItemId);
-    if (def) {
-      const matId = item.materialOverrides?.body ?? def.defaultMaterials?.body;
-      const mat = findMaterial(materials, matId);
-      if (mat) return mat.flatColor;
-      return CAT_COLOR[def.category];
-    }
-  }
-  return '#8aa1b1';
-}
-
-/** Placed furniture as footprint rectangles; draggable (move, grid-snapped) and selectable. */
+/** Placed furniture as plan symbols; draggable (grid-snapped) and selectable. */
 export function ItemsLayer() {
   const activeFloorId = useViewStore((s) => s.activeFloorId);
   const zoom = useViewStore((s) => s.twoD.zoom);
   const floor = useProjectStore((s) => getFloor(s.doc, activeFloorId));
-  const uploaded = useProjectStore((s) => s.doc.uploadedAssets);
-  const customs = useProjectStore((s) => s.doc.customObjects);
+  const uploadedAssets = useProjectStore((s) => s.doc.uploadedAssets);
+  const customObjects = useProjectStore((s) => s.doc.customObjects);
   const materials = useProjectStore((s) => s.doc.materials);
   const selection = useSelectionStore((s) => s.selection);
+  const tool = useSelectionStore((s) => s.tool);
   const colors = useCanvasColors();
 
   if (!floor) return null;
@@ -97,15 +58,16 @@ export function ItemsLayer() {
     });
   };
 
-  const tool = useSelectionStore.getState().tool;
+  const defOf = (it: PlacedItem) => (it.source.kind === 'catalog' ? getCatalogItem(it.source.catalogItemId) : undefined);
+  const ordered = [...floor.items].sort((a, b) => symbolLayer(defOf(a)) - symbolLayer(defOf(b)));
 
   return (
     <>
-      {floor.items.map((it) => {
-        const fp = footprintOf(it, uploaded, customs);
-        const w = fp.w * it.transform.scale.x;
-        const d = fp.d * it.transform.scale.z;
+      {ordered.map((it) => {
+        const { w, d } = itemFootprint(it, { uploadedAssets, customObjects });
         const sel = selectedIds.has(it.id);
+        const tint = tintOf(it, materials, customObjects);
+        const fills = { body: mix(tint, colors.bg, 0.5), light: mix(tint, colors.bg, 0.72) };
         return (
           <Group
             key={it.id}
@@ -114,29 +76,36 @@ export function ItemsLayer() {
             rotation={(it.transform.rotationY * 180) / Math.PI}
             draggable={tool === 'select' && !it.locked}
             onClick={(e) => onClick(e, it.id)}
+            onTap={(e) => onClick(e as unknown as Konva.KonvaEventObject<MouseEvent>, it.id)}
             onDragStart={() => onDragStart(it.id)}
             onDragEnd={(e) => onDragEnd(e, it)}
           >
-            <Rect
-              x={-w / 2}
-              y={-d / 2}
-              width={w}
-              height={d}
-              cornerRadius={Math.min(w, d) * 0.08}
-              fill={colorOf(it, materials)}
-              opacity={0.92}
-              stroke={sel ? colors.wallSelected : colors.wallStroke}
-              strokeWidth={(sel ? 2 : 1) / zoom}
-              perfectDrawEnabled={false}
-            />
-            {/* back edge: furniture faces local +Z (plan +y) */}
-            <Line
-              points={[-w / 2, -d / 2, w / 2, -d / 2]}
-              stroke={sel ? colors.wallSelected : '#ffffff'}
-              strokeWidth={2 / zoom}
-              opacity={0.7}
-              listening={false}
-            />
+            {/* grab area: some symbols are mostly gaps */}
+            <Rect x={-w / 2} y={-d / 2} width={w} height={d} fill="transparent" />
+            {itemSymbol(defOf(it), w, d).map((m, i) => (
+              <Path
+                key={i}
+                data={m.d}
+                fill={m.fill && fills[m.fill]}
+                stroke={sel ? colors.wallSelected : colors.symbol}
+                strokeWidth={(sel ? 1.6 : 1) / zoom}
+                dash={m.dash ? [5 / zoom, 4 / zoom] : undefined}
+                perfectDrawEnabled={false}
+                listening={false}
+              />
+            ))}
+            {sel && (
+              <Rect
+                x={-w / 2 - 4 / zoom}
+                y={-d / 2 - 4 / zoom}
+                width={w + 8 / zoom}
+                height={d + 8 / zoom}
+                cornerRadius={3 / zoom}
+                stroke={colors.wallSelected}
+                strokeWidth={1.25 / zoom}
+                listening={false}
+              />
+            )}
           </Group>
         );
       })}

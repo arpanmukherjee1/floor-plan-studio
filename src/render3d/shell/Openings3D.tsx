@@ -25,7 +25,7 @@ export function Openings3D({ floor, materials, quality }: { floor: Floor; materi
         const hw = o.width / 2;
         const hh = o.height / 2;
         return (
-          <group key={o.id} position={[c.x, cy, c.y]} rotation={[0, -theta, 0]}>
+          <group key={o.id} userData={{ ref: { type: 'opening', id: o.id } }} position={[c.x, cy, c.y]} rotation={[0, -theta, 0]}>
             {/* glass */}
             <mesh>
               <boxGeometry args={[o.width, o.height, 0.02]} />

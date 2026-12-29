@@ -1,6 +1,31 @@
-import type { ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
+import type { Group } from 'three';
+import { useProjectStore } from '../../state/projectStore';
+import { useViewStore } from '../../state/viewStore';
+import { Cutaway } from './Cutaway';
+import { useEditStore } from './editStore';
+import { EditTools } from './EditTools';
 
-/** Wraps the pickable scene. Finds what was clicked through `userData.ref` / `userData.surface`. */
+/**
+ * Wraps the pickable scene. Objects take part by carrying `userData.ref` ({type,id}) and, on walls and
+ * rooms, `userData.surface`. Editing works in the live orbit view; walking and photo mode only look.
+ */
 export function EditLayer({ children }: { children: ReactNode }) {
-  return <group>{children}</group>;
+  const root = useRef<Group>(null);
+  const { cameraMode, render, editing, showRoof, showAllFloors } = useViewStore((s) => s.threeD);
+  const activeFloorId = useViewStore((s) => s.activeFloorId);
+  const allFloors = useProjectStore((s) => s.doc.building.floors);
+  const cutaway = useEditStore((s) => s.cutaway);
+  const floors = useMemo(
+    () => (showAllFloors ? allFloors : allFloors.filter((f) => f.id === activeFloorId)),
+    [allFloors, showAllFloors, activeFloorId],
+  );
+  const orbiting = cameraMode === 'orbit' && render === 'live';
+  return (
+    <>
+      <group ref={root}>{children}</group>
+      {orbiting && cutaway && !showRoof && <Cutaway root={root} floors={floors} />}
+      {orbiting && editing && <EditTools root={root} />}
+    </>
+  );
 }
