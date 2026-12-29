@@ -38,7 +38,14 @@ let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width, height } });
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
-  page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text().slice(0, 400)));
+  const seen = new Set(); // GPU errors repeat every frame
+  page.on('console', (m) => {
+    const text = m.text().slice(0, 400);
+    const kind = text.replace(/\d+/g, '#');
+    if (m.type() !== 'error' || seen.has(kind) || seen.size > 20) return;
+    seen.add(kind);
+    console.log('CONSOLE', text);
+  });
   await page.goto(`${base}/?e2e=1`);
   const call = (name, ...a) => page.evaluate(([n, x]) => window.__floorplan.call(n, ...x), [name, a]);
   await page.waitForFunction(() => window.__floorplan?.handlers.getState && window.__floorplan.call('getState').bootstrapped);

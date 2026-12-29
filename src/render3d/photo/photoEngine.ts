@@ -28,6 +28,14 @@ const FILM_HEIGHT = 24; // mm
 /** The device exists but could not be opened; three.js fell back to WebGL, which can't path trace. */
 export class NoWebGPU extends Error {}
 
+/** A furnished house needs bigger buffers than WebGPU grants by default (128 MB); ask for all this GPU allows. */
+async function bufferLimits(): Promise<Record<string, number>> {
+  const gpu = (navigator as { gpu?: { requestAdapter: (o: object) => Promise<{ limits: Record<string, number> } | null> } }).gpu;
+  const limits = (await gpu?.requestAdapter({ powerPreference: 'high-performance' }))?.limits;
+  if (!limits) return {};
+  return { maxStorageBufferBindingSize: limits.maxStorageBufferBindingSize, maxBufferSize: limits.maxBufferSize };
+}
+
 export class PhotoEngine {
   private camera = new PhysicalCamera();
   private built: ReturnType<typeof buildPhotoScene> | null = null;
@@ -67,7 +75,7 @@ export class PhotoEngine {
     onProgress: (stage: PhotoStage, samples: number) => void,
     onLost: (message: string) => void,
   ): Promise<PhotoEngine> {
-    const renderer = new WebGPURenderer({ canvas, antialias: false, trackTimestamp: true, powerPreference: 'high-performance' });
+    const renderer = new WebGPURenderer({ canvas, antialias: false, trackTimestamp: true, powerPreference: 'high-performance', requiredLimits: await bufferLimits() });
     await renderer.init();
     renderer.setPixelRatio(1);
     renderer.toneMapping = ACESFilmicToneMapping;
