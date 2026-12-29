@@ -125,6 +125,11 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       return;
     }
 
+    if (!lightingState.compiled) {
+      cameraBridge.ready = false;
+      return;
+    }
+
     // exposure eases like an eye adapting, or jumps after a camera cut
     const { current, target } = lightingState;
     const exposure = target.exposure * 2 ** useLightingStore.getState().exposure;

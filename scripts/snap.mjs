@@ -1,7 +1,7 @@
 // Screenshot the real app on the real GPU. Used for every visual review.
 //
 //   node scripts/snap.mjs --out shots/a.png --project sample --cam 1,1.6,1:4,1.2,4
-//   --project  sample (default) | path to an exported project .json
+//   --project  sample (default, small test flat) | home (furnished house with garden) | path to an exported project .json
 //   --cam      px,py,pz:tx,ty,tz in world metres; repeat for several shots (…-1.png, …-2.png)
 //   --render   live (default) | photo (path traced)      --samples 60   photo samples per pixel
 //   --mode     walkthrough (default) | design | objects | scan
@@ -43,12 +43,12 @@ try {
   const call = (name, ...a) => page.evaluate(([n, x]) => window.__floorplan.call(n, ...x), [name, a]);
   await page.waitForFunction(() => window.__floorplan?.handlers.getState && window.__floorplan.call('getState').bootstrapped);
   const project = opt('project', 'sample');
-  await call('loadProject', project === 'sample' ? null : JSON.parse(fs.readFileSync(project, 'utf8')));
+  await call('loadProject', project === 'sample' ? null : project === 'home' ? 'home' : JSON.parse(fs.readFileSync(project, 'utf8')));
   await page.waitForTimeout(400); // room auto-detection is debounced
   await call('setMode', opt('mode', 'walkthrough'));
   if (has('roof')) await call('toggleRoof');
   if (opt('eval')) await page.evaluate(opt('eval'));
-  if (!has('ui')) await page.addStyleTag({ content: '[data-ui-overlay]{visibility:hidden!important}' });
+  if (!has('ui')) await page.addStyleTag({ content: '[data-ui-overlay]{visibility:hidden!important}[data-testid=top-bar],[data-testid=right-panel]{display:none!important}' });
   const cams = all('cam');
   const photo = opt('render', 'live') === 'photo';
   fs.mkdirSync(path.dirname(out), { recursive: true });

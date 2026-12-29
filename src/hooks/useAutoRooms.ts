@@ -1,11 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { DEFAULT_CEILING_MATERIAL_ID, DEFAULT_FLOOR_MATERIAL_ID } from '../catalog/materials';
 import { detectRooms, polygonCentroid, type DetectedRoom } from '../geometry/rooms';
 import { dist2 } from '../geometry/vec';
 import { newId } from '../lib/id';
 import { getFloor, useProjectStore } from '../state/projectStore';
-import { useViewStore } from '../state/viewStore';
-import type { Room } from '../types/model';
+import type { Id, Room, Wall } from '../types/model';
 
 const DEBOUNCE_MS = 180;
 const MATCH_TOL2 = 0.6 * 0.6; // carry over a room's name/material if its centroid barely moved
@@ -43,20 +42,23 @@ function reconcile(existing: Room[], detected: DetectedRoom[]): Room[] {
   });
 }
 
-/** Continuously re-detects rooms on the active floor as its walls change (debounced, no history). */
+/** Re-detects the rooms of every floor whose walls changed (debounced, no history). */
 export function useAutoRooms(): void {
-  const activeFloorId = useViewStore((s) => s.activeFloorId);
-  const walls = useProjectStore((s) => getFloor(s.doc, activeFloorId)?.walls);
+  const floors = useProjectStore((s) => s.doc.building.floors);
+  const seen = useRef(new Map<Id, Wall[]>());
 
   useEffect(() => {
-    if (!activeFloorId) return;
+    const changed = floors.filter((f) => seen.current.get(f.id) !== f.walls).map((f) => f.id);
+    if (!changed.length) return;
     const t = setTimeout(() => {
       const st = useProjectStore.getState();
-      const floor = getFloor(st.doc, activeFloorId);
-      if (!floor) return;
-      const detected = detectRooms(floor.walls);
-      st.setAutoRooms(activeFloorId, reconcile(floor.rooms, detected));
+      for (const id of changed) {
+        const floor = getFloor(st.doc, id);
+        if (!floor) continue;
+        seen.current.set(id, floor.walls);
+        st.setAutoRooms(id, reconcile(floor.rooms, detectRooms(floor.walls)));
+      }
     }, DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [activeFloorId, walls]);
+  }, [floors]);
 }

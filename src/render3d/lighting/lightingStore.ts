@@ -32,6 +32,10 @@ export const lightingState = {
   /** Jump to the target instead of easing (after a camera cut). */
   snapExposure: true,
   skyReady: false,
+  /** Shaders are compiled for the final set of lights. Nothing is drawn before, to compile each only once. */
+  compiled: false,
+  /** The view is worth looking at: materials are in and at least direct light is baked. */
+  firstLight: false,
   /** Probes and reflections match what is on screen. */
   baked: false,
   tier: 0 as QualityTier,

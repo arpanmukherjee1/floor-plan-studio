@@ -1,24 +1,50 @@
-import { useState } from 'react';
-import { Html } from '@react-three/drei';
+import { useEffect, useRef, useState } from 'react';
 import { MapPin, Trash2 } from 'lucide-react';
 import { IconButton, ToggleField } from '../components/ui';
 import { useProjectStore } from '../state/projectStore';
 import type { Floor } from '../types/model';
+import { Vector3 } from 'three';
+import { cameraBridge } from './cameras/cameraBridge';
 
 const INPUT = 'w-full rounded-md border border-transparent bg-field px-2 py-1 outline-none focus:border-accent';
 
-/** Pinned notes in the 3D view: a marker at eye height that opens a small editor. */
-export function Notes3D({ floor }: { floor: Floor }) {
+/** Pinned notes over the 3D view: a marker at eye height that opens a small editor. Plain DOM, placed beside the canvas. */
+export function Notes3D({ floors }: { floors: Floor[] }) {
+  return floors.map((f) => <FloorNotes key={f.id} floor={f} />);
+}
+
+function FloorNotes({ floor }: { floor: Floor }) {
+  const layer = useRef<HTMLDivElement>(null);
   const updateNote = useProjectStore((s) => s.updateNote);
   const removeNotes = useProjectStore((s) => s.removeNotes);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!floor.notes.length) return;
+    const p = new Vector3();
+    let frame = 0;
+    const place = () => {
+      frame = requestAnimationFrame(place);
+      const camera = cameraBridge.live?.camera;
+      const box = layer.current;
+      if (!camera || !box) return;
+      floor.notes.forEach((n, i) => {
+        const pin = box.children[i] as HTMLElement | undefined;
+        if (!pin) return;
+        p.set(n.position.x, floor.elevation + 1.5, n.position.y).project(camera);
+        pin.style.visibility = p.z < 1 ? '' : 'hidden';
+        pin.style.transform = `translate(${((p.x + 1) / 2) * box.clientWidth}px, ${((1 - p.y) / 2) * box.clientHeight}px) translate(-50%, -50%)`;
+      });
+    };
+    place();
+    return () => cancelAnimationFrame(frame);
+  }, [floor.notes, floor.elevation]);
+
   return (
-    <group userData={{ helper: true }}>
+    <div ref={layer} data-ui-overlay className="pointer-events-none absolute inset-0 overflow-hidden">
       {floor.notes.map((n) => (
-        <group key={n.id} position={[n.position.x, floor.elevation + 1.5, n.position.y]}>
-          <Html center zIndexRange={[20, 0]}>
-            <div data-ui-overlay className="relative">
+        <div key={n.id} className="pointer-events-auto absolute left-0 top-0">
+            <div className="relative">
               <button
                 type="button"
                 data-testid={`note3d-${n.id}`}
@@ -55,9 +81,8 @@ export function Notes3D({ floor }: { floor: Floor }) {
                 </div>
               )}
             </div>
-          </Html>
-        </group>
+        </div>
       ))}
-    </group>
+    </div>
   );
 }

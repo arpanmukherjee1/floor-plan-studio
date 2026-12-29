@@ -210,8 +210,7 @@ test('overlapping furniture is flagged while dragging', async ({ page }) => {
   await page.mouse.up();
 });
 
-// Needs a real src/objects/CustomObject3D.tsx (no catalog item hangs on a wall): enable once it draws.
-test.fixme('wall-mounted objects slide along the wall', async ({ page }) => {
+test('wall-mounted objects slide along the wall', async ({ page }) => {
   await openRoom(page);
   const part = {
     id: 'p', name: 'Board', shape: 'box', size: { x: 0.8, y: 0.6, z: 0.05 }, position: { x: 0, y: 0.3, z: 0 }, rotation: { x: 0, y: 0, z: 0 },

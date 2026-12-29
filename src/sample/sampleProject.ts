@@ -23,7 +23,7 @@ function item(catalogItemId: string, x: number, z: number, rotationY = 0): Place
   };
 }
 
-/** A small two-room apartment used for the empty-state "Open sample". */
+/** A small two-room apartment: the fixture of unit, e2e and snapshot tests. The sample users open is showHome.ts. */
 export function createSampleProject(): Project {
   const now = new Date().toISOString();
 

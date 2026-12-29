@@ -28,7 +28,7 @@ export function LightingPanel() {
   return (
     <div
       data-ui-overlay
-      className="absolute bottom-3 right-3 z-10 flex overflow-hidden rounded-md border border-neutral-300 bg-white/90 text-neutral-800 shadow-sm backdrop-blur dark:border-neutral-600 dark:bg-neutral-800/90 dark:text-neutral-100"
+      className="absolute bottom-3 right-3 z-10 flex max-md:bottom-16 overflow-hidden rounded-md border border-neutral-300 bg-white/90 text-neutral-800 shadow-sm backdrop-blur dark:border-neutral-600 dark:bg-neutral-800/90 dark:text-neutral-100"
     >
       <button data-testid="lighting-open" onClick={() => setPanelOpen(true)} className={button}>
         <SunMedium size={15} /> Light & views

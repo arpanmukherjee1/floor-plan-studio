@@ -7,7 +7,7 @@ async function open(page: Page) {
   await page.goto('/?e2e=1');
   await waitBootstrapped(page);
   await freshProject(page);
-  await page.getByTestId('site-panel-toggle').click();
+  await page.getByTestId('tab-site').click();
 }
 
 /** Clicks each corner, pausing so two clicks never count as a double click. */

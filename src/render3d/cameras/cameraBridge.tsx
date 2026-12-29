@@ -22,6 +22,7 @@ type Orbit = { target?: Vector3; update?: () => void } | null;
 export function CameraBridge() {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
+  const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls) as unknown as Orbit;
   useEffect(() => {
     cameraBridge.set = (p, t) => {
@@ -37,6 +38,7 @@ export function CameraBridge() {
       const target = controls?.target ?? camera.getWorldDirection(new Vector3()).multiplyScalar(3).add(camera.position);
       return { position: camera.position.toArray() as V3, target: target.toArray() as V3 };
     };
+    if (import.meta.env.DEV) (window as never as { __gl: unknown }).__gl = gl;
     cameraBridge.live = { scene, camera: camera as PerspectiveCamera };
     return () => {
       cameraBridge.set = cameraBridge.get = cameraBridge.live = null;

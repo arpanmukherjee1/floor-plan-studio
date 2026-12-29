@@ -1,4 +1,5 @@
-import type { Building, FenceRun, Site, SiteZone, SiteZoneKind, Vec2 } from '../types/model';
+import { doorStyle } from '../geometry/openings';
+import type { Building, FenceRun, Opening, Site, SiteZone, SiteZoneKind, Vec2 } from '../types/model';
 import { closestPointOnSegment, dist, dot, lerp, normalize, sub } from '../geometry/vec';
 import { FENCE_DEFAULTS, ZONE_DEFAULTS } from './constants';
 import { groundOutlines } from './geometry/buildingOutline';
@@ -61,9 +62,11 @@ function frameOf(building: Building): Frame {
 }
 
 /** First door in an outside wall. */
+/** The entrance: an ordinary outside door. Glazed and sliding ones lead to the garden and only count when there is no other. */
 function frontDoor(building: Building, outline: Vec2[]): { at: Vec2; outward: Vec2 } | null {
   const floor = building.floors.find((f) => f.walls.length >= 3);
-  for (const o of floor?.openings ?? []) {
+  const toGarden = (o: Opening) => Number(['sliding', 'glazed'].includes(doorStyle(o)));
+  for (const o of [...(floor?.openings ?? [])].sort((a, b) => toGarden(a) - toGarden(b))) {
     const wall = floor!.walls.find((w) => w.id === o.hostWallId);
     if (o.kind !== 'door' || !wall) continue;
     const at = lerp(wall.start, wall.end, o.offset / (dist(wall.start, wall.end) || 1));

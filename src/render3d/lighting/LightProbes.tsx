@@ -6,7 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useProgress } from '@react-three/drei';
-import { Vector3 } from 'three';
+import { HalfFloatType, Vector3, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
 import type { Floor } from '../../types/model';
 import { cameraBridge } from '../cameras/cameraBridge';
 import { texturesPending } from '../materials/textureLibrary';
@@ -14,6 +14,25 @@ import { lightingState } from './lightingStore';
 import { createBake, disposeBake, ProbeBaker, showReflection, applyBake, type Bake } from './probeBaker';
 import { roomAt } from './roomMap';
 import { sceneSignature } from './sceneSignature';
+
+let compiling = false;
+
+/** Compiles every material at once, in parallel, for the lights and probe grid the scene has now. */
+async function compileOnce(gl: WebGLRenderer, scene: Scene, camera: Camera): Promise<void> {
+  if (compiling) return;
+  compiling = true;
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType }); // like the effects pipeline: linear output
+  const before = gl.getRenderTarget();
+  gl.setRenderTarget(target);
+  const done = gl.compileAsync(scene, camera);
+  gl.setRenderTarget(before);
+  try {
+    await done;
+  } finally {
+    target.dispose();
+    compiling = false;
+  }
+}
 
 const WATCH_EVERY = 0.12; // s between looks for changes
 const SETTLE = 0.35; // s without changes before baking
@@ -23,6 +42,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const run = useRef({
+    programs: false,
     shown: null as Bake | null,
     baker: null as ProbeBaker | null,
     seen: { content: 0, view: 0 },
@@ -37,6 +57,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
 
   useEffect(() => {
     const r = run.current;
+    lightingState.compiled = lightingState.firstLight = r.programs = false;
     gl.shadowMap.autoUpdate = false; // the scene is static between edits: shadows are redrawn on change
     gl.shadowMap.needsUpdate = true;
     return () => {
@@ -87,7 +108,8 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
     const r = run.current;
     if (!r.baker) return;
     r.baker.dispose();
-    disposeBake(r.baker.bake);
+    if (!r.shown && r.baker.usable) r.shown = r.baker.bake; // better than nothing until the next one
+    else disposeBake(r.baker.bake);
     r.baker = null;
   };
 
@@ -114,7 +136,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
     // 2. bake when settled
     const loading = texturesPending() || useProgress.getState().active || !lightingState.skyReady;
     const wanted = `${layoutKey}|${r.seen.content}|${scene.environment?.id}`;
-    if (!r.baker && floor && r.bakedFor !== wanted && !loading && r.sinceChange > SETTLE && !gl.shadowMap.needsUpdate) {
+    if (!r.baker && floor && r.bakedFor !== wanted && !loading && r.sinceChange > SETTLE && (!lightingState.compiled || !gl.shadowMap.needsUpdate)) {
       const bake = createBake(floor, top);
       r.bakedFor = wanted;
       if (bake) r.baker = new ProbeBaker(gl, scene, floor, bake, r.shown);
@@ -123,10 +145,14 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
         r.shown = null;
         lightingState.rooms = new Map();
       }
+      if (!r.programs) void compileOnce(gl, scene, camera).then(() => (r.programs = lightingState.dirty = true));
     }
-    if (r.baker && floor) {
+    // Never draw without a probe grid while one is coming: that would compile every shader a second time.
+    const gridComing = !r.shown && !r.baker && r.bakedFor !== wanted;
+    lightingState.compiled = r.programs && (lightingState.firstLight || !gridComing);
+    if (r.baker && floor && lightingState.compiled && !gl.shadowMap.needsUpdate) {
       const first = !r.shown;
-      if (r.baker.step(first ? 40 : 10)) {
+      if (r.baker.step(!first ? 10 : lightingState.firstLight ? 40 : 120)) {
         const { bake } = r.baker;
         r.baker.dispose();
         r.baker = null;
@@ -140,6 +166,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
         lightingState.dirty = true;
       }
     }
+    if (!lightingState.firstLight && lightingState.compiled && (r.shown || !r.baker || r.baker.usable)) lightingState.firstLight = lightingState.dirty = true;
 
     lightingState.baked = !loading && !r.baker && r.bakedFor === wanted && r.sinceChange > SETTLE;
   });

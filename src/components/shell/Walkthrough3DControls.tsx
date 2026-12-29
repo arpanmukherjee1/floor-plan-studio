@@ -92,5 +92,5 @@ function LoadingVeil() {
 }
 
 export function Hint({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-full bg-neutral-900/75 px-3.5 py-1.5 text-xs text-white shadow">{children}</div>;
+  return <div className="rounded-full bg-neutral-900/75 max-md:hidden px-3.5 py-1.5 text-xs text-white shadow">{children}</div>;
 }

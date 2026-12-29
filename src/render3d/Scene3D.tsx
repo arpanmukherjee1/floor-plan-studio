@@ -68,7 +68,6 @@ export function Scene3D() {
               <BuildingShell floor={f} materials={materials} site={site} quality={quality} showCeiling={covered} />
               <Items3D floor={f} materials={materials} quality={quality} />
               <ScanUnderlay3D floor={f} />
-              <Notes3D floor={f} />
             </group>
           ))}
         </EditLayer>
@@ -81,6 +80,7 @@ export function Scene3D() {
         )}
       </Canvas>
       {cameraMode === 'firstPerson' && <TouchStick />}
+      <Notes3D floors={floors} />
       <LightingPanel />
       <PhotoView />
     </div>

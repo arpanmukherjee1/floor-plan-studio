@@ -8,6 +8,7 @@ import { useViewStore } from '../state/viewStore';
 import { cameraBridge } from '../render3d/cameras/cameraBridge';
 import { migrate } from '../persistence/migrations/migrate';
 import { createSampleProject } from '../sample/sampleProject';
+import { createShowHome } from '../sample/showHome';
 import { fpState } from '../render3d/fpState';
 import type { CameraMode, EditorMode, Quality, Units } from '../types/model';
 import { registerDebug } from './debugApi';
@@ -68,7 +69,7 @@ export function registerDebugHandlers(): void {
   registerDebug('toggleRoof', () => useViewStore.getState().toggleRoof());
   // --- snapshots (scripts/snap.mjs)
   registerDebug('loadProject', (p) => {
-    const project = p ? migrate(p) : createSampleProject();
+    const project = p === 'home' ? createShowHome() : p ? migrate(p) : createSampleProject();
     useProjectStore.getState().loadProject(project);
     useViewStore.getState().init(project);
   });

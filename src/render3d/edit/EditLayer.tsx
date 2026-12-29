@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { useProjectStore } from '../../state/projectStore';
 import { useViewStore } from '../../state/viewStore';
 import { cameraBridge } from '../cameras/cameraBridge';
+import { lightingState } from '../lighting/lightingStore';
 import { Cutaway } from './Cutaway';
 import { useEditStore } from './editStore';
 import { EditTools } from './EditTools';
@@ -33,12 +34,12 @@ export function EditLayer({ children }: { children: ReactNode }) {
   );
 }
 
-/** Surfaces are black until their textures reach the GPU; the 3D controls keep a veil up until then. */
+/** Surfaces are black until their textures reach the GPU; the 3D controls keep a veil up until then. Baked light fades in after. */
 function useReportFirstPicture() {
   const waited = useRef(0);
   const shown = useRef(false);
   useFrame(() => {
-    if (shown.current || !cameraBridge.ready || waited.current++ < 3) return;
+    if (shown.current || !(cameraBridge.ready || lightingState.firstLight) || waited.current++ < 5) return;
     shown.current = true;
     useEditStore.getState().setSceneShown(true);
   });

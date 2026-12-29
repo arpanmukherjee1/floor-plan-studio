@@ -9,9 +9,9 @@ test('empty state offers the sample project', async ({ page }) => {
   await expect(page.getByTestId('empty-state')).toBeVisible();
   await page.getByTestId('open-sample-btn').click();
 
-  expect((await getState(page)).walls).toBe(5);
-  expect((await getState(page)).items).toBe(12);
-  await expect.poll(async () => (await getState(page)).rooms).toBe(2); // auto-detected
+  expect((await getState(page)).walls).toBe(7);
+  expect((await getState(page)).items).toBeGreaterThan(60);
+  await expect.poll(async () => (await getState(page)).rooms).toBe(4); // auto-detected
   await expect(page.getByTestId('empty-state')).toHaveCount(0);
 });
 

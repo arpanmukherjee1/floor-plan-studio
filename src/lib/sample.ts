@@ -1,6 +1,6 @@
 import { createEmptyProject } from './factory';
 import { getRepository } from '../persistence/repo';
-import { createSampleProject } from '../sample/sampleProject';
+import { createShowHome } from '../sample/showHome';
 import { useProjectStore } from '../state/projectStore';
 import { useSelectionStore } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
@@ -15,9 +15,9 @@ function activate(p: Project): void {
   void getRepository().setSetting('lastOpenedProjectId', p.id);
 }
 
-/** Load the sample apartment as the current project (and persist it). */
+/** Load the furnished show home as the current project (and persist it). */
 export function openSampleProject(): void {
-  activate(createSampleProject());
+  activate(createShowHome());
 }
 
 /** Start a fresh, empty project. */
