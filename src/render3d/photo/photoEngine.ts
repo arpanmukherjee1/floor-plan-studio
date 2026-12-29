@@ -186,7 +186,7 @@ export class PhotoEngine {
     return blob;
   }
 
-  private stop(): void {
+  stop(): void {
     this.stopped = true;
     cancelAnimationFrame(this.frame);
   }

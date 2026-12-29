@@ -96,6 +96,8 @@ function PhotoStageView() {
           .setScene(lightingState.target, openSky(useProjectStore.getState().doc.building))
           .catch((e: unknown) => {
             console.error('[photo]', e);
+            window.clearInterval(timer);
+            created.stop(); // or its progress would cover the message
             if (!stopped) set({ stage: 'failed', message: e instanceof Error ? e.message : String(e) });
           })
           .finally(() => (busy = false));
