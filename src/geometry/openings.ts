@@ -1,4 +1,4 @@
-import type { Id, OpeningKind, Vec2, Wall } from '../types/model';
+import type { Id, Opening, OpeningKind, Vec2, Wall } from '../types/model';
 import { closestPointOnSegment, dist2, normalize, perp, sub } from './vec';
 import { wallLength } from './walls';
 
@@ -50,4 +50,18 @@ export function clampOffset(offset: number, width: number, wallLen: number, jamb
   const max = wallLen - half - jamb;
   if (max < min) return wallLen / 2;
   return Math.max(min, Math.min(max, offset));
+}
+
+export type DoorStyle = 'panel' | 'flush' | 'glazed' | 'sliding';
+export type WindowStyle = 'casement' | 'grid' | 'picture';
+
+/** The style an opening is drawn in: the chosen one, or one that suits its size. */
+export function doorStyle(o: Opening): DoorStyle {
+  if (o.style === 'panel' || o.style === 'flush' || o.style === 'glazed' || o.style === 'sliding') return o.style;
+  return o.width >= 1.6 ? 'sliding' : 'panel';
+}
+
+export function windowStyle(o: Opening): WindowStyle {
+  if (o.style === 'casement' || o.style === 'grid' || o.style === 'picture') return o.style;
+  return o.width > 2 || o.height > 1.8 ? 'picture' : 'casement';
 }

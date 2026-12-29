@@ -55,6 +55,7 @@ function prepare(t: Texture, colorSpace: ColorSpace): Texture {
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = colorSpace;
   t.anisotropy = ANISOTROPY;
+  t.userData.mimeType = 'image/jpeg'; // GLTFExporter would write PNG, about ten times larger
   return t;
 }
 

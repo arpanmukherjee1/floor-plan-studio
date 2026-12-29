@@ -1,7 +1,6 @@
 import type { MaterialCategory, Quality } from '../types/model';
 import { getCategoryTexture } from './proceduralTextures';
 
-export { SurfaceMaterial } from './materials';
 
 /** Plain colored material (used by furniture primitives). Optionally self-illuminating (lamp shades). */
 export function ColorMaterial({

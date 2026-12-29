@@ -68,4 +68,11 @@ test('GLB export produces a valid glTF binary', async ({ page }) => {
   const buf = fs.readFileSync(await download.path());
   expect(buf.length).toBeGreaterThan(500);
   expect(buf.subarray(0, 4).toString('ascii')).toBe('glTF');
+
+  // same shell as the live view, one node per wall/room, textures kept as jpeg
+  const gltf = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  const names: string[] = gltf.nodes.map((n: { name?: string }) => n.name ?? '');
+  expect(names.filter((n) => n.startsWith('wall '))).toHaveLength(4);
+  expect(names.filter((n) => n.startsWith('room '))).toHaveLength(1);
+  expect(gltf.images.every((i: { mimeType: string }) => i.mimeType === 'image/jpeg')).toBe(true);
 });
