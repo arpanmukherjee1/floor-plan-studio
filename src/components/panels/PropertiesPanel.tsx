@@ -17,6 +17,7 @@ export function PropertiesPanel() {
 
   if (selection.length !== 1 || !floor) return null;
   const ref = selection[0];
+  if (ref.type === 'zone' || ref.type === 'fence') return null; // edited in site/SitePanel
   const fid = floor.id;
 
   let body: ReactNode = null;

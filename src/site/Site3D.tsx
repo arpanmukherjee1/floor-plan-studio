@@ -1,5 +1,18 @@
+import { useMemo } from 'react';
+import { findMaterial } from '../catalog/materials';
+import { useViewStore } from '../state/viewStore';
 import type { Building, MaterialDef, Quality, Site } from '../types/model';
-import { SurfaceMaterial } from '../render3d/materials';
+import { groundOutlines, topFloor } from './geometry/buildingOutline';
+import { boundsOf, offsetPolygon, orient } from './geometry/polygon';
+import { isLawn } from './constants';
+import { Fences3D } from './fences/Fences3D';
+import { Grass3D } from './ground/Grass3D';
+import { Ground3D } from './ground/Ground3D';
+import { isGrass } from './ground/groundMaterial';
+import { Backdrop3D } from './planting/Backdrop3D';
+import { FloorBands3D, Plinth3D } from './roof/Plinth3D';
+import { Roof3D } from './roof/Roof3D';
+import { Zones3D } from './zones/Zones3D';
 
 export interface Site3DProps {
   site: Site;
@@ -10,12 +23,50 @@ export interface Site3DProps {
   showRoof: boolean;
 }
 
-/** Outdoors in 3D: ground, zones, fences, planting and the roof. */
-export function Site3D({ site, materials, quality }: Site3DProps) {
+/**
+ * Outdoors in 3D: ground, zones, fences, planting and the roof.
+ *
+ * Folder map: geometry/ pure maths (tested) · mesh/ turns outlines into solids · ground/ zones/ fences/
+ * planting/ roof/ the 3D parts · plan2d/ the 2D plan · panel/ the settings · presets.ts gardens ·
+ * siteTools.ts drawing and preset actions.
+ */
+export function Site3D({ site, building, materials, quality, showRoof }: Site3DProps) {
+  const ground = findMaterial(materials, site.groundMaterialId);
+  const outlines = useMemo(() => groundOutlines(building), [building]);
+  // the roof belongs to the top floor, so it only shows together with that floor
+  const topVisible = useViewStore((s) => s.threeD.showAllFloors || s.activeFloorId === topFloor(building)?.id);
+  const allFloors = useViewStore((s) => s.threeD.showAllFloors);
+
+  const center = useMemo(() => {
+    if (!outlines.length) return { x: 0, y: 0 };
+    const b = boundsOf(outlines.flat());
+    return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  }, [outlines]);
+  const grass = useMemo(() => {
+    const zones = site.zones.filter((z) => z.boundary.length > 2);
+    // pools keep grass off their coping as well
+    const hard = zones.filter((z) => !isLawn(z)).map((z) => (z.kind === 'pool' ? offsetPolygon(orient(z.boundary), 0.36) : z.boundary));
+    // streets run far out of the plot; grass blades follow the garden, not them
+    const garden = zones.map((z) => z.boundary).filter((p) => p.every((q) => Math.hypot(q.x - center.x, q.y - center.y) < 45));
+    return { focus: [...outlines, ...garden], blocked: [...outlines, ...hard] };
+  }, [outlines, site.zones, center]);
+  const lawns = useMemo(
+    () => site.zones.filter((z) => isLawn(z) && z.boundary.length > 2 && isGrass(findMaterial(materials, z.materialId))),
+    [site.zones, materials],
+  );
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-      <planeGeometry args={[400, 400]} />
-      <SurfaceMaterial def={materials.find((m) => m.id === site.groundMaterialId)} quality={quality} />
-    </mesh>
+    <group>
+      <Ground3D def={ground} quality={quality} center={center} zones={site.zones} />
+      {quality === 'realistic' && (isGrass(ground) || lawns.length > 0) && (
+        <Grass3D {...grass} zones={lawns} everywhere={isGrass(ground)} />
+      )}
+      <Backdrop3D center={center} quality={quality} />
+      <Zones3D zones={site.zones} materials={materials} quality={quality} />
+      <Fences3D fences={site.fences} materials={materials} quality={quality} />
+      <Plinth3D building={building} quality={quality} />
+      {allFloors && showRoof && <FloorBands3D building={building} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
+      {showRoof && topVisible && <Roof3D site={site} building={building} materials={materials} quality={quality} />}
+    </group>
   );
 }
