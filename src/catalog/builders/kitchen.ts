@@ -1,6 +1,7 @@
 import { barHandle, carcass, front } from './joinery';
 import type { Kit, Spec } from './kit';
-import { box, cylinder, lathe, loft, pipe, ring, slab, slabWithHole } from './shapes';
+import { SphereGeometry } from 'three';
+import { box, cylinder, extrude, lathe, loft, pipe, ring, roundedRect, slab, slabWithHole, taper, turned } from './shapes';
 
 /**
  * Fitted kitchen, 0.9 m worktop height. Slots: body (doors and sides), top, handles; appliances have
@@ -230,6 +231,27 @@ function baseCabinet(kit: Kit, { w, d }: Spec): void {
   counter(kit, { w, d, num: (_, f) => f });
 }
 
-export const kitchenBuilders = {
+/** Two boards leaning on the wall, a crock of wooden spoons and an oil bottle. Slots: body (boards), crock. */
+function chefCorner(kit: Kit, { w, d }: Spec): void {
+  for (const [x, bw, bh, z, lean] of [[-w * 0.2, 0.26, 0.38, 0, 0.13], [-w * 0.08, 0.2, 0.28, 0.035, 0.19]] as const)
+    kit.add('body', extrude(roundedRect(bw, bh, 0.03), 0.018, 0.004), { at: [x, bh / 2 + 0.001, -d / 2 + 0.05 + z], rot: [-lean, 0, 0], grain: 'y' });
+  const cx = w * 0.2;
+  kit.add('crock', lathe([[0, 0], [0.05, 0], [0.054, 0.004], [0.054, 0.14], [0.051, 0.143], [0.048, 0.14], [0.048, 0.01], [0, 0.01]], 40), { at: [cx, 0, 0] });
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7;
+    const [tx, tz] = [Math.cos(a) * 0.075, Math.sin(a) * 0.06];
+    kit.add('body', pipe([[cx - tx * 0.3, 0.015, -tz * 0.3], [cx + tx, 0.27 + i * 0.012, tz]], 0.005, 0.01, 8), { grain: 'y' });
+    kit.add('body', taper(new SphereGeometry(0.024, 16, 12), 0.7), { at: [cx + tx * 1.08, 0.29 + i * 0.012, tz * 1.08] });
+  }
+  kit.add('mat.lacquer.green', turned([[0, 0], [0.028, 0], [0.031, 0.01], [0.031, 0.13], [0.012, 0.19], [0.011, 0.24], [0, 0.241]], 32), { at: [w * 0.41, 0, 0.02] });
+}
+
+/** Wall panel behind a worktop, bottom at the worktop. Slot: body. */
+function splashback(kit: Kit, { w, d, num }: Spec): void {
+  const h = num('height', 0.55);
+  kit.add('body', box(w, h, d, 0.001), { at: [0, h / 2, 0] });
+}
+
+export const kitchenBuilders = { chefCorner, splashback,
   counter, sinkCounter, island, wallCabinet, tallOvenUnit, cooker, hobCounter, hood, fridge, dishwasher, washingMachine, baseCabinet,
 };

@@ -44,5 +44,16 @@ export const KITCHEN = [
     materials: { body: 'mat.lacquer.white', handles: 'mat.metal.chrome' },
     surfaceHeight: 0.85,
   }),
+  built('splashback', 'kitchen', 'Splashback', [2.4, 0.015], {
+    materials: { body: 'mat.stone.marble' },
+    params: [len('width', 'Width', 2.4, 0.4, 5.0), len('height', 'Height', 0.55, 0.1, 1.8)],
+    mount: 'wall',
+    mountHeight: 0.9,
+  }),
+  built('chef.corner', 'kitchen', 'Boards and Utensils', [0.6, 0.22], {
+    builderId: 'chefCorner',
+    materials: { body: 'mat.wood.oakveneer', crock: 'mat.ceramic.white' },
+    mount: 'surface',
+  }),
   built('hood', 'appliances', 'Extractor Hood', [0.6, 0.48], { materials: { body: 'mat.metal.steel' }, params: width(0.6, 0.6, 1.2), mount: 'wall', mountHeight: 1.6 }),
 ];

@@ -58,7 +58,7 @@ export function buildWindow(bin: PartBin, o: Opening, f: OpeningFrame): void {
     const sd = SASH_DEPTH / 2;
     bin.add(material, mouldFrame(glass, beadSection(SASH, sd, sd)), at.clone().multiply(place(0, 0, SASH_STEP)));
     addGlass(bin, glass, SASH_STEP, at);
-    if (f.detail) bin.add(TRIM.gasket, mouldFrame(outer, [[0, d + 0.0008], [0.0025, d + 0.0008]]), at, { castShadow: false });
+    if (f.detail) bin.add('mat.fixed.greyplastic', mouldFrame(outer, [[0, d + 0.0008], [0.004, d + 0.0008]]), at, { castShadow: false });
     if (style === 'grid') addGlazingBars(bin, glass, material, at);
     if (f.detail) {
       // Pairs lock where they meet; a single sash locks opposite its hinges.

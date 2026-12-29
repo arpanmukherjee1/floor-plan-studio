@@ -66,7 +66,7 @@ try {
       await call('setCamera', p, t);
     }
     if (opt('mode', 'walkthrough') === 'walkthrough') {
-      await page.waitForFunction(() => window.__floorplan.call('sceneReady'), null, { timeout: 60_000 });
+      await page.waitForFunction(() => window.__floorplan.call('sceneReady'), null, { timeout: 180_000 });
       await page.waitForTimeout(600);
       if (photo) {
         await call('setRender', 'photo');

@@ -68,20 +68,24 @@ function addHungLeaves(
 ): void {
   const span = clear.x1 - clear.x0;
   const pair = span > DOUBLE_FROM;
-  const w = span / (pair ? 2 : 1) - 2 * GAP;
+  const gap = external ? 0.001 : GAP; // front doors seal
+  const w = span / (pair ? 2 : 1) - 2 * gap;
   const lift = f.outside ? 0.014 : 0.007; // clear of the threshold
-  const h = clear.y1 - GAP - lift;
-  const depth = f.wallDepth / 2;
+  const h = clear.y1 - gap - lift;
+  // Where the face on the opening side hangs. Inside doors are flush with the wall; front doors stand on the
+  // wall's centre line, where indoor light ends and daylight begins.
+  const faceZ = external ? f.outside * (swing === f.outside ? 0.03 : 0.03 - LEAF_DEPTH) : swing * (f.wallDepth / 2);
   // Front doors rest shut, so elevations look right; inside doors stand open.
   const angle = external ? 0 : INTERIOR_ANGLE;
   const hinges: (1 | -1)[] = pair ? [-1, 1] : [o.flipHinge ? 1 : -1];
 
   if (f.detail) {
     // Stop bead the leaf closes against
-    const back = swing * (depth - LEAF_DEPTH - 0.002);
+    const back = faceZ - swing * (LEAF_DEPTH + 0.002);
     const [z0, z1] = [Math.min(back, back - swing * 0.03), Math.max(back, back - swing * 0.03)];
-    if (Math.abs(back - swing * 0.03) <= depth)
-      bin.add(TRIM.paint, mouldFrame({ x0: clear.x0 + 0.012, x1: clear.x1 - 0.012, y0: 0, y1: clear.y1 - 0.012 }, barSection(0.012, z0, z1, 0.002), true));
+    if (Math.abs(back - swing * 0.03) <= f.wallDepth / 2)
+      // Front doors close on a dark seal: a pale one would shine through the gap like daylight.
+      bin.add(external ? TRIM.gasket : TRIM.paint, mouldFrame({ x0: clear.x0 + 0.012, x1: clear.x1 - 0.012, y0: 0, y1: clear.y1 - 0.012 }, barSection(0.012, z0, z1, 0.002), true));
   }
 
   for (const hinge of hinges) {
@@ -94,10 +98,10 @@ function addHungLeaves(
     }
     const theta = hinge < 0 ? swing * angle : Math.PI - swing * angle;
     const px = hinge * (span / 2);
-    const pz = swing * depth;
-    const hang = place(px, lift, pz, -theta).multiply(place(GAP + w / 2, 0, body * (LEAF_DEPTH / 2)));
+    const pz = faceZ;
+    const hang = place(px, lift, pz, -theta).multiply(place(gap + w / 2, 0, body * (LEAF_DEPTH / 2)));
     bin.addAll(leaf, hang);
-    if (f.detail) addHinges(bin, px - hinge * GAP, pz + swing * 0.004, h);
+    if (f.detail) addHinges(bin, px - hinge * gap, pz + swing * 0.004, h);
   }
 }
 

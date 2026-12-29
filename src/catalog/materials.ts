@@ -21,16 +21,17 @@ export const BUILTIN_MATERIALS: MaterialDef[] = [
   tex('mat.wood.herringbone', 'Herringbone Parquet', 'wood', 'herringbone_parquet', 1.6, '#a8794c', 0.55),
   tex('mat.wood.rustic', 'Rustic Boards', 'wood', 'wood_floor', 2.0, '#8b623c', 0.65),
   // wood veneers (furniture, doors, joinery)
-  veneer('mat.wood.oakveneer', 'Oak Veneer', 'oak_veneer_01', '#b98f63', 90),
+  veneer('mat.wood.oakveneer', 'Oak Veneer', 'oak_veneer_01', '#b8976f', 90),
   veneer('mat.wood.walnut', 'Walnut', 'walnut_veneer', '#6d4830', 90),
   veneer('mat.wood.maple', 'Maple', 'white_maple_veneer', '#d8bd95'),
   veneer('mat.wood.black', 'Black Oak', 'black_oak_veneer', '#2e2a27'),
   tinted('mat.wood.deck', 'Timber Decking', 'wood', 'wood_floor_deck', 2.0, '#8a6344', 0.8),
   // tile and stone
   tex('mat.tile.white', 'White Metro Tile', 'tile', 'metro_white', 1.2, '#eceae6', 0.2),
+  tinted('mat.tile.sage', 'Sage Metro Tile', 'tile', 'metro_white', 1.2, '#8b9f8c', 0.2),
   tex('mat.tile.square', 'White Square Tile', 'tile', 'square_white', 1.0, '#e6e4df', 0.2),
   tex('mat.tile.slate', 'Large Grey Tile', 'tile', 'large_grey_tiles', 2.4, '#54595f', 0.4),
-  tex('mat.tile.terrazzo', 'Terrazzo', 'tile', 'terrazzo_white', 1.2, '#cfc9bf', 0.35),
+  tex('mat.tile.terrazzo', 'Terrazzo', 'tile', 'terrazzo_white', 0.8, '#cfc9bf', 0.35),
   tex('mat.tile.marble', 'Marble Tile', 'tile', 'marble_tile_white', 1.2, '#dcdcda', 0.2),
   tex('mat.tile.mosaic', 'Stone Mosaic', 'tile', 'marble_tiles', 1.0, '#a59b8b', 0.5),
   tex('mat.tile.terracotta', 'Terracotta Tile', 'tile', 'terrazzo_tiles', 1.6, '#8c6450', 0.6),
@@ -58,7 +59,7 @@ export const BUILTIN_MATERIALS: MaterialDef[] = [
   // upholstery: photo weave, tinted
   fabric('mat.fabric.gray', 'Gray Linen', 'rough_linen', '#8b8f94'),
   fabric('mat.fabric.blue', 'Blue Wool', 'poly_wool_herringbone', '#3f5f82'),
-  fabric('mat.fabric.cream', 'Cream Bouclé', 'curly_teddy_natural', '#dfd5c3', 0.35),
+  fabric('mat.fabric.cream', 'Cream Bouclé', 'curly_teddy_natural', '#dfd5c3', 0.4),
   fabric('mat.fabric.charcoal', 'Charcoal Linen', 'rough_linen', '#45484d'),
   fabric('mat.fabric.velvet', 'Emerald Velvet', 'velour_velvet', '#2f6b55'),
   fabric('mat.fabric.teddy', 'Teddy Fleece', 'curly_teddy_natural', '#c9b08c', 0.6),
@@ -83,9 +84,10 @@ export const BUILTIN_MATERIALS: MaterialDef[] = [
   // glass and water
   glass('mat.glass.clear', 'Clear Glass', '#ffffff', 0.18),
   glass('mat.glass.smoked', 'Smoked Glass', '#4c4a48', 0.45),
-  glass('mat.water.pool', 'Pool Water', '#5fb7c4', 0.6),
+  glass('mat.water.pool', 'Pool Water', '#5fb7c4', 0.6, 0.9),
   // plant
   m('mat.plant.green', 'Foliage', 'plant', '#4b7f52', 0.8, 0),
+  m('mat.plant.eucalyptus', 'Eucalyptus', 'plant', '#6f8571', 0.75, 0),
 ];
 
 function m(
@@ -118,7 +120,7 @@ function tex(
 /** Wall paint: chosen colour, plaster relief from the photo set. */
 function paint(id: string, name: string, color: string): MaterialDef {
   const d = tex(id, name, 'paint', 'painted_plaster_wall', 2.0, color, 0.85);
-  d.pbr = { ...d.pbr!, tint: true, normalScale: 0.35 };
+  d.pbr = { ...d.pbr!, tint: true, normalScale: 0.6 };
   return d;
 }
 
@@ -144,9 +146,9 @@ function veneer(id: string, name: string, textureSet: string, color: string, rot
   return d;
 }
 
-function fabric(id: string, name: string, textureSet: string, color: string, tile = 0.5): MaterialDef {
+function fabric(id: string, name: string, textureSet: string, color: string, tile = 0.8): MaterialDef {
   const d = tinted(id, name, 'fabric', textureSet, tile, color, 0.95);
-  d.pbr = { ...d.pbr!, sheen: 0.15, normalScale: 1.6 };
+  d.pbr = { ...d.pbr!, sheen: 0.3, normalScale: textureSet === 'curly_teddy_natural' ? 1.2 : 2.5 };
   return d;
 }
 
@@ -163,9 +165,16 @@ function glow(id: string, name: string, color: string, intensity: number): Mater
   return d;
 }
 
-function glass(id: string, name: string, color: string, opacity: number): MaterialDef {
+/** Cloth with a lamp behind it: the weave shows in the light. */
+function litShade(id: string, name: string, color: string, intensity: number): MaterialDef {
+  const d = fabric(id, name, 'rough_linen', color, 0.5);
+  d.pbr = { ...d.pbr!, emissive: color, emissiveIntensity: intensity };
+  return d;
+}
+
+function glass(id: string, name: string, color: string, opacity: number, transmission = 1): MaterialDef {
   const d = m(id, name, 'glass', color, 0.03, 0);
-  d.pbr = { ...d.pbr!, transmission: 1 };
+  d.pbr = { ...d.pbr!, transmission };
   return { ...d, transparent: true, opacity };
 }
 
@@ -174,16 +183,17 @@ function glass(id: string, name: string, color: string, opacity: number): Materi
  * they are left out of the palette the user picks from.
  */
 const FIXED_MATERIALS: MaterialDef[] = [
-  glow('mat.fixed.bulb', 'Bulb', '#ffd9a3', 6),
-  glow('mat.fixed.shadeinner', 'Lit Shade Lining', '#ffe3bd', 1.1),
-  glow('mat.fixed.lampshade', 'Lit Linen Shade', '#ffe6c4', 0.75),
-  glow('mat.fixed.opal', 'Lit Opal Glass', '#fff0d8', 1.4),
+  glow('mat.fixed.bulb', 'Bulb', '#ffd9a3', 4),
+  glow('mat.fixed.shadeinner', 'Lit Shade Lining', '#ffd9a8', 0.7),
+  litShade('mat.fixed.lampshade', 'Lit Linen Shade', '#ffdcb0', 0.35),
+  glow('mat.fixed.opal', 'Lit Opal Glass', '#ffe9cb', 0.5),
   glow('mat.fixed.led', 'LED Strip', '#fff3df', 4),
   m('mat.fixed.mirror', 'Mirror', 'glass', '#f2f5f5', 0.015, 1),
   gloss('mat.fixed.screen', 'Screen', '#08090b', 0.08),
   gloss('mat.fixed.darkglass', 'Appliance Glass', '#0d0e10', 0.06),
   m('mat.fixed.rubber', 'Black Rubber', 'other', '#1a1b1c', 0.75, 0),
   m('mat.fixed.greyplastic', 'Grey Plastic', 'other', '#6f7276', 0.5, 0),
+  m('mat.fixed.lemon', 'Lemon', 'other', '#e3b92f', 0.5, 0),
   m('mat.fixed.paper', 'Paper', 'other', '#f2ecdf', 0.95, 0),
   m('mat.fixed.wax', 'Wax', 'other', '#f0e8d8', 0.5, 0),
   tinted('mat.fixed.soil', 'Soil', 'stone', 'gravel_floor_02', 0.6, '#3b2c21', 1),

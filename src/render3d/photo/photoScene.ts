@@ -158,7 +158,8 @@ function convertMaterial(m: Material, balance: Balance): Material {
     const clear = (1 - g.opacity) ** (water ? 2 : 1);
     // thickness 0 = thin pane: no refraction offset, no caustics to wait for
     return new MeshPhysicalMaterial({
-      color: g.color.clone().lerp(new Color('#ffffff'), clear),
+      // the live pane is darkened to blend; its true tint is kept aside
+      color: new Color(g.userData.glassColor ?? g.color).lerp(new Color('#ffffff'), clear),
       transmission: 1,
       roughness: 0,
       ior: water ? 1.33 : 1.5,

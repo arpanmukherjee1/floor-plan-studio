@@ -23,6 +23,13 @@ describe('exposure', () => {
     expect(b * 0.25).toBeLessThan(r * 0.5); // still warm
   });
 
+  it('does not take a painted wall for coloured light', () => {
+    const green = [0.12, 0.2, 0.12, 1];
+    const white = [0.6, 0.6, 0.6, 1];
+    const px = new Float32Array(400).map((_, i) => (i < 200 ? green : white)[i % 4]);
+    for (const gain of meterRoom(px).balance) expect(gain).toBeCloseTo(1, 1);
+  });
+
   it('opens up at dusk without burning out the sky', () => {
     const dusk = sunState(18, 0, 'sunset');
     expect(outdoorExposure(dusk)).toBeGreaterThan(outdoorExposure(sunState(12, 0, 'day')));

@@ -2,7 +2,7 @@
  * Runs the WebGPU path tracer on a canvas. Loaded on demand by PhotoView; knows nothing about React.
  * Follows the live camera, restarts when the camera or scene changes, and reports progress.
  */
-import { ACESFilmicToneMapping, InstancedMesh, Mesh, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture } from 'three';
+import { InstancedMesh, Mesh, Raycaster, Vector2, Vector3, type PerspectiveCamera, type Scene, type Texture } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { WebGPUPathTracer, type OIDNDenoiser } from 'three-gpu-pathtracer/webgpu';
 import { PhysicalCamera } from 'three-gpu-pathtracer/src/objects/PhysicalCamera.js';
@@ -15,6 +15,7 @@ import { aimAtWindows } from './lightSampling';
 import type { OpenSky } from './openSky';
 import { PhotoDenoiser } from './photoDenoiser';
 import { buildPhotoScene } from './photoScene';
+import { setFilmTone } from './filmTone';
 import type { PhotoStage } from './photoStore';
 
 export interface PhotoOptions {
@@ -90,7 +91,7 @@ export class PhotoEngine {
     const renderer = new WebGPURenderer({ canvas, antialias: false, trackTimestamp: true, powerPreference: 'high-performance', requiredLimits: await bufferLimits() });
     await renderer.init();
     renderer.setPixelRatio(1);
-    renderer.toneMapping = ACESFilmicToneMapping;
+    setFilmTone(renderer);
     if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
       renderer.dispose();
       throw new NoWebGPU();

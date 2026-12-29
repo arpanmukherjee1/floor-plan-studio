@@ -226,7 +226,8 @@ export class ProbeBaker {
       gl.readRenderTargetPixels(this.meterTarget, 0, 0, METER_SIZE, METER_SIZE, face, i);
       all.set(face, i * face.length);
     }
-    bake.settings.set(room.id, meterRoom(all));
+    // A lost graphics context reads back black, which would open the exposure all the way, in photo mode too.
+    if (!gl.getContext().isContextLost()) bake.settings.set(room.id, meterRoom(all));
     if (bake.reflections.size >= MAX_REFLECTIONS) return;
     const target = this.pmrem.fromScene(scene, 0, 0.05, FAR, { position });
     bake.reflections.set(room.id, {
