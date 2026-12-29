@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { Box3 } from 'three';
+import type { Floor, PlacedItem } from '../types/model';
+import { buildParts, hasBuilder } from './builders/buildParts';
+import { CATALOG } from './defs';
+import { findMaterial } from './materials';
+import { itemElevation } from './placement';
+
+const MODEL_FILES = Object.keys(import.meta.glob('../../public/assets/models/*/*.gltf', { query: '?url' }));
+
+/** Ids found in projects saved before the catalog was rebuilt. */
+const LEGACY_IDS =
+  'sofa.3seat sofa.2seat armchair ottoman coffee.table side.table console.table dining.table dining.chair bed.double bed.single nightstand wardrobe tv.unit bookshelf dresser kitchen.counter kitchen.island cabinet fridge stove dishwasher toilet sink bathtub shower desk office.chair filing.cabinet floor.lamp pendant.light patio.table patio.chair planter plant rug floor.mirror column stairs railing'.split(' ');
+
+describe('catalog', () => {
+  it('keeps every id saved projects may use, once', () => {
+    const ids = CATALOG.map((d) => d.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of LEGACY_IDS) expect(ids).toContain(id);
+  });
+
+  it.each(CATALOG.map((d) => [d.id, d] as const))('%s has a source and known materials', (_, def) => {
+    if (def.model) expect(MODEL_FILES).toContain(`../../public/assets/models/${def.model.model}/${def.model.model}.gltf`);
+    else expect(!!def.planted || (def.build.kind === 'parametric' && hasBuilder(def.build.builderId))).toBe(true);
+    for (const p of def.planted ?? []) expect(MODEL_FILES).toContain(`../../public/assets/models/${p.model}/${p.model}.gltf`);
+    for (const id of Object.values(def.defaultMaterials ?? {})) expect(findMaterial([], id), id).toBeDefined();
+    for (const rule of def.modelSlots ?? []) if (rule.use) expect(findMaterial([], rule.use), rule.use).toBeDefined();
+  });
+
+  it.each(CATALOG.filter((d) => d.build.kind === 'parametric' && hasBuilder(d.build.builderId)).map((d) => [d.id, d] as const))('%s fills its footprint with valid geometry', (_, def) => {
+    const box = new Box3();
+    for (const [slot, g] of buildParts(def)) {
+      expect(def.defaultMaterials?.[slot] ?? findMaterial([], slot), `slot ${slot}`).toBeDefined();
+      expect(g.attributes.uv.count).toBe(g.attributes.position.count);
+      for (const name of ['position', 'normal', 'uv']) expect(g.attributes[name].array.every(Number.isFinite), `${slot} ${name}`).toBe(true);
+      g.computeBoundingBox();
+      box.union(g.boundingBox!);
+    }
+    const { w, d } = def.build.footprint;
+    const slack = 0.09;
+    expect(Math.max(-box.min.x, box.max.x)).toBeLessThan(w / 2 + slack);
+    expect(Math.max(-box.min.z, box.max.z)).toBeLessThan(d / 2 + slack);
+    if (def.mount !== 'wall' && def.mount !== 'ceiling') expect(box.min.y).toBeGreaterThan(-0.02);
+  });
+});
+
+const place = (id: string, x: number, z: number, y = 0, rotationY = 0): PlacedItem => ({
+  id: `${id}-${x}`,
+  source: { kind: 'catalog', catalogItemId: id },
+  transform: { position: { x, y, z }, rotationY, scale: { x: 1, y: 1, z: 1 } },
+});
+const floorWith = (items: PlacedItem[], height = 2.7): Pick<Floor, 'elevation' | 'height' | 'items'> => ({ elevation: 3, height, items });
+
+describe('itemElevation', () => {
+  it('sets small things on the furniture below them', () => {
+    const desk = place('desk', 0, 0, 0, Math.PI / 2);
+    expect(itemElevation(place('laptop', 0.1, 0.5), floorWith([desk]))).toBeCloseTo(3.74);
+    expect(itemElevation(place('laptop', 0.5, 0.1), floorWith([desk]))).toBe(3); // beside the turned desk
+    expect(itemElevation(place('laptop', 0.1, 0.5, 1.2), floorWith([desk]))).toBeCloseTo(4.2);
+  });
+  it('hangs ceiling lamps from the room they are in', () => {
+    expect(itemElevation(place('pendant.light', 0, 0), floorWith([], 3))).toBeCloseTo(3.3);
+  });
+});

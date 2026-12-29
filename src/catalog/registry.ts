@@ -1,13 +1,13 @@
-import type { CatalogCategory, CatalogItemDef, Id } from '../types/model';
-import { CATALOG } from './defs';
+import type { CatalogCategory, Id } from '../types/model';
+import { CATALOG, type CatalogDef } from './defs';
 
-const byId = new Map<string, CatalogItemDef>(CATALOG.map((c) => [c.id, c]));
+const byId = new Map<string, CatalogDef>(CATALOG.map((c) => [c.id, c]));
 
-export function getCatalog(): CatalogItemDef[] {
+export function getCatalog(): CatalogDef[] {
   return CATALOG;
 }
 
-export function getCatalogItem(id: Id): CatalogItemDef | undefined {
+export function getCatalogItem(id: Id): CatalogDef | undefined {
   return byId.get(id);
 }
 
@@ -33,8 +33,8 @@ export const CATEGORY_LABELS: Record<CatalogCategory, string> = {
   garden: 'Garden',
 };
 
-export function catalogByCategory(): Array<{ category: CatalogCategory; items: CatalogItemDef[] }> {
-  const map = new Map<CatalogCategory, CatalogItemDef[]>();
+export function catalogByCategory(): Array<{ category: CatalogCategory; items: CatalogDef[] }> {
+  const map = new Map<CatalogCategory, CatalogDef[]>();
   for (const c of CATALOG) {
     const list = map.get(c.category) ?? [];
     list.push(c);
