@@ -27,6 +27,8 @@ interface Shape {
   surface?: [number, number];
   /** Usually stands against a wall. */
   wall?: boolean;
+  /** Open at the top, so the main surface may be well below the rim. */
+  hollow?: boolean;
 }
 
 /** Real-life size ranges. Items missing here are never suggested, but can be picked in the review. */
@@ -51,7 +53,7 @@ const SHAPES: Record<Id, Shape> = {
   'kitchen.island': { long: [1.2, 2.6], short: [0.7, 1.2], height: [0.85, 1.0], wide: true, solid: true },
   fridge: { long: [0.55, 0.95], short: [0.55, 0.8], height: [1.4, 2.05], wide: false, solid: true, wall: true },
   toilet: { long: [0.6, 0.78], short: [0.34, 0.45], height: [0.7, 1.0], surface: [0.38, 0.5], wide: false, solid: true, wall: true },
-  bathtub: { long: [1.4, 1.9], short: [0.65, 0.9], height: [0.45, 0.65], wide: true, solid: true, wall: true },
+  bathtub: { long: [1.4, 1.9], short: [0.65, 0.9], height: [0.45, 0.65], wide: true, solid: true, wall: true, hollow: true },
   desk: { long: [0.95, 1.8], short: [0.5, 0.8], height: [0.68, 0.8], wide: true, solid: false, wall: true },
   'office.chair': { long: [0.5, 0.75], short: [0.5, 0.7], height: [0.8, 1.25], surface: [0.42, 0.58], wide: true, solid: false },
   'floor.lamp': { long: [0.2, 0.55], short: [0.2, 0.55], height: [1.3, 1.95], wide: true, solid: false },
@@ -75,7 +77,7 @@ export function matchCatalog(box: MeasuredBox, hint = ''): CatalogMatch | null {
     if (!s) continue;
     let cost = outside(box.long, s.long) * 1.2 + outside(box.short, s.short) * 1.2 + outside(box.height, s.height) * 1.5;
     if (s.surface) cost += outside(box.surface, s.surface) + (box.height - box.surface < 0.12 && !def.id.startsWith('bed') ? 0.35 : 0);
-    else if (box.height - box.surface > 0.2) cost += 0.35; // a back or headboard this item does not have
+    else if (!s.hollow && box.height - box.surface > 0.2) cost += 0.35; // a back or headboard this item does not have
     if (s.solid !== undefined) cost += 0.5 * Math.max(0, s.solid ? 0.55 - box.solidity : box.solidity - 0.55);
     if (s.wall) cost += box.againstWall ? -0.03 : 0.25; // the bonus settles ties
     if (hints.some((h) => def.name.toLowerCase().includes(h) || def.id.includes(h))) cost = cost * 0.4 - 0.1;

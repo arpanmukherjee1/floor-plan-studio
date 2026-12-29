@@ -15,19 +15,36 @@ const FRAME_SECONDS = 0.15;
 const TAN_X = 0.38;
 const TAN_Y = 0.68;
 const EYE = 1.45;
-const START = [2.6, EYE, 2.1] as const;
-/** The scan's axes start wherever the phone points, so they never line up with the walls. */
-export const DEMO_TURN = (17 * Math.PI) / 180;
 
-/** Stations: stand here and turn; yaw in degrees, 0 looks towards +z, 90 towards +x. */
-const STATIONS = [
-  { x: 2.6, z: 2.1, from: 180, to: 540 },
-  { x: 3.9, z: 2.8, from: 180, to: 420 },
-  { x: 1.6, z: 3.3, from: 60, to: 330 },
-  { x: 4.5, z: 3.4, from: 50, to: 130 },
-  { x: 5.9, z: 2.9, from: 90, to: 470 },
-  { x: 6.1, z: 1.2, from: 110, to: -190 },
-];
+/** Stand here and turn; yaw in degrees, 0 looks towards +z, 90 towards +x. */
+export interface Station {
+  x: number;
+  z: number;
+  from: number;
+  to: number;
+}
+
+export interface Walk {
+  boxes: Box[];
+  stations: Station[];
+  /** The scan's axes start wherever the phone points, so they never line up with the walls. Radians. */
+  turn: number;
+  /** Tracking error that builds up along the way, per metre walked. */
+  drift?: { metres: number; degrees: number; height: number };
+}
+
+const DEMO_WALK: Walk = {
+  boxes: demoFlatBoxes(),
+  turn: (17 * Math.PI) / 180,
+  stations: [
+    { x: 2.6, z: 2.1, from: 180, to: 540 },
+    { x: 3.9, z: 2.8, from: 180, to: 420 },
+    { x: 1.6, z: 3.3, from: 60, to: 330 },
+    { x: 4.5, z: 3.4, from: 50, to: 130 },
+    { x: 5.9, z: 2.9, from: 90, to: 470 },
+    { x: 6.1, z: 1.2, from: 110, to: -190 },
+  ],
+};
 
 export interface DemoFrame extends DepthFrame {
   seconds: number;
@@ -45,7 +62,7 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-function cameraPath(): { eye: number[]; yaw: number; pitch: number }[] {
+function cameraPath(stations: Station[]): { eye: number[]; yaw: number; pitch: number }[] {
   const out: { eye: number[]; yaw: number; pitch: number }[] = [];
   const DEG = Math.PI / 180;
   let step = 0;
@@ -53,8 +70,8 @@ function cameraPath(): { eye: number[]; yaw: number; pitch: number }[] {
     const pitch = -4 + 27 * Math.sin((step++ * 2 * Math.PI) / 34);
     out.push({ eye: [x, EYE + 0.03 * Math.sin(step / 5), z], yaw: yaw * DEG, pitch: pitch * DEG });
   };
-  STATIONS.forEach((s, i) => {
-    const before = STATIONS[i - 1];
+  stations.forEach((s, i) => {
+    const before = stations[i - 1];
     if (before) {
       const steps = Math.ceil(Math.hypot(s.x - before.x, s.z - before.z) / 0.1);
       const turn = ((s.from - before.to + 540) % 360) - 180;
@@ -69,30 +86,39 @@ function cameraPath(): { eye: number[]; yaw: number; pitch: number }[] {
   return out;
 }
 
-/** Demo world -> scan space (phone start position and heading). */
-const worldToScan = ((): Float32Array => {
-  const c = Math.cos(DEMO_TURN);
-  const s = Math.sin(DEMO_TURN);
-  const [x, y, z] = START;
-  return Float32Array.from([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, -(c * x + s * z), -y, s * x - c * z, 1]);
-})();
+/** World -> scan space (phone start position and heading). */
+function worldToScan({ turn, stations: [start] }: Walk): Float32Array {
+  const c = Math.cos(turn);
+  const s = Math.sin(turn);
+  return Float32Array.from([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, -(c * start.x + s * start.z), -EYE, s * start.x - c * start.z, 1]);
+}
 
-/** Centre of a real-world point in scan space; tests and demo markers use it. */
-export function toScanSpace(x: number, y: number, z: number): [number, number, number] {
-  const m = worldToScan;
+/** Where a real-world point lies in scan space, had tracking been perfect. */
+export function toScanSpace(x: number, y: number, z: number, walk = DEMO_WALK): [number, number, number] {
+  const m = worldToScan(walk);
   return [m[0] * x + m[8] * z + m[12], y + m[13], m[2] * x + m[10] * z + m[14]];
 }
 
-export function* demoFrames(seed = 7): Generator<DemoFrame, void> {
-  const boxes = demoFlatBoxes();
+export function* walkFrames(walk: Walk, seed = 7): Generator<DemoFrame, void> {
+  const { boxes, drift } = walk;
   const random = seededRandom(seed);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
   const projection = perspective(TAN_X, TAN_Y);
-  for (const { eye, yaw, pitch } of cameraPath()) {
+  const toScan = worldToScan(walk);
+  let walked = 0;
+  let last: number[] | null = null;
+  for (const { eye, yaw, pitch } of cameraPath(walk.stations)) {
     const target = [eye[0] + Math.sin(yaw) * Math.cos(pitch), eye[1] + Math.sin(pitch), eye[2] + Math.cos(yaw) * Math.cos(pitch)];
     const worldPose = lookAt(eye, target);
     const jitter = [gauss() * 0.004, gauss() * 0.004, gauss() * 0.004];
-    const pose = multiply(worldToScan, worldPose);
+    let pose = multiply(toScan, worldPose);
+    walked += last ? Math.hypot(eye[0] - last[0], eye[2] - last[2]) : 0;
+    last = eye;
+    if (drift) {
+      const a = (drift.degrees * walked * Math.PI) / 180;
+      const [c, s, d] = [Math.cos(a), Math.sin(a), drift.metres * walked];
+      pose = multiply(Float32Array.from([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, d * 0.8, drift.height * walked, d * 0.6, 1]), pose);
+    }
     for (let k = 0; k < 3; k++) pose[12 + k] += jitter[k];
     const bias = 1 + gauss() * 0.004;
     const ripple = random() * 6;
@@ -113,7 +139,7 @@ export function* demoFrames(seed = 7): Generator<DemoFrame, void> {
   }
 }
 
-export const demoFrameCount = (): number => cameraPath().length;
+export const demoFrames = () => walkFrames(DEMO_WALK);
 
 /** Unnormalised: one unit along it is one metre of depth. */
 function rayDirection(M: Mat4, u: number, v: number): [number, number, number] {

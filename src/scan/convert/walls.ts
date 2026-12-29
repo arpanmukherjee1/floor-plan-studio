@@ -23,7 +23,8 @@ export interface FoundWall {
 const MAX_THICKNESS = 0.5;
 const ASSUMED_THICKNESS = 0.2; // outer walls, seen from inside only
 const SAME_LINE = 0.05;
-const JOIN_GAP = 0.45; // about one wall thickness, e.g. where a partition meets an outer wall
+const SAME_LINE_AT_PARTITION = 0.15; // rooms on either side of a partition were scanned minutes apart, so tracking had drifted
+const JOIN_GAP = 1.2; // a cupboard's width; gaps that are open up to the ceiling are found again as openings
 const CORNER_REACH = 0.5;
 const HIDDEN_CORNER_REACH = 1.8; // two loose ends pointing at the same unseen corner
 
@@ -31,7 +32,8 @@ export function buildWalls(faces: WallFace[]): FoundWall[] {
   const walls = joinCollinear([...pairFaces(faces)]);
   closeCorners(walls);
   closeHiddenCorners(walls);
-  return walls.filter((w) => w.to - w.from > 0.35);
+  const kept = walls.filter((w) => w.to - w.from > 0.35);
+  return [...kept, ...bridgeSteps(kept)];
 }
 
 /** A face re-expressed on another wall line's axes. */
@@ -62,30 +64,34 @@ function pairFaces(faces: WallFace[]): FoundWall[] {
     // give opposite directions the same axes, so collinear walls compare directly
     const n = members[0].normal;
     const angle = Math.atan2(n.y, n.x);
-    const normal = angle > -Math.PI / 4 + 1e-6 && angle <= (Math.PI * 3) / 4 + 1e-6 ? n : { x: -n.x, y: -n.y };
-    const along = perp(normal);
-    const on = members.map((f) => ({ ...onAxes(f, normal, along), length: f.to - f.from }));
-    const mean = (side: 1 | -1) => {
-      const of = on.filter((f) => f.side === side);
-      const length = of.reduce((s, f) => s + f.length, 0);
-      return length ? of.reduce((s, f) => s + f.d * f.length, 0) / length : undefined;
-    };
-    const front = mean(1);
-    const back = mean(-1);
-    const measured = front !== undefined && back !== undefined;
-    const thickness = measured ? Math.max(0.05, Math.round((front - back) * 100) / 100) : ASSUMED_THICKNESS;
-    const d = measured ? (front + back) / 2 : front !== undefined ? front - thickness / 2 : back! + thickness / 2;
-    return {
-      normal,
-      along,
-      d,
-      from: Math.min(...on.map((f) => f.from)),
-      to: Math.max(...on.map((f) => f.to)),
-      thickness,
-      measured,
-      faces: members,
-    };
+    return wallFrom(members, angle > -Math.PI / 4 + 1e-6 && angle <= (Math.PI * 3) / 4 + 1e-6 ? n : { x: -n.x, y: -n.y });
   });
+}
+
+/** Mean distance of the faces on one side, longer ones counting more. */
+function faceLine({ faces, normal, along }: Pick<FoundWall, 'faces' | 'normal' | 'along'>, side: 1 | -1): number | undefined {
+  const on = faces.map((f) => onAxes(f, normal, along)).filter((f) => f.side === side);
+  const length = on.reduce((s, f) => s + f.to - f.from, 0);
+  return length ? on.reduce((s, f) => s + f.d * (f.to - f.from), 0) / length : undefined;
+}
+
+function wallFrom(faces: WallFace[], normal: Vec2): FoundWall {
+  const along = perp(normal);
+  const front = faceLine({ faces, normal, along }, 1);
+  const back = faceLine({ faces, normal, along }, -1);
+  const measured = front !== undefined && back !== undefined;
+  const thickness = measured ? Math.max(0.05, Math.round((front - back) * 100) / 100) : ASSUMED_THICKNESS;
+  const on = faces.map((f) => onAxes(f, normal, along));
+  return {
+    normal,
+    along,
+    d: measured ? (front + back) / 2 : front !== undefined ? front - thickness / 2 : back! + thickness / 2,
+    from: Math.min(...on.map((f) => f.from)),
+    to: Math.max(...on.map((f) => f.to)),
+    thickness,
+    measured,
+    faces,
+  };
 }
 
 /** One wall per line: the outer wall of two neighbouring rooms is seen in two stretches. */
@@ -93,26 +99,36 @@ function joinCollinear(walls: FoundWall[]): FoundWall[] {
   const out: FoundWall[] = [];
   for (const w of walls.sort((a, b) => a.from - b.from)) {
     const host = out.find((o) => {
-      if (dot(o.normal, w.normal) < 0.999 || Math.abs(o.d - w.d) > SAME_LINE || o.measured !== w.measured) return false;
-      return w.from - o.to < JOIN_GAP && sameSide(o, w);
+      if (dot(o.normal, w.normal) < 0.999 || w.from - o.to > JOIN_GAP) return false;
+      const step = lineStep(o, w);
+      return step < SAME_LINE || (step < SAME_LINE_AT_PARTITION && w.from > o.to - 0.1 && partitionBetween(o, w, walls));
     });
     if (!host) {
       out.push(w);
       continue;
     }
-    const a = host.to - host.from;
-    const b = w.to - w.from;
-    host.d = (host.d * a + w.d * b) / (a + b);
-    host.thickness = Math.round(((host.thickness * a + w.thickness * b) / (a + b)) * 100) / 100;
-    host.to = Math.max(host.to, w.to);
-    host.faces = [...host.faces, ...w.faces];
+    const merged = wallFrom([...host.faces, ...w.faces], host.normal);
+    Object.assign(host, merged);
   }
   return out;
 }
 
-function sameSide(a: FoundWall, b: FoundWall): boolean {
-  return a.measured || Math.sign(dot(a.faces[0].normal, a.normal)) === Math.sign(dot(b.faces[0].normal, b.normal));
+/** How far apart the faces are that both walls show on the same side; infinite when they share no side. */
+function lineStep(a: FoundWall, b: FoundWall): number {
+  const steps = ([1, -1] as const).flatMap((side) => {
+    const [p, q] = [faceLine(a, side), faceLine(b, side)];
+    return p === undefined || q === undefined ? [] : [Math.abs(p - q)];
+  });
+  return steps.length ? Math.max(...steps) : Infinity;
 }
+
+const partitionBetween = (a: FoundWall, b: FoundWall, walls: FoundWall[]) =>
+  walls.some((p) => {
+    if (Math.abs(dot(p.normal, a.normal)) > 0.1) return false;
+    const at = dot(crossing(a, p), a.along);
+    const along = dot(crossing(a, p), p.along);
+    return at > a.to - 0.3 && at < b.from + 0.3 && along > p.from - CORNER_REACH && along < p.to + CORNER_REACH;
+  });
 
 /** Run every end to the centreline of the wall it meets. */
 function closeCorners(walls: FoundWall[]): void {
@@ -176,6 +192,20 @@ function closeHiddenCorners(walls: FoundWall[]): void {
   }
 }
 
+/** A chimney breast or a pillar: two stretches side by side, joined by a side too short to be found itself. */
+function bridgeSteps(walls: FoundWall[]): FoundWall[] {
+  return walls.flatMap((a) => {
+    if (!isLoose(a, 'to', walls)) return [];
+    const b = walls.find((o) => dot(o.normal, a.normal) > 0.999 && Math.abs(o.from - a.to) < CORNER_REACH && Math.abs(o.d - a.d) < CORNER_REACH && isLoose(o, 'from', walls));
+    if (!b) return [];
+    const t = (a.to + b.from) / 2;
+    a.to = b.from = t;
+    // the bridge runs across: its line is at t along the others, its own axis is their normal, reversed
+    const [from, to] = [-a.d, -b.d].sort((p, q) => p - q);
+    return [{ normal: a.along, along: perp(a.along), d: t, from, to, thickness: Math.min(a.thickness, b.thickness), measured: false, faces: [] }];
+  });
+}
+
 /** Where two wall lines cross. Computed in a fixed order so both walls get the very same point. */
 export function crossing(a: Pick<FoundWall, 'normal' | 'd'>, b: Pick<FoundWall, 'normal' | 'd'>): Vec2 {
   const [p, q] = a.normal.x < b.normal.x || (a.normal.x === b.normal.x && a.d < b.d) ? [a, b] : [b, a];
@@ -195,6 +225,7 @@ export const pointAt = (w: FoundWall, t: number): Vec2 => ({
 /** 1 for a wall seen from both sides up to the ceiling, lower with less evidence. */
 export function wallConfidence(w: FoundWall): number {
   const seen = Math.min(1, w.faces.reduce((s, f) => s + (f.to - f.from) * (f.tall ? 1 : 0.5), 0) / (w.to - w.from));
+  if (!w.faces.length) return 0.6; // inferred from its neighbours
   return Math.min(1, 0.35 + 0.5 * seen + (w.measured ? 0.1 : 0) + (w.to - w.from > 1 ? 0.05 : -0.1));
 }
 

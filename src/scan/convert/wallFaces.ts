@@ -20,12 +20,15 @@ export interface WallFace {
   to: number;
   /** Seen right up to the ceiling strip, so not a cupboard. */
   tall: boolean;
+  /** Height it was seen up to. */
+  top: number;
 }
 
 const RAD = Math.PI / 180;
 const COLUMN = 0.05; // m
 const STRIP = 0.5; // m below the ceiling
 const JOIN_GAP = 0.3; // m
+const WINDOW_GAP = 3.5; // m
 
 export function findWallFaces(samples: SurfaceSamples, ceiling: number | undefined): WallFace[] {
   const { count, position: P, normal: N, area } = samples;
@@ -48,7 +51,7 @@ export function findWallFaces(samples: SurfaceSamples, ceiling: number | undefin
     for (const d of findPeaks(facing.map(dist), area, least, 0.1)) {
       const near = facing.filter((i) => Math.abs(dist(i) - d) < 0.06);
       for (const run of columnRuns(samples, near, along, isWallColumn)) {
-        faces.push({ normal, along, d: median(run.members.map(dist)), from: run.from, to: run.to, tall });
+        faces.push({ normal, along, d: median(run.members.map(dist)), from: run.from, to: run.to, tall, top: percentile(run.members.map((i) => P[i * 3 + 1]), 0.97) });
         found++;
         for (const i of vertical) { // the whole height, not just the strip that was searched
           const u = P[i * 3] * along.x + P[i * 3 + 2] * along.y;
@@ -74,9 +77,11 @@ export function findWallFaces(samples: SurfaceSamples, ceiling: number | undefin
   }
   // Walls nobody looked up at. Cupboards qualify too, so these need more proof.
   const low = faces.length;
-  everyDirection(vertical, 0.8, ({ bottom, top }) => top - bottom > 1.1 && top > 1.4, false);
+  const seenTop = Math.min(ceiling ?? Infinity, percentile(vertical.map((i) => P[i * 3 + 1]), 0.98));
+  const aboveCupboards = Math.max(1.4, seenTop - 0.25);
+  everyDirection(vertical, 0.8, ({ bottom, top }) => (top - bottom > 1.1 && top > 1.4) || top > aboveCupboards, false);
   const tallLength = faces.slice(0, low).reduce((s, f) => s + f.to - f.from, 0);
-  return faces.filter((f, i) => i < low || isPlausibleLowFace(f, faces, tallLength));
+  return faces.filter((f, i) => i < low || isPlausibleLowFace(f, faces, tallLength > 4 || f.top < seenTop - 0.2 ? 1.5 : 0.6));
 }
 
 interface Column {
@@ -101,10 +106,17 @@ function columnRuns({ position: P }: SurfaceSamples, near: number[], along: Vec2
     } else columns.set(k, { n: 1, bottom: y, top: y, members: [i] });
   }
   const keys = [...columns.keys()].filter((k) => test(columns.get(k)!)).sort((a, b) => a - b);
+  // below a window there is wall too, only not high enough to prove itself
+  const isSolid = (k: number) => (columns.get(k)?.n ?? 0) > 0 && columns.get(k)!.top - columns.get(k)!.bottom > 0.4;
+  const solidBetween = (a: number, b: number) => {
+    let n = 0;
+    for (let k = a + 1; k < b; k++) if (isSolid(k)) n++;
+    return n > (b - a - 1) * 0.7;
+  };
   const runs: { from: number; to: number; members: number[] }[] = [];
   let last = -Infinity;
   for (const k of keys) {
-    if (k - last > JOIN_GAP / COLUMN + 1) runs.push({ from: k * COLUMN, to: 0, members: [] });
+    if (k - last > JOIN_GAP / COLUMN + 1 && !(k - last < WINDOW_GAP / COLUMN && solidBetween(last, k))) runs.push({ from: k * COLUMN, to: 0, members: [] });
     const run = runs[runs.length - 1];
     run.to = (k + 1) * COLUMN;
     run.members.push(...columns.get(k)!.members);
@@ -114,9 +126,11 @@ function columnRuns({ position: P }: SurfaceSamples, near: number[], along: Vec2
 }
 
 /** Drop low faces that are probably furniture: short ones, and any with a wall right behind or against them. */
-function isPlausibleLowFace(f: WallFace, all: WallFace[], tallLength: number): boolean {
+function isPlausibleLowFace(f: WallFace, all: WallFace[], least: number): boolean {
   const length = f.to - f.from;
-  if (length < (tallLength > 4 ? 1.5 : 0.6)) return false;
+  // doors and cupboards cut a wall into pieces, so count everything on its line
+  const onLine = all.filter((o) => dot(o.normal, f.normal) > 0.999 && Math.abs(o.d - f.d) < 0.05).reduce((s, o) => s + o.to - o.from, 0);
+  if (onLine < least) return false;
   return !all.some((o) => {
     const same = dot(o.normal, f.normal);
     if (o === f || Math.abs(same) < 0.95) return false;
@@ -127,8 +141,9 @@ function isPlausibleLowFace(f: WallFace, all: WallFace[], tallLength: number): b
   });
 }
 
-export function median(values: number[]): number {
-  if (!values.length) return 0;
+export function percentile(values: number[], part: number): number {
   const s = values.slice().sort((a, b) => a - b);
-  return s[s.length >> 1];
+  return s[Math.min(s.length - 1, Math.floor(s.length * part))] ?? 0;
 }
+
+export const median = (values: number[]): number => percentile(values, 0.5);

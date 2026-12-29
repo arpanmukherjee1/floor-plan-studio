@@ -3,6 +3,7 @@ import type { Id, Vec2 } from '../../types/model';
 import type { ScanMarker } from '../types';
 import { matchCatalog } from './furnitureMatch';
 import type { SurfaceSamples } from './surfaceSamples';
+import { median } from './wallFaces';
 
 /**
  * Finds furniture: whatever stands on the floor inside a room, away from the walls. Seen from above it is
@@ -15,6 +16,31 @@ export interface FoundItem {
   size: { w: number; d: number; h: number };
   rotation: number;
   confidence: number;
+}
+
+/** `backs`: directions of the walls it touches when it could stand against either, being about square and in a corner. */
+type Measured = FoundItem & { backs: Vec2[] };
+
+/** Turn a square piece in a corner, such as a fridge, so that its neighbours stand beside it and not in front. */
+function faceTheRoom(item: Measured, all: Measured[]): void {
+  const others = all.filter((o) => o !== item);
+  const clear = (dir: Vec2) => {
+    const at = (s: number) => ({ x: item.center.x + dir.x * s, y: item.center.y + dir.y * s });
+    for (let s = 0.2; s < 1.5; s += 0.1) if (others.some((o) => covers(o, at(s)))) return s;
+    return 1.5;
+  };
+  const front = (r: number): Vec2 => ({ x: -Math.sin(r), y: Math.cos(r) });
+  const now = clear(front(item.rotation));
+  const turned = [Math.PI / 2, -Math.PI / 2].map((d) => item.rotation + d).filter((r) => clear(front(r)) > now + 0.3 && item.backs.some((b) => b.x * front(r).x + b.y * front(r).y < -0.9));
+  if (!turned.length) return;
+  item.rotation = turned[0];
+  item.size = { w: item.size.d, d: item.size.w, h: item.size.h };
+}
+
+function covers({ center, size, rotation }: FoundItem, p: Vec2): boolean {
+  const turned = Math.abs(Math.sin(rotation)) > 0.7;
+  const [w, d] = turned ? [size.d, size.w] : [size.w, size.d];
+  return Math.abs(p.x - center.x) < w / 2 && Math.abs(p.y - center.y) < d / 2;
 }
 
 export interface WallSegment {
@@ -46,7 +72,8 @@ export function findFurniture(
   const items = joinThinParts(patches(cells))
     .map((patch) => measure(samples, patch, walls, markers))
     .filter((i) => i !== null);
-  return items.sort((a, b) => b.size.w * b.size.d - a.size.w * a.size.d);
+  for (const i of items) if (i.backs.length) faceTheRoom(i, items);
+  return items.map(({ backs: _, ...i }) => i).sort((a, b) => b.size.w * b.size.d - a.size.w * a.size.d);
 }
 
 function heightCells({ count, position: P }: SurfaceSamples, walls: WallSegment[], rooms: Vec2[][], ceiling: number): Map<string, HeightCell> {
@@ -73,7 +100,15 @@ function heightCells({ count, position: P }: SurfaceSamples, walls: WallSegment[
     } else cells.set(key, { cx, cy, top: y, samples: [i] });
   }
   for (const [key, c] of cells) if (c.samples.length < 2 || c.top < MIN_HEIGHT) cells.delete(key);
+  // a front seen a little less high in one spot is still one front
+  const level = [...cells.values()].map((c) => median(around(c, cells).map((n) => n.top)));
+  [...cells.values()].forEach((c, k) => (c.top = level[k]));
   return cells;
+}
+
+/** The cell itself and those touching it. */
+function around(c: HeightCell, cells: Map<string, HeightCell>): HeightCell[] {
+  return [-1, 0, 1].flatMap((dx) => [-1, 0, 1].flatMap((dy) => cells.get(`${c.cx + dx},${c.cy + dy}`) ?? []));
 }
 
 /** Neighbouring cells of similar height. */
@@ -86,14 +121,12 @@ function patches(cells: Map<string, HeightCell>): HeightCell[][] {
     const patch = [cells.get(key)!];
     for (let k = 0; k < patch.length; k++) {
       const c = patch[k];
-      for (let dx = -1; dx <= 1; dx++)
-        for (let dy = -1; dy <= 1; dy++) {
-          const n = `${c.cx + dx},${c.cy + dy}`;
-          const o = left.has(n) ? cells.get(n)! : null;
-          if (!o || Math.abs(o.top - c.top) > STEP) continue;
-          left.delete(n);
-          patch.push(o);
-        }
+      for (const o of around(c, cells)) {
+        const n = `${o.cx},${o.cy}`;
+        if (!left.has(n) || Math.abs(o.top - c.top) > STEP) continue;
+        left.delete(n);
+        patch.push(o);
+      }
     }
     out.push(patch);
   }
@@ -107,7 +140,9 @@ function joinThinParts(all: HeightCell[][]): HeightCell[][] {
   for (const p of pieces) {
     const thin = Math.min(p.x1 - p.x0, p.y1 - p.y0) < 0.33 && p.top < 1.35;
     const small = p.cells.length * CELL * CELL < 0.09;
-    const host = (thin || small) && out.find((o) => touchLength(o.cells, p.cells) >= (small ? 1 : 0.3 / CELL) && inside(p, o, 0.3));
+    const host =
+      out.find((o) => continues(p, o) && touchLength(o.cells, p.cells) > 0) ??
+      ((thin || small) && out.find((o) => touchLength(o.cells, p.cells) >= (small ? 1 : 0.3 / CELL) && inside(p, o, 0.3)));
     if (host) {
       host.cells.push(...p.cells);
       Object.assign(host, extent(host.cells));
@@ -132,13 +167,21 @@ type Extent = ReturnType<typeof extent>;
 const inside = (a: Extent, b: Extent, slack: number) =>
   a.x0 > b.x0 - slack && a.x1 < b.x1 + slack && a.y0 > b.y0 - slack && a.y1 < b.y1 + slack;
 
+/** The next stretch of a tall front, such as the far door of a wardrobe that was seen less high up. */
+function continues(p: Extent, o: Extent): boolean {
+  if (p.top < 1.35 || o.top < 1.35) return false;
+  const short = (e: Extent) => Math.min(e.x1 - e.x0, e.y1 - e.y0);
+  const both = { x0: Math.min(p.x0, o.x0), x1: Math.max(p.x1, o.x1), y0: Math.min(p.y0, o.y0), y1: Math.max(p.y1, o.y1), top: 0 };
+  return short(p) < 0.33 && short(both) < short(o) + 0.08;
+}
+
 function touchLength(a: HeightCell[], b: HeightCell[]): number {
   const keys = new Set(a.map((c) => `${c.cx},${c.cy}`));
   const touches = (c: HeightCell) => [-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) => keys.has(`${c.cx + dx},${c.cy + dy}`)));
   return b.filter(touches).length;
 }
 
-function measure(samples: SurfaceSamples, cells: HeightCell[], walls: WallSegment[], markers: ScanMarker[]): FoundItem | null {
+function measure(samples: SurfaceSamples, cells: HeightCell[], walls: WallSegment[], markers: ScanMarker[]): Measured | null {
   const { position: P, normal: N, area } = samples;
   const members = cells.flatMap((c) => c.samples);
   const range = (axis: 0 | 2): [number, number] => {
@@ -164,8 +207,13 @@ function measure(samples: SurfaceSamples, cells: HeightCell[], walls: WallSegmen
   const d = y1 - y0;
   if (w < 0.18 || d < 0.18) return null;
 
+  const long = Math.max(w, d);
+  const ends = sides.filter((s) => (s.normal.x !== 0) === w > d);
+  const besides = sides.filter((s) => !ends.includes(s));
   const tops = cells.map((c) => c.top).sort((a, b) => a - b);
   const height = tops[Math.floor(tops.length * 0.97)];
+  const doorLeaf = Math.min(w, d) < 0.3 && long > 0.55 && long < 1.15 && height > 1.8 && height < 2.3;
+  if (doorLeaf && ends.some((s) => s.touching) && !besides.some((s) => s.touching)) return null;
   if (Math.min(...members.map((i) => P[i * 3 + 1])) > 1.1) return null; // hangs from wall or ceiling
   const ups = members.filter((i) => N[i * 3 + 1] > 0.8).map((i) => P[i * 3 + 1]).sort((a, b) => a - b);
   const surface = ups.length * area > 0.05 ? ups[ups.length >> 1] : height;
@@ -178,13 +226,13 @@ function measure(samples: SurfaceSamples, cells: HeightCell[], walls: WallSegmen
     (m) => m.position[0] > x0 - 0.15 && m.position[0] < x1 + 0.15 && m.position[2] > y0 - 0.15 && m.position[2] < y1 + 0.15,
   );
   const match = matchCatalog(
-    { long: Math.max(w, d), short: Math.min(w, d), height, surface: Math.min(surface, height), solidity, againstWall: open < 4 },
+    { long, short: Math.min(w, d), height, surface: Math.min(surface, height), solidity, againstWall: open < 4 },
     marker?.label,
   );
   if (!match) return null;
 
   // the front is on a long or short side depending on the item; its back is at the higher end or the wall
-  const squarish = Math.max(w, d) < 1.25 * Math.min(w, d); // no long side to go by, so trust a single wall behind it
+  const squarish = long < 1.25 * Math.min(w, d); // no long side to go by, so trust a single wall behind it
   const walled = sides.filter((s) => s.touching);
   const alongX = squarish && walled.length === 1 ? walled[0].normal.y !== 0 : w >= d === match.wide; // item width runs along plan x
   const options = sides.filter((s) => (s.normal.y !== 0) === alongX);
@@ -202,6 +250,7 @@ function measure(samples: SurfaceSamples, cells: HeightCell[], walls: WallSegmen
     size: alongX ? { w, d, h: height } : { w: d, d: w, h: height },
     rotation: Math.atan2(-front.x, front.y), // front (0,1) at 0; plan rotation r turns it to (-sin r, cos r)
     confidence: Math.min(0.97, match.fit * (marker ? 1 : 0.9)),
+    backs: squarish && !hasBack && walled.length === 2 ? walled.map((s) => s.normal) : [],
   };
 }
 

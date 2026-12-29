@@ -37,15 +37,15 @@ export interface Box {
   look: SurfaceLook;
 }
 
-const WALL: Box['color'] = [236, 231, 220];
+export const WALL: Box['color'] = [236, 231, 220];
 const SAGE: Box['color'] = [150, 166, 141];
-const OAK: Box['color'] = [196, 157, 106];
+export const OAK: Box['color'] = [196, 157, 106];
 const WALNUT: Box['color'] = [96, 63, 45];
 const LINEN: Box['color'] = [139, 143, 148];
 const SHEET: Box['color'] = [232, 226, 214];
-const WHITE: Box['color'] = [240, 239, 236];
+export const WHITE: Box['color'] = [240, 239, 236];
 
-function box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: Box['color'], look: SurfaceLook): Box {
+export function box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: Box['color'], look: SurfaceLook): Box {
   return { min: [x0, y0, z0], max: [x1, y1, z1], color, look };
 }
 
@@ -88,6 +88,25 @@ const PIECES: Record<string, Local[]> = {
   ],
   nightstand: [[-0.22, 0.22, 0, 0.5, -0.2, 0.2, OAK, 'wood']],
   wardrobe: [[-0.8, 0.8, 0, 2.05, -0.3, 0.3, WHITE, 'gloss']],
+  // the rest only stands in the test flats (testFlats.ts)
+  'bed.single': [
+    [-0.45, 0.45, 0.05, 0.5, -1, 1, SHEET, 'fabric'],
+    [-0.45, 0.45, 0.5, 0.95, -1, -0.94, OAK, 'wood'],
+  ],
+  desk: table(1.4, 0.7, 0.74, OAK),
+  'kitchen.counter': [[-1.05, 1.05, 0, 0.9, -0.3, 0.3, WHITE, 'gloss']],
+  fridge: [[-0.3, 0.3, 0, 1.85, -0.32, 0.32, WHITE, 'gloss']],
+  toilet: [
+    [-0.19, 0.19, 0, 0.42, -0.14, 0.34, WHITE, 'gloss'],
+    [-0.19, 0.19, 0, 0.8, -0.34, -0.14, WHITE, 'gloss'],
+  ],
+  bathtub: [
+    [-0.85, 0.85, 0, 0.35, -0.37, 0.37, WHITE, 'gloss'],
+    [-0.85, 0.85, 0.35, 0.56, -0.37, -0.3, WHITE, 'gloss'],
+    [-0.85, 0.85, 0.35, 0.56, 0.3, 0.37, WHITE, 'gloss'],
+    [-0.85, -0.78, 0.35, 0.56, -0.3, 0.3, WHITE, 'gloss'],
+    [0.78, 0.85, 0.35, 0.56, -0.3, 0.3, WHITE, 'gloss'],
+  ],
 };
 
 function table(w: number, d: number, h: number, color: Box['color']): Local[] {
@@ -99,7 +118,14 @@ function table(w: number, d: number, h: number, color: Box['color']): Local[] {
   return [[-w / 2, w / 2, h - 0.04, h, -d / 2, d / 2, color, 'wood'], leg(-1, -1), leg(1, -1), leg(-1, 1), leg(1, 1)];
 }
 
-function placed({ id, x, z, facing }: (typeof DEMO.furniture)[number]): Box[] {
+export interface Piece {
+  id: string;
+  x: number;
+  z: number;
+  facing: '+z' | '-z' | '+x' | '-x';
+}
+
+export function placed({ id, x, z, facing }: Piece): Box[] {
   // quarter turns only: local (lx, lz) -> world, front (+z) towards `facing`
   const turn = ({ '+z': [1, 0], '-z': [-1, 0], '+x': [0, 1], '-x': [0, -1] } as const)[facing];
   const at = (lx: number, lz: number) => [x + lx * turn[0] + lz * turn[1], z + lz * turn[0] - lx * turn[1]];

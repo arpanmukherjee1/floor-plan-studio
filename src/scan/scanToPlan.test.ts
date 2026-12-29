@@ -113,6 +113,13 @@ describe('meshes from other apps', () => {
     expect(Math.abs(Math.abs((angled[0].end.y - angled[0].start.y) / (angled[0].end.x - angled[0].start.x)) - 1)).toBeLessThan(0.05);
   });
 
+  it('keeps a real step in a wall, such as a chimney breast', () => {
+    const plan = scanToPlan(asScan(roomMesh([[0, 0], [1.5, 0], [1.5, 0.12], [3, 0.12], [3, 0], [5, 0], [5, 4], [0, 4]], 2.6, [], { noise: 0.005 })));
+    const faces = included(plan.walls).filter((w) => w.start.y === w.end.y && w.start.y < 1).map((w) => w.start.y);
+    expect(Math.max(...faces) - Math.min(...faces)).toBeCloseTo(0.12, 1);
+    expect(roomsOf(plan).length).toBeGreaterThanOrEqual(1);
+  });
+
   it('works without a ceiling and says the height is a guess', () => {
     const plan = scanToPlan(asScan(roomMesh([[0, 0], [4, 0], [4, 3], [0, 3]], 2.4, [], { ceiling: false, noise: 0.01 })));
     expect(roomsOf(plan)).toHaveLength(1);
