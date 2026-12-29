@@ -14,6 +14,7 @@ import { NotesPanel } from './components/panels/NotesPanel';
 import { Walkthrough3DControls } from './components/shell/Walkthrough3DControls';
 import { HelpOverlay } from './components/HelpOverlay';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ScanReference } from './scan/ScanReference';
 
 // Three.js / drei live behind the 3D view — lazy-loaded so the 2D editor's initial bundle stays small.
 const Scene3D = lazy(() => import('./render3d/Scene3D').then((m) => ({ default: m.Scene3D })));
@@ -36,6 +37,11 @@ export default function App() {
   const mode = useViewStore((s) => s.mode);
   const notesOpen = useViewStore((s) => s.notesPanelOpen);
 
+  useEffect(() => {
+    // public/scan/ sends phones here
+    if (bootstrapped && window.location.hash === '#scan') useViewStore.getState().setMode('scan');
+  }, [bootstrapped]);
+
   if (!bootstrapped) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-neutral-50 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
@@ -54,6 +60,7 @@ export default function App() {
             <ErrorBoundary label="the 2D editor">
               <div className="relative min-w-0 flex-1">
                 <Canvas2D />
+                <ScanReference />
               </div>
             </ErrorBoundary>
             <RightPanel />
@@ -77,6 +84,7 @@ export default function App() {
                 <Scene3D />
               </Suspense>
               <Walkthrough3DControls />
+              <ScanReference />
             </div>
           </ErrorBoundary>
         )}

@@ -24,7 +24,7 @@ describe.each(['room', 'walkthrough'] as const)('simulated walk, %s mode', (mode
   let truth: (x: number, z: number) => { x: number; y: number };
 
   beforeAll(async () => {
-    plan = scanToPlan(await recordDemoScan(mode));
+    plan = scanToPlan(await recordDemoScan(mode, { withPhotos: mode === 'room' })); // photos are the slow part
     truth = (x, z) => {
       const p = scanToPlanPoint(toScanSpace(x, 0, z), plan.placement);
       return { x: p[0], y: p[2] };
@@ -72,16 +72,18 @@ describe.each(['room', 'walkthrough'] as const)('simulated walk, %s mode', (mode
     const facing = { '+z': 0, '-x': Math.PI / 2, '-z': Math.PI, '+x': -Math.PI / 2 };
     const right = DEMO.furniture.filter((f) => {
       const item = included(plan.items).find((i) => dist(i.center, truth(f.x, f.z)) < 0.2);
-      if (item?.catalogItemId !== f.id) return false;
+      // by shape alone a nightstand and a side table are the same thing; a marker tells them apart
+      const same = item?.catalogItemId === f.id || (f.id === 'nightstand' && item?.catalogItemId === 'side.table');
+      if (!item || !same) return false;
       const symmetric = f.id.endsWith('table');
       return symmetric || Math.cos(item.rotation - facing[f.facing]) > 0.99;
     });
     expect(right.map((f) => f.id)).toEqual(expect.arrayContaining(['sofa.3seat', 'bed.double', 'wardrobe', 'dining.table', 'coffee.table', 'tv.unit']));
-    expect(right.length).toBeGreaterThanOrEqual(7);
+    expect(right.length).toBe(DEMO.furniture.length);
     expect(included(plan.items).length).toBeLessThanOrEqual(DEMO.furniture.length + 1);
   });
 
-  it('picks finishes from the photos', () => {
+  it.runIf(mode === 'room')('picks finishes from the photos', () => {
     expect(plan.floorMaterialId).toBe('mat.wood.oak');
     const paints = plan.walls.flatMap((w) => [w.leftMaterialId, w.rightMaterialId]);
     expect(paints).toContain('mat.paint.sage');

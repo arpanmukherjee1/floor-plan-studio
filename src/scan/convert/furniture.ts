@@ -184,7 +184,9 @@ function measure(samples: SurfaceSamples, cells: HeightCell[], walls: WallSegmen
   if (!match) return null;
 
   // the front is on a long or short side depending on the item; its back is at the higher end or the wall
-  const alongX = w >= d === match.wide; // item width runs along plan x
+  const squarish = Math.max(w, d) < 1.25 * Math.min(w, d); // no long side to go by, so trust a single wall behind it
+  const walled = sides.filter((s) => s.touching);
+  const alongX = squarish && walled.length === 1 ? walled[0].normal.y !== 0 : w >= d === match.wide; // item width runs along plan x
   const options = sides.filter((s) => (s.normal.y !== 0) === alongX);
   const high = (s: (typeof sides)[number]) => {
     const half = members.filter((i) => (P[i * 3] - (x0 + x1) / 2) * s.normal.x + (P[i * 3 + 2] - (y0 + y1) / 2) * s.normal.y > (alongX ? d : w) * 0.3);

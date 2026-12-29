@@ -199,9 +199,9 @@ function classify(wall: FoundWall, grid: CellGrid, b: HoleBox, ceiling: number, 
     return c >= b.c0 && c < b.c1 && grid.cell[i] === Cell.Hole;
   }) * (grid.columns / (b.c1 - b.c0));
   const through = sightLines ? countThrough(sightLines, wall, from, to, bottom, top) : 0;
-  let confidence = 0.15 + 0.45 * framed + 0.2 * empty + 0.2 * Math.min(1, through / 8);
   // Something always shows through an open door. Windows look out on the sky, which gives no reading.
-  if (sightLines && kind !== 'window' && through < 3) confidence *= 0.55;
+  let confidence = 0.15 + 0.5 * framed + 0.3 * empty + 0.05 * Math.min(1, through / 8);
+  if (sightLines && kind !== 'window' && through < 3) confidence *= 0.5;
   return framed < 0.45 ? null : { wall, kind, from, to, bottom: kind === 'window' ? bottom : 0, top, confidence };
 }
 

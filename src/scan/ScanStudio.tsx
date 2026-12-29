@@ -1,4 +1,34 @@
-/** Phone scan capture and import (EditorMode 'scan'). */
+import { useEffect } from 'react';
+import { registerDebug } from '../testbridge/debugApi';
+import { ReviewScreen } from './review/ReviewScreen';
+import { useScanStore } from './scanStore';
+import { CaptureScreen } from './ui/CaptureScreen';
+import { ScanHome } from './ui/ScanHome';
+
+/** Phone scan capture and import (EditorMode 'scan'): start -> walk -> review -> plan. */
 export function ScanStudio() {
-  return <div data-testid="scan-studio" />;
+  const stage = useScanStore((s) => s.stage);
+  const busy = useScanStore((s) => s.busy);
+
+  useEffect(() => {
+    registerDebug('scanReview', () => useScanStore.getState().review?.draft ?? null);
+    // leaving mid-walk cannot be resumed; a review can
+    return () => {
+      const { stage: s, goTo } = useScanStore.getState();
+      if (s.name === 'capture') goTo({ name: 'home' });
+    };
+  }, []);
+
+  return (
+    <div data-testid="scan-studio" className="absolute inset-0 overflow-hidden bg-neutral-50 dark:bg-neutral-900">
+      {stage.name === 'home' && <ScanHome />}
+      {stage.name === 'capture' && <CaptureScreen mode={stage.mode} source={stage.source} />}
+      {stage.name === 'review' && <ReviewScreen />}
+      {busy && stage.name !== 'capture' && (
+        <div role="status" data-testid="scan-busy" className="absolute inset-0 z-20 flex items-center justify-center bg-neutral-900/40">
+          <p className="rounded-lg bg-white px-5 py-3 text-sm font-medium shadow-xl dark:bg-neutral-800">{busy}</p>
+        </div>
+      )}
+    </div>
+  );
 }

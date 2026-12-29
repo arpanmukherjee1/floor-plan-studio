@@ -38,9 +38,9 @@ export function shadeHit(hit: RayHit | null, origin: readonly number[], dir: rea
   if (hit.box.look === 'planks') {
     const row = Math.floor(z / 0.19);
     const plank = Math.floor(x / 1.8 + hash(row) * 3);
-    k = 0.88 + 0.2 * hash(row * 31 + plank) + 0.05 * Math.sin(z * 260 + Math.sin(x * 9) * 3);
+    k = 0.88 + 0.2 * hash(row * 31 + plank) + 0.015 * Math.sin(z * 170 + x * 3);
     if (z / 0.19 - row < 0.025) k *= 0.7;
-  } else if (hit.box.look === 'wood') k = 0.94 + 0.08 * Math.sin((x + z) * 22 + Math.sin(y * 14) * 3);
+  } else if (hit.box.look === 'wood') k = 0.96 + 0.05 * hash(Math.floor((x + z) * 45));
   else if (hit.box.look === 'fabric') k = 0.95 + 0.07 * hash(Math.floor(x * 90) + Math.floor((y + z) * 90) * 57);
 
   const facing = hit.axis === 1 ? (dir[1] < 0 ? 1 : 0.9) : hit.axis === 2 ? (dir[2] < 0 ? 0.98 : 0.84) : 0.91;
