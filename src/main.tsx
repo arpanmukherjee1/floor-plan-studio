@@ -2,10 +2,12 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { reloadWhenOutdated } from './lib/newVersion';
 import { installDebugApi } from './testbridge/debugApi';
 
 // Expose the E2E debug bridge as early as possible (dev / ?e2e=1 only).
 installDebugApi();
+reloadWhenOutdated();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element #root not found');

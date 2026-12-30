@@ -6,13 +6,9 @@
   Permissions-Policy: camera=(self), xr-spatial-tracking=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), microphone=(), geolocation=()
   X-Robots-Tag: noindex
 
-# names carry a hash
-/assets/*.js
-  Cache-Control: public, max-age=31536000, immutable
-/assets/*.css
-  Cache-Control: public, max-age=31536000, immutable
-
+# Scripts keep the default (ask every time). These rules also apply to a 404, so a long life would let a browser
+# remember a file as missing that it asked for in the moment a new version was going out.
 /assets/models/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=86400
 /assets/textures/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=86400

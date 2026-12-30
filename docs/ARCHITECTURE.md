@@ -15,6 +15,9 @@ What a reload brings back, and where it is kept:
 | Screen, storey, zoom, 3D camera, half-drawn wall, open object | localStorage | `persistence/workspace.ts`, `render3d/cameras/RememberCamera.tsx` |
 | Half-finished walk, unfinished review with its corrections | IndexedDB `settings`, keys `scan:*` | `scan/saved/` |
 
+Publishing replaces the script files. A page opened earlier reloads itself when it misses one (`lib/newVersion.ts`). For about a
+minute after `npm run deploy` Cloudflare serves old and new files mixed: wait before testing the site.
+
 ## Module map
 
 | Folder | Owns | Entry points |
