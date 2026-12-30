@@ -14,6 +14,7 @@ import { splitIntoRects, type RectPart } from './rectParts';
  */
 
 export const FASCIA_HEIGHT = 0.18;
+const MAX_RISE = 8; // m from eaves to ridge: a house's roof pitch on a wide hall would tower over everything
 
 export interface RoofSlope {
   /** Counter-clockwise seen from outside. */
@@ -53,10 +54,10 @@ export function pitchedRoof(
   wallTop: number,
 ): PitchedRoof | null {
   const poly = orient(outline);
-  const tan = Math.tan((Math.min(60, Math.max(5, pitchDeg)) * Math.PI) / 180);
-  const roof: PitchedRoof = { slopes: [], gables: [], eaveEnds: [], soffits: [], eaves: [], verges: [], ridges: [] };
   const angle = mainAngle(poly);
   const local = poly.map((p) => rotate(p, -angle));
+  const tan = Math.min(Math.tan((Math.min(60, Math.max(5, pitchDeg)) * Math.PI) / 180), MAX_RISE / halfSpan(local));
+  const roof: PitchedRoof = { slopes: [], gables: [], eaveEnds: [], soffits: [], eaves: [], verges: [], ridges: [] };
   if (isRectilinear(local)) {
     for (const part of splitIntoRects(local)) {
       const { corners, sides } = roofPart(part, kind);
@@ -68,6 +69,11 @@ export function pitchedRoof(
   addPart(roof, poly, poly.map(() => 'eave'), tan, overhang, wallTop);
   return roof;
 }
+
+const halfSpan = (local: Vec2[]): number => {
+  const [xs, ys] = [local.map((p) => p.x), local.map((p) => p.y)];
+  return Math.max(0.5, Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2);
+};
 
 const isRectilinear = (poly: Vec2[]): boolean =>
   poly.every((a, i) => {

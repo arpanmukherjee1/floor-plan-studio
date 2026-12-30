@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { registerDebug } from '../testbridge/debugApi';
 import { Inspector } from './panels/Inspector';
 import { Library } from './panels/Library';
+import { MovementTimeline } from './panels/MovementTimeline';
 import { PartList } from './panels/PartList';
 import { ProfileEditor } from './panels/ProfileEditor';
 import { Toolbar } from './panels/Toolbar';
@@ -43,9 +44,12 @@ export function ObjectStudio() {
           <Toolbar object={object} />
           <div className="flex min-h-0 flex-1">
             <PartList object={object} />
-            <div className="relative min-w-0 flex-1">
-              <StudioViewport object={object} />
-              {outlined && <ProfileEditor part={outlined} />}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="relative min-h-0 flex-1">
+                <StudioViewport object={object} />
+                {outlined && <ProfileEditor part={outlined} />}
+              </div>
+              {object.animation && <MovementTimeline object={object} animation={object.animation} />}
             </div>
             <Inspector object={object} />
           </div>

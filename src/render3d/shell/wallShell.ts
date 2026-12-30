@@ -1,7 +1,8 @@
 import { ShapeUtils, Vector2 } from 'three';
-import { DEFAULT_WALL_MATERIAL_ID } from '../../catalog/materials';
+import { DEFAULT_WALL_MATERIAL_ID, OPEN_CEILING_ID } from '../../catalog/materials';
 import { wallNormal } from '../../geometry/openings';
 import { pointInPolygon } from '../../geometry/polygon';
+import { roomHeight } from '../../geometry/roomHeight';
 import { faceGrid, type Rect } from '../../geometry/wallFace';
 import { finishOf } from '../../geometry/wallFinishes';
 import type { FaceSpan, Side, WallJoints } from '../../geometry/wallJoints';
@@ -31,12 +32,14 @@ export interface FittedOpening {
 export const sideSign = (side: Side): 1 | -1 => (side === 'left' ? 1 : -1);
 
 /** Does this side of the wall look into a room at the given position along it? */
-export function facesRoom(wall: Wall, along: number, side: Side, rooms: Room[]): boolean {
+export const facesRoom = (wall: Wall, along: number, side: Side, rooms: Room[]): boolean => !!roomFacing(wall, along, side, rooms);
+
+function roomFacing(wall: Wall, along: number, side: Side, rooms: Room[]): Room | undefined {
   const n = wallNormal(wall);
   const theta = wallAngle(wall);
   const d = sideSign(side) * (wall.thickness / 2 + 0.03);
   const p: Vec2 = { x: wall.start.x + Math.cos(theta) * along + n.x * d, y: wall.start.y + Math.sin(theta) * along + n.y * d };
-  return rooms.some((r) => pointInPolygon(p, r.boundary));
+  return rooms.find((r) => pointInPolygon(p, r.boundary));
 }
 
 export function fitOpenings(wall: Wall, joints: WallJoints, openings: Opening[], rooms: Room[]): FittedOpening[] {
@@ -86,11 +89,11 @@ export function buildWall(wall: Wall, joints: WallJoints, fitted: FittedOpening[
   }
 
   // Reveals: each half of the wall's depth continues the finish of its own face. Doors line theirs with timber.
-  const lined = fitted.filter((f) => f.opening.kind === 'door').map((f) => f.hole);
+  const cased = fitted.filter((f) => f.opening.kind === 'door').map((f) => f.hole);
   const whole = { x0: joints.left[0].a0, x1: joints.left[joints.left.length - 1].a1, y0, y1 };
   for (const e of faceGrid(whole, holes).edges) {
     const mx = (e.x0 + e.x1) / 2;
-    if (e.y1 <= 0 || lined.some((h) => mx >= h.x0 - 1e-3 && mx <= h.x1 + 1e-3)) continue;
+    if (e.y1 <= 0 || cased.some((h) => mx >= h.x0 - 1e-3 && mx <= h.x1 + 1e-3)) continue;
     for (const side of ['left', 'right'] as const) {
       const [zb, zf] = side === 'left' ? [0, half] : [-half, 0];
       bin.add(finishAt(side, mx), reveal(e, zb, zf), undefined, { surface: side });
@@ -109,11 +112,13 @@ export function buildWall(wall: Wall, joints: WallJoints, fitted: FittedOpening[
   if (floor.index > 0) bin.add(opts.facadeMaterialId, flatPolygon(joints.outline, y0, -1));
 
   if (opts.detail) {
+    const lined = (id: Id) => !/^mat\.(sheet|steel|glass|concrete)/.test(id); // cladding and bare concrete meet the floor without mouldings
     for (const side of ['left', 'right'] as const)
       for (const span of joints[side]) {
-        if (!facesRoom(wall, (span.a0 + span.a1) / 2, side, floor.rooms)) continue;
+        const room = roomFacing(wall, (span.a0 + span.a1) / 2, side, floor.rooms);
+        if (!room || room.ceilingMaterialId === OPEN_CEILING_ID || !lined(finish(side, span))) continue;
         addSkirting(bin, side, half, span, fitted);
-        if (opts.ceiling && floor.height >= 3 && wall.height >= floor.height - 0.01) addCornice(bin, side, half, span, floor.height);
+        if (opts.ceiling && floor.height >= 3 && wall.height >= floor.height - 0.01 && roomHeight(room, floor) === floor.height) addCornice(bin, side, half, span, floor.height);
       }
   }
 

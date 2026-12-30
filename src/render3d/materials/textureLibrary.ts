@@ -8,6 +8,7 @@ import {
 } from 'three';
 import { getRepository } from '../../persistence/repo';
 import type { TextureRef } from '../../types/model';
+import { ribbedSheet } from './ribbedSheet';
 
 /**
  * Loads image textures once and hands out shared `Texture`s that fill in when the image arrives.
@@ -44,7 +45,8 @@ export function track(p: Promise<unknown>): void {
 }
 
 export const assetUrl = (path: string): string => `${import.meta.env.BASE_URL}assets/${path}`;
-const setUrl = (set: string, file: string) => assetUrl(`textures/${set}/${file}.jpg`);
+/** Sets called `proc.*` are drawn in code instead of loaded. */
+const setUrl = (set: string, file: MapKind) => (set.startsWith('proc.') ? ribbedSheet(file) : assetUrl(`textures/${set}/${file}.jpg`));
 
 async function loadImage(src: string): Promise<HTMLImageElement> {
   const img = new Image();

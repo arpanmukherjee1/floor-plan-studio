@@ -15,6 +15,10 @@ import { NotesPanel } from './components/panels/NotesPanel';
 import { Walkthrough3DControls } from './components/shell/Walkthrough3DControls';
 import { HelpOverlay } from './components/HelpOverlay';
 import { ScanReference } from './scan/ScanReference';
+import { AssistantDock } from './assistant/AssistantDock';
+import { startConnector } from './connector/connector';
+import { PlanImport } from './planImport/PlanImport';
+import { TemplateDialog } from './structures/TemplateDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Three.js / drei live behind the 3D view — lazy-loaded so the 2D editor's initial bundle stays small.
@@ -43,6 +47,10 @@ export default function App() {
     useViewStore.getState().setMode('scan');
     // once is enough: a reload goes back to wherever the person was
     history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, [bootstrapped]);
+
+  useEffect(() => {
+    if (bootstrapped) startConnector();
   }, [bootstrapped]);
 
   const mode = useViewStore((s) => s.mode);
@@ -100,6 +108,9 @@ export default function App() {
       </div>
       {notesOpen && <NotesPanel />}
       <HelpOverlay />
+      <TemplateDialog />
+      <PlanImport />
+      <AssistantDock />
     </div>
   );
 }

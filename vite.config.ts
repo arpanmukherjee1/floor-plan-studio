@@ -15,6 +15,7 @@ export default defineConfig({
       'three-gpu-pathtracer/src/objects/PhysicalCamera.js',
       'three-gpu-pathtracer/src/webgpu/nodes/structs.wgsl.js',
       'three-mesh-bvh', 'three-mesh-bvh/webgpu', 'three-mesh-bvh/worker',
+      'pdfjs-dist', '@anthropic-ai/sdk',
     ],
   },
   server: {
@@ -35,7 +36,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'worker/**/*.test.ts'],
     exclude: ['e2e/**', 'node_modules/**', 'dist/**', '.claude/**'],
   },
 });

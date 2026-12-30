@@ -1,9 +1,22 @@
 {
-  // Static site on Cloudflare: no server code. Headers are in public/_headers.
+  // Static site on Cloudflare plus one small Worker: the relay that lets Claude's apps edit the open project (worker/).
+  // Headers of the static files are in public/_headers.
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "floor-plan-studio",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-17",
   "workers_dev": true,
   "preview_urls": true,
-  "assets": { "directory": "./dist" }
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/mcp", "/authorize", "/token", "/register", "/connector/*", "/.well-known/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "Relay" }] },
+  // Per caller and address: requests in 60 seconds. The numbers of the namespaces only have to differ within the account.
+  "ratelimits": [
+    { "name": "FEW", "namespace_id": "7301", "simple": { "limit": 30, "period": 60 } },
+    { "name": "MANY", "namespace_id": "7302", "simple": { "limit": 600, "period": 60 } }
+  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Relay"] }]
 }

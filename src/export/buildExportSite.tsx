@@ -12,6 +12,7 @@ import { SolidBuilder } from '../site/mesh/solid';
 import { FloorBands3D, Plinth3D } from '../site/roof/Plinth3D';
 import { Roof3D } from '../site/roof/Roof3D';
 import { Zones3D } from '../site/zones/Zones3D';
+import { Markings, Members } from '../structures/Structure3D';
 import type { Project, SiteZone, Vec2 } from '../types/model';
 
 const MARGIN = 3; // m of ground round the house and garden
@@ -38,10 +39,14 @@ export async function buildExportSite(project: Project): Promise<Group> {
         <group name="Base">
           <Facade3D site={site} building={building} {...props} />
           <Plinth3D building={building} quality="realistic" />
-          <FloorBands3D building={building} upTo={building.floors.length} facade={findMaterial(materials, site.facadeMaterialId)} quality="realistic" />
+          <FloorBands3D building={building} upTo={building.floors.length} roofed={site.roof.kind !== 'none'} facade={findMaterial(materials, site.facadeMaterialId)} quality="realistic" />
         </group>
         <group name="Roof">
           <Roof3D site={site} building={building} {...props} />
+        </group>
+        <group name="Structure">
+          {building.floors.map((f) => f.structure?.length ? <Members key={f.id} floor={f} members={f.structure} {...props} /> : null)}
+          <Markings markings={site.markings ?? []} zones={site.zones} floors={building.floors} quality="realistic" />
         </group>
       </group>,
     );
@@ -81,8 +86,9 @@ function plainCopy(o: Group | Mesh): Group | Mesh {
 /** Rectangle of lawn or paving under the plot, in place of the live view's endless disc. */
 function groundPatch({ site, building, materials }: Project): Mesh | null {
   const house = groundOutlines(building).flat();
-  const near = (p: Vec2) => Math.hypot(p.x - (house[0]?.x ?? 0), p.y - (house[0]?.y ?? 0)) < FAR;
-  const points = [...house, ...site.zones.flatMap((z: SiteZone) => z.boundary), ...site.fences.flatMap((f) => f.points)].filter(near);
+  const painted = (site.markings ?? []).flatMap((m) => m.points);
+  const near = (p: Vec2) => painted.length > 0 || Math.hypot(p.x - (house[0]?.x ?? 0), p.y - (house[0]?.y ?? 0)) < FAR;
+  const points = [...house, ...site.zones.flatMap((z: SiteZone) => z.boundary), ...site.fences.flatMap((f) => f.points), ...painted].filter(near);
   if (!points.length) return null;
   const b = boundsOf(points);
   const [x0, x1, y0, y1] = [b.minX - MARGIN, b.maxX + MARGIN, b.minY - MARGIN, b.maxY + MARGIN];

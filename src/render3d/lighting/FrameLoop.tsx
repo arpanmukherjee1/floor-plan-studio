@@ -102,8 +102,9 @@ class Pipeline {
   }
 
   render(width: number, height: number, still: boolean, { exposure, balance }: CameraSetting, dt: number): void {
-    const tier = TIERS[still ? 0 : lightingState.tier];
-    const scale = still ? STILL_SCALE : tier.scale * Math.min(1.25, window.devicePixelRatio);
+    const { outputHeight } = lightingState;
+    const tier = TIERS[still || outputHeight ? 0 : lightingState.tier];
+    const scale = outputHeight ? outputHeight / height : still ? STILL_SCALE : tier.scale * Math.min(1.25, window.devicePixelRatio);
     const size = `${width}x${height}@${scale}`;
     if (size !== this.size || this.gl.getPixelRatio() !== scale) {
       this.size = size;
@@ -152,7 +153,26 @@ export function FrameLoop({ quality }: { quality: Quality }) {
 
   useEffect(() => useLightingStore.subscribe(() => (lightingState.dirty = true)), []);
 
-  useFrame(({ size }, dt) => {
+  const wanted = useRef<((picture: HTMLCanvasElement) => void) | null>(null);
+  const waited = useRef(0); // s
+  useEffect(() => {
+    cameraBridge.capture = () => new Promise((done) => ([wanted.current, waited.current] = [done, 0]));
+    return () => void (cameraBridge.capture = null);
+  }, []);
+  /** The drawing buffer is only readable in the frame that drew it. */
+  const handOver = () => {
+    if (!wanted.current) return;
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [gl.domElement.width, gl.domElement.height];
+    copy.getContext('2d')?.drawImage(gl.domElement, 0, 0);
+    wanted.current(copy);
+    wanted.current = null;
+  };
+
+  useFrame(({ size }, delta) => {
+    // a saved film has its own steady time
+    const saving = !!lightingState.outputHeight;
+    const dt = saving ? 1 / 30 : delta;
     const r = run.current;
     if (useViewStore.getState().threeD.render === 'photo') {
       // Hidden under the photo. Draw only to refresh shadow maps, which the light bake waits for.
@@ -166,6 +186,7 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       if (gl.getPixelRatio() !== STILL_SCALE) gl.setPixelRatio(STILL_SCALE); // cheap scene: supersample all the time
       gl.render(scene, camera);
       if (quality === 'flat') cameraBridge.ready = true;
+      handOver();
       return;
     }
 
@@ -173,6 +194,9 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       cameraBridge.ready = false;
       return;
     }
+
+    // Between two frames of a video there is nothing to show, and drawing would starve the video encoder.
+    if (saving && !lightingState.dirty) return;
 
     // exposure eases like an eye adapting, or jumps after a camera cut
     const { current, target } = lightingState;
@@ -196,13 +220,17 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       r.stillFor = 0;
       r.stillDrawn = false;
       p.render(size.width, size.height, false, current, dt);
-      if (moving) adaptTier(r, dt);
+      if (moving && !saving) adaptTier(r, dt);
+      // where something always turns or swings, it never gets still
+      waited.current += delta;
+      if (!moving && !adapting && waited.current > 1) handOver();
       return;
     }
     r.stillFor += dt;
-    if (!r.stillDrawn && r.stillFor > STILL_AFTER) {
+    if ((!r.stillDrawn || wanted.current) && r.stillFor > STILL_AFTER) {
       r.stillDrawn = true;
       p.render(size.width, size.height, true, current, dt);
+      handOver();
     }
   }, 1);
 

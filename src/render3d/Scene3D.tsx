@@ -2,16 +2,23 @@
 import { useEffect, useMemo } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import { PCFShadowMap, type PerspectiveCamera } from 'three';
-import { wallCollisionSegments } from '../geometry/collision';
+import { columnSegments, wallCollisionSegments } from '../geometry/collision';
+import { stepsOf } from '../geometry/steps';
 import { wellsOf } from '../geometry/stairwell';
 import { useProjectStore } from '../state/projectStore';
 import { useSelectionStore } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
 import { Site3D } from '../site/Site3D';
 import { ScanUnderlay3D } from '../scan/ScanUnderlay3D';
+import { AnimationDriver } from '../animation/AnimationDriver';
+import { FilmBar } from '../animation/FilmBar';
+import { useFilmSite } from '../animation/films/useFilmSite';
+import { Services3D } from '../services/Services3D';
+import { Structure3D } from '../structures/Structure3D';
 import { CameraBridge } from './cameras/cameraBridge';
+import { CameraRange } from './cameras/CameraRange';
 import { useCameraStore } from './cameras/cameraStore';
-import { FirstPersonControls } from './cameras/FirstPersonControls';
+import { FirstPersonControls, paceFor } from './cameras/FirstPersonControls';
 import { OrbitCamera } from './cameras/OrbitCamera';
 import { RememberCamera } from './cameras/RememberCamera';
 import { TouchStick } from './cameras/TouchStick';
@@ -30,7 +37,8 @@ installRoomShader();
 export function Scene3D() {
   const { quality, cameraMode, showAllFloors, showRoof } = useViewStore((s) => s.threeD);
   const activeFloorId = useViewStore((s) => s.activeFloorId);
-  const { building, materials, site } = useProjectStore((s) => s.doc);
+  const { building, materials, site: ownSite } = useProjectStore((s) => s.doc);
+  const site = useFilmSite(ownSite);
   const tool = useSelectionStore((s) => s.tool);
 
   const activeFloor = building.floors.find((f) => f.id === activeFloorId) ?? building.floors[0];
@@ -39,12 +47,14 @@ export function Scene3D() {
     () => (showAllFloors ? building.floors : building.floors.slice(0, building.floors.indexOf(activeFloor) + 1)),
     [showAllFloors, building.floors, activeFloor],
   );
-  const bounds = useMemo(() => planBounds(showAllFloors ? floors : [activeFloor]), [showAllFloors, floors, activeFloor]);
+  const bounds = useMemo(() => planBounds(showAllFloors ? floors : [activeFloor], site), [showAllFloors, floors, activeFloor, site]);
   const segments = useMemo(
-    () => (activeFloor ? wallCollisionSegments(activeFloor.walls, activeFloor.openings) : []),
+    () => (activeFloor ? [...wallCollisionSegments(activeFloor.walls, activeFloor.openings), ...columnSegments(activeFloor.structure)] : []),
     [activeFloor],
   );
-  const walk = useMemo(() => walkStart(activeFloor), [activeFloor]);
+  const walk = useMemo(() => walkStart(activeFloor, site), [activeFloor, site]);
+
+  const steps = useMemo(() => stepsOf(activeFloor?.structure), [activeFloor?.structure]);
 
   const covered = cameraMode === 'firstPerson' || showRoof;
   const elevation = activeFloor?.elevation ?? 0;
@@ -63,6 +73,7 @@ export function Scene3D() {
         <CameraBridge />
         <RememberCamera />
         <FieldOfView />
+        <CameraRange />
         <Lighting quality={quality} site={site} floors={floors} activeFloor={activeFloor} covered={covered} />
 
         <EditLayer>
@@ -74,19 +85,25 @@ export function Scene3D() {
               <ScanUnderlay3D floor={f} />
             </group>
           ))}
+          <Structure3D />
+          <group userData={{ stage: 'services' }}>
+            <Services3D />
+          </group>
         </EditLayer>
+        <AnimationDriver />
         {tool === 'note' && activeFloor && <NoteCatcher floorId={activeFloor.id} y={elevation + 0.03} />}
 
         {cameraMode === 'orbit' ? (
-          <OrbitCamera target={[cx, elevation + 1, cz]} initial={orbitStart} floorY={elevation} />
+          <OrbitCamera target={[cx, elevation + 1, cz]} initial={orbitStart} floorY={elevation} reach={Math.max(90, size * 2.2)} />
         ) : (
-          <FirstPersonControls segments={segments} eyeY={elevation + EYE_HEIGHT} start={walk.start} look={walk.look} />
+          <FirstPersonControls segments={segments} eyeY={elevation + EYE_HEIGHT} start={walk.start} look={walk.look} steps={steps} pace={paceFor(size)} />
         )}
       </Canvas>
       {cameraMode === 'firstPerson' && <TouchStick />}
       <Notes3D floors={floors} />
       <LightingPanel />
       <PhotoView />
+      <FilmBar />
     </div>
   );
 }
@@ -116,7 +133,7 @@ function NoteCatcher({ floorId, y }: { floorId: string; y: number }) {
         setTool('select');
       }}
     >
-      <planeGeometry args={[400, 400]} />
+      <planeGeometry args={[1000, 1000]} />
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>
   );

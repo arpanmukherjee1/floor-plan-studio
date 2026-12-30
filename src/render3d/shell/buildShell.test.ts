@@ -71,8 +71,9 @@ describe('buildShell', () => {
     const windows = ['casement', 'grid', 'picture'].map((style) => opening(style, 'b', 'window', { style, width: 1.8 }));
     for (const o of [...doors, ...windows]) {
       const node = byId(buildShell(box([o]), OPTS), o.id);
-      expect(node.parts.length).toBeLessThanOrEqual(6);
-      for (const { geometry: g } of node.parts) {
+      const all = [node, ...(node.leaves ?? [])];
+      for (const { parts } of all) expect(parts.length).toBeLessThanOrEqual(6);
+      for (const { geometry: g } of all.flatMap((n) => n.parts)) {
         expect(g.attributes.position.array.every(Number.isFinite)).toBe(true);
         expect(g.attributes.uv.array.every(Number.isFinite)).toBe(true);
         const n = g.attributes.normal;
@@ -95,7 +96,7 @@ describe('buildShell', () => {
   it('hangs front doors shut on the centre line, in daylight outside and lamplight inside', () => {
     for (const flipFacing of [false, true]) {
       const door = byId(buildShell(box([opening('d', 'a', 'door', { style: 'flush', materialId: 'mat.wood.black', flipFacing })]), OPTS), 'd');
-      const leaf = door.parts.find((p) => p.materialId === 'mat.wood.black')!.geometry.attributes.position;
+      const leaf = door.leaves![0].parts.find((p) => p.materialId === 'mat.wood.black')!.geometry.attributes.position;
       // the middle of the opening holds nothing but the leaf's two faces
       const zs = Array.from({ length: leaf.count }, (_, i) => i).filter((i) => Math.abs(leaf.getX(i)) < 0.42 && leaf.getY(i) < 2).map((i) => leaf.getZ(i));
       expect(Math.min(...zs)).toBeCloseTo(-0.03, 2);
@@ -106,7 +107,7 @@ describe('buildShell', () => {
   it('is far lighter without detail', () => {
     const count = (detail: boolean) =>
       buildShell(box([opening('d', 'a', 'door'), opening('w', 'b', 'window')]), { ...OPTS, detail })
-        .flatMap((n) => n.parts).reduce((s, p) => s + p.geometry.attributes.position.count / 3, 0);
+        .flatMap((n) => [n, ...(n.leaves ?? [])]).flatMap((n) => n.parts).reduce((s, p) => s + p.geometry.attributes.position.count / 3, 0);
     expect(count(false)).toBeLessThan(count(true) / 3);
   });
 

@@ -21,3 +21,4 @@ coverage
 .claude/worktrees
 shots
 *.tsbuildinfo
+.wrangler/

@@ -1,4 +1,5 @@
-import type { CustomObject, CustomPart, Id, MaterialDef, Vec3 } from '../../types/model';
+import { pruned, shifted, withGroupName, withPartIds } from '../../animation/objects/targets';
+import type { CustomObject, CustomPart, Id, MaterialDef, ObjectAnimation, Vec3 } from '../../types/model';
 import { newId } from '../../lib/id';
 import { useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
@@ -43,7 +44,13 @@ export function asOneStep(fn: () => void): void {
 
 export function editParts(fn: (parts: CustomPart[]) => CustomPart[]): void {
   const o = currentObject();
-  if (o) project().upsertCustomObject({ ...o, parts: fn(o.parts) });
+  if (o) project().upsertCustomObject(pruned({ ...o, parts: fn(o.parts) }));
+}
+
+/** Give the open object its movements; without any it stands still. */
+export function setAnimation(animation: ObjectAnimation | undefined): void {
+  const o = currentObject();
+  if (o) project().upsertCustomObject({ ...o, animation: animation?.tracks.length ? animation : undefined });
 }
 
 export const patchPart = (id: Id, patch: Partial<CustomPart>) =>
@@ -86,7 +93,10 @@ export function groupSelected(): void {
 
 export const ungroupSelected = () => editSelected((all) => all.map((p) => ({ ...p, group: undefined })));
 
-export const renameGroup = (from: string, to: string) => editParts((parts) => parts.map((p) => (p.group === from ? { ...p, group: to } : p)));
+export function renameGroup(from: string, to: string): void {
+  const o = currentObject();
+  if (o) project().upsertCustomObject({ ...o, parts: o.parts.map((p) => (p.group === from ? { ...p, group: to } : p)), animation: withGroupName(o.animation, from, to) });
+}
 
 /** Arrow keys: move by steps along x, y, z. */
 export const nudgeSelected = (d: Partial<Vec3>) => studio().selected.length && editSelected((all) => all.map((p) => shift(p, d)));
@@ -162,7 +172,9 @@ export function createFromTemplate(t: ObjectTemplate): void {
 export const createBlank = () => createObject({ id: newId(), name: 'New object', mount: 'floor', parts: [] });
 
 export function duplicateObject(o: CustomObject): void {
-  project().upsertCustomObject({ ...o, id: newId(), name: `${o.name} copy`, parts: o.parts.map(copyPart) });
+  const parts = o.parts.map(copyPart);
+  const ids = new Map(o.parts.map((p, i) => [p.id, parts[i].id]));
+  project().upsertCustomObject({ ...o, id: newId(), name: `${o.name} copy`, parts, animation: withPartIds(o.animation, ids) });
 }
 
 /**
@@ -185,7 +197,10 @@ async function finish(): Promise<Id | undefined> {
   if (o.parts.length) {
     const parts = centreFootprint(dropToFloor(o.parts));
     const moved = parts.some((p, i) => Math.hypot(p.position.x - o.parts[i].position.x, p.position.y - o.parts[i].position.y, p.position.z - o.parts[i].position.z) > 1e-3);
-    if (moved) project().upsertCustomObject({ ...o, parts });
+    if (moved) {
+      const [from, to] = [o.parts[0].position, parts[0].position];
+      project().upsertCustomObject({ ...o, parts, animation: shifted(o.animation, { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }) });
+    }
     await refreshThumbnail(o.id);
   }
   return o.id;

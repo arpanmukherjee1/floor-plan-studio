@@ -2,6 +2,7 @@ import { memo, Suspense, useMemo, type ReactNode } from 'react';
 import type { CatalogDef } from '../../catalog/defs/types';
 import { itemElevation } from '../../catalog/placement';
 import { getCatalogItem } from '../../catalog/registry';
+import { ObjectAnimator } from '../../animation/objects/ObjectAnimator';
 import { mountLift } from '../../objects/bounds';
 import { CustomObject3D } from '../../objects/CustomObject3D';
 import { useProjectStore } from '../../state/projectStore';
@@ -28,7 +29,9 @@ export const Items3D = memo(function Items3D({ floor, materials, quality }: Prop
       return (
         object && (
           <group position-y={mountLift(object)}>
-            <CustomObject3D object={object} materials={materials} quality={quality} overrides={item.materialOverrides} />
+            <ObjectAnimator object={object}>
+              <CustomObject3D object={object} materials={materials} quality={quality} overrides={item.materialOverrides} />
+            </ObjectAnimator>
           </group>
         )
       );

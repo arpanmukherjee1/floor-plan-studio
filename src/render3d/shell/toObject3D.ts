@@ -13,7 +13,7 @@ export function shellToObject3D(nodes: ShellNode[], materials: MaterialDef[], qu
     group.position.set(...node.position);
     group.rotation.y = node.rotationY;
     group.userData.ref = node.ref;
-    for (const part of node.parts) {
+    for (const part of [node, ...(node.leaves ?? [])].flatMap((n) => n.parts)) {
       const mesh = new Mesh(part.geometry, getMaterial(findMaterial(materials, part.materialId), quality));
       if (part.surface) mesh.userData.surface = part.surface;
       mesh.castShadow = part.castShadow;

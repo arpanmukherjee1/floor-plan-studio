@@ -1,4 +1,4 @@
-import type { Opening, Vec2, Wall } from '../types/model';
+import type { Opening, StructuralMember, Vec2, Wall } from '../types/model';
 import { closestPointOnSegment, normalize, sub } from './vec';
 import { wallLength } from './walls';
 
@@ -40,6 +40,13 @@ export function wallCollisionSegments(walls: Wall[], openings: Opening[]): CollS
     if (cursor < len - 1e-4) segs.push({ a: pointAt(cursor), b: pointAt(len), half: w.thickness / 2 });
   }
   return segs;
+}
+
+/** Columns that stand in the way at walking height. */
+export function columnSegments(members: StructuralMember[] = []): CollSeg[] {
+  return members
+    .filter((m) => m.kind === 'column' && Math.min(m.from.y, m.to.y) < 1 && Math.max(m.from.y, m.to.y) > 0.5)
+    .map((m) => ({ a: { x: m.from.x, y: m.from.z }, b: { x: m.from.x + 1e-3, y: m.from.z }, half: Math.max(m.section.w, m.section.d) / 2 }));
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { CustomObject, Id, MaterialDef, TextureRef } from '../../types/model';
+import { withPartIds } from '../../animation/objects/targets';
 import { newId } from '../../lib/id';
 import { projectSchema } from '../../validation/projectSchema';
 
@@ -34,6 +35,8 @@ export function unpackObject(data: unknown): ObjectFile {
   const materials = projectSchema.shape.materials.safeParse(file.materials ?? []);
   if (!object.success || !materials.success) throw new Error('The object file is damaged');
 
+  const original = object.data as CustomObject;
+  const partIds = new Map(original.parts.map((p) => [p.id, newId()]));
   const assetIds = new Map(Object.keys(file.textures ?? {}).map((id) => [id, newId()]));
   const materialIds = new Map(materials.data.map((m) => [m.id, newId()]));
   const ref = (t?: TextureRef): TextureRef | undefined =>
@@ -42,9 +45,10 @@ export function unpackObject(data: unknown): ObjectFile {
     format: 'floor-plan-studio/object',
     version: 1,
     object: {
-      ...(object.data as CustomObject),
+      ...original,
       id: newId(),
-      parts: (object.data as CustomObject).parts.map((p) => ({ ...p, id: newId(), materialId: materialIds.get(p.materialId) ?? p.materialId })),
+      parts: original.parts.map((p) => ({ ...p, id: partIds.get(p.id)!, materialId: materialIds.get(p.materialId) ?? p.materialId })),
+      ...(original.animation && { animation: withPartIds(original.animation, partIds) }),
     },
     materials: (materials.data as MaterialDef[]).map((m) => ({
       ...m,

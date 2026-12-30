@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CameraMode, EditorMode, Id, Project, Quality } from '../types/model';
+import type { CameraMode, EditorMode, Id, Project, Quality, ServiceSystem } from '../types/model';
 
 export interface View2D {
   panX: number; // px offset of world origin from canvas top-left
@@ -25,11 +25,16 @@ export interface ViewStore {
   threeD: View3D;
   notesPanelOpen: boolean;
   helpOpen: boolean;
+  /** Building services drawn on the plan and, through the walls, in 3D. */
+  visibleSystems: ServiceSystem[];
+  showStructure: boolean;
 
   init: (p: Project) => void;
   setMode: (m: EditorMode) => void;
   setActiveFloor: (id: Id) => void;
   setView2D: (patch: Partial<View2D>) => void;
+  /** Show the whole plan; the canvas works out the zoom when it finds the starting view. */
+  fitPlan: () => void;
   panBy: (dx: number, dy: number) => void;
   setCameraMode: (m: CameraMode) => void;
   setQuality: (q: Quality) => void;
@@ -40,6 +45,8 @@ export interface ViewStore {
   toggleNotesPanel: () => void;
   toggleHelp: () => void;
   setHelp: (open: boolean) => void;
+  setVisibleSystems: (systems: ServiceSystem[]) => void;
+  setShowStructure: (on: boolean) => void;
 }
 
 export const DEFAULT_ZOOM = 48; // px per meter
@@ -51,6 +58,8 @@ export const useViewStore = create<ViewStore>()((set) => ({
   threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: true },
   notesPanelOpen: false,
   helpOpen: false,
+  visibleSystems: [],
+  showStructure: true,
 
   init: (p) =>
     set({
@@ -62,6 +71,7 @@ export const useViewStore = create<ViewStore>()((set) => ({
   setMode: (m) => set({ mode: m }),
   setActiveFloor: (id) => set({ activeFloorId: id }),
   setView2D: (patch) => set((s) => ({ twoD: { ...s.twoD, ...patch } })),
+  fitPlan: () => set({ twoD: { panX: 0, panY: 0, zoom: DEFAULT_ZOOM } }),
   panBy: (dx, dy) => set((s) => ({ twoD: { ...s.twoD, panX: s.twoD.panX + dx, panY: s.twoD.panY + dy } })),
   setCameraMode: (m) => set((s) => ({ threeD: { ...s.threeD, cameraMode: m } })),
   setQuality: (q) => set((s) => ({ threeD: { ...s.threeD, quality: q } })),
@@ -72,4 +82,6 @@ export const useViewStore = create<ViewStore>()((set) => ({
   toggleNotesPanel: () => set((s) => ({ notesPanelOpen: !s.notesPanelOpen })),
   toggleHelp: () => set((s) => ({ helpOpen: !s.helpOpen })),
   setHelp: (open) => set({ helpOpen: open }),
+  setVisibleSystems: (visibleSystems) => set({ visibleSystems }),
+  setShowStructure: (showStructure) => set({ showStructure }),
 }));

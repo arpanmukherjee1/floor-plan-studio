@@ -1,5 +1,8 @@
 import type { MaterialDef } from '../types/model';
 
+/** Ceiling finish of a room that has none: you look up at the structure and the underside of the roof. */
+export const OPEN_CEILING_ID = 'mat.fixed.open';
+
 /** Scans whose boards run up the image. Turned, so grain follows U for every wood (see metricBoxUV's `grain`). */
 const GRAIN_ALONG_V = new Set(['wood_floor', 'oak_veneer_01', 'walnut_veneer']);
 
@@ -76,6 +79,31 @@ export const BUILTIN_MATERIALS: MaterialDef[] = [
   m('mat.metal.brass', 'Brass', 'metal', '#cfa965', 0.28, 0.95),
   m('mat.metal.chrome', 'Chrome', 'metal', '#e6e8ea', 0.06, 1),
   m('mat.metal.copper', 'Copper', 'metal', '#c0754f', 0.3, 1),
+  // building: sheet metal, structural steel, floors of halls and sports grounds
+  sheet('mat.sheet.grey', 'Sheet Cladding, Light Grey', '#c3c8ca'),
+  sheet('mat.sheet.white', 'Sheet Cladding, White', '#e4e6e5'),
+  sheet('mat.sheet.anthracite', 'Sheet Cladding, Anthracite', '#474d52'),
+  sheet('mat.sheet.blue', 'Sheet Cladding, Blue', '#41668c'),
+  sheet('mat.sheet.green', 'Sheet Cladding, Green', '#4d6350'),
+  sheet('mat.sheet.red', 'Sheet Cladding, Barn Red', '#8a3b30'),
+  m('mat.steel.galvanised', 'Galvanised Steel', 'metal', '#a9afb2', 0.5, 0.55),
+  m('mat.steel.grey', 'Painted Steel, Grey', 'metal', '#878f94', 0.55, 0.1),
+  m('mat.steel.white', 'Painted Steel, White', 'metal', '#dcdedd', 0.5, 0.05),
+  m('mat.steel.red', 'Painted Steel, Red Primer', 'metal', '#7f3d32', 0.6, 0.05),
+  m('mat.steel.blue', 'Painted Steel, Blue', 'metal', '#2f5d92', 0.5, 0.05),
+  m('mat.steel.orange', 'Painted Steel, Orange', 'metal', '#d1682a', 0.5, 0.05),
+  m('mat.steel.signalred', 'Painted Steel, Signal Red', 'metal', '#b3262a', 0.5, 0.05),
+  m('mat.steel.green', 'Painted Steel, Green', 'metal', '#2f5a41', 0.5, 0.05),
+  m('mat.steel.anthracite', 'Painted Steel, Anthracite', 'metal', '#3a3f43', 0.5, 0.1),
+  m('mat.steel.yellow', 'Painted Steel, Yellow', 'metal', '#dfb021', 0.5, 0.05),
+  tinted('mat.concrete.floor', 'Power-Floated Concrete', 'stone', 'concrete_smooth', 5, '#a3a4a1', 0.5),
+  tinted('mat.concrete.cast', 'Cast Concrete', 'stone', 'brushed_concrete', 2.5, '#aeaca6', 0.9),
+  tinted('mat.sport.track', 'Running Track, Red', 'other', 'gravel_floor_02', 0.8, '#a3482f', 0.95),
+  tinted('mat.sport.blue', 'Sports Court, Blue', 'other', 'brushed_concrete', 3, '#2f6294', 0.85),
+  tinted('mat.sport.green', 'Sports Court, Green', 'other', 'brushed_concrete', 3, '#44765a', 0.85),
+  tinted('mat.sport.turfblue', 'Hockey Turf, Blue', 'plant', 'gravel_floor_02', 0.5, '#2c5fa0', 1),
+  tinted('mat.ground.straw', 'Straw', 'plant', 'leafy_grass', 0.7, '#c4a55f', 1),
+  tinted('mat.ground.soil', 'Tilled Soil', 'stone', 'gravel_floor_02', 1.2, '#5b4634', 1),
   // ceramic, lacquer, plastic
   gloss('mat.ceramic.white', 'White Ceramic', '#f4f3f0', 0.12),
   gloss('mat.lacquer.white', 'White Lacquer', '#efeeea', 0.3),
@@ -158,6 +186,13 @@ function gloss(id: string, name: string, color: string, roughness: number): Mate
   return d;
 }
 
+/** Trapezoidal metal sheet. Its ribs are drawn in code (render3d/materials/ribbedSheet.ts) and run along V: up walls and roofs. */
+function sheet(id: string, name: string, color: string): MaterialDef {
+  const d = tinted(id, name, 'metal', 'proc.ribs', 1, color, 0.42);
+  d.pbr = { ...d.pbr!, metalness: 0.15 };
+  return d;
+}
+
 /** Surface that gives off light itself. */
 function glow(id: string, name: string, color: string, intensity: number): MaterialDef {
   const d = m(id, name, 'other', color, 0.6, 0);
@@ -193,6 +228,12 @@ const FIXED_MATERIALS: MaterialDef[] = [
   gloss('mat.fixed.darkglass', 'Appliance Glass', '#0d0e10', 0.06),
   m('mat.fixed.rubber', 'Black Rubber', 'other', '#1a1b1c', 0.75, 0),
   m('mat.fixed.greyplastic', 'Grey Plastic', 'other', '#6f7276', 0.5, 0),
+  glow('mat.fixed.rooflight', 'Rooflight', '#eef4fa', 1.5),
+  glow('mat.fixed.highbay', 'High-bay LED', '#fff6ea', 5),
+  m('mat.fixed.net', 'Netting', 'other', '#e9ebea', 0.9, 0),
+  m('mat.fixed.cardboard', 'Cardboard', 'other', '#b08d63', 0.95, 0),
+  gloss('mat.fixed.redlight', 'Tail Light', '#a3161a', 0.2),
+  m(OPEN_CEILING_ID, 'Open to the roof', 'other', '#d9dbda', 0.9, 0),
   m('mat.fixed.lemon', 'Lemon', 'other', '#e3b92f', 0.5, 0),
   m('mat.fixed.paper', 'Paper', 'other', '#f2ecdf', 0.95, 0),
   m('mat.fixed.wax', 'Wax', 'other', '#f0e8d8', 0.5, 0),

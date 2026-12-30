@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Line } from '@react-three/drei';
 import { BackSide, DoubleSide, FrontSide, Path, Shape } from 'three';
 import { faceAt, wallFaces } from '../../geometry/wallFinishes';
+import { roomHeight } from '../../geometry/roomHeight';
 import { wallAngle, wallLength } from '../../geometry/walls';
 import type { EntityRef, Floor } from '../../types/model';
 import type { Surface } from './editStore';
@@ -60,7 +61,7 @@ function build(floor: Floor, ref: EntityRef, surface: Surface | null, along: num
     const shape = new Shape();
     room.boundary.forEach((p, i) => (i ? shape.lineTo(p.x, p.y) : shape.moveTo(p.x, p.y)));
     shape.closePath();
-    const y = floor.elevation + (surface === 'ceiling' ? floor.height - LIFT : LIFT);
+    const y = floor.elevation + (surface === 'ceiling' ? roomHeight(room, floor) - LIFT : LIFT);
     return { shape, position: [0, y, 0], rotation: [Math.PI / 2, 0, 0] };
   }
 

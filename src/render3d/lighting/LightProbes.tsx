@@ -38,7 +38,7 @@ const WATCH_EVERY = 0.12; // s between looks for changes
 const SETTLE = 0.35; // s without changes before baking
 const FADE = 6; // reflection cross-fade speed, 1/s
 
-export function LightProbes({ floor, top }: { floor: Floor | undefined; top: number }) {
+export function LightProbes({ floor, top, eaves }: { floor: Floor | undefined; top: number; /** set when rooms are open to the roof */ eaves?: number }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const run = useRef({
@@ -53,7 +53,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
     reflectionFade: 0,
     lastEye: new Vector3(1e9, 0, 0),
   });
-  const layoutKey = `${floor?.id}|${top}`;
+  const layoutKey = `${floor?.id}|${top}|${eaves}`;
 
   useEffect(() => {
     const r = run.current;
@@ -120,6 +120,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
     // 1. notice changes
     r.sinceWatch += dt;
     r.sinceChange += dt;
+    if (lightingState.hold) return;
     if (r.sinceWatch > WATCH_EVERY) {
       r.sinceWatch = 0;
       const now = sceneSignature(scene);
@@ -138,7 +139,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
     const loading = texturesPending() || useProgress.getState().active || !lightingState.skyReady;
     const wanted = `${layoutKey}|${r.seen.content}|${scene.environment?.id}`;
     if (!r.baker && floor && r.bakedFor !== wanted && !loading && r.sinceChange > SETTLE && (!lightingState.compiled || !gl.shadowMap.needsUpdate)) {
-      const bake = createBake(floor, top);
+      const bake = createBake(floor, top, eaves);
       r.bakedFor = wanted;
       if (bake) r.baker = new ProbeBaker(gl, scene, floor, bake, r.shown);
       else if (r.shown) {

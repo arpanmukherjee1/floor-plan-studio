@@ -2,7 +2,7 @@ import type { MaterialDef, Quality, SiteZone } from '../../types/model';
 import { findMaterial } from '../../catalog/materials';
 import { BedZone } from './BedZone';
 import { DeckZone } from './DeckZone';
-import { GravelZone, LawnZone } from './LooseZones';
+import { CourtZone, GravelZone, LawnZone, PitchZone } from './LooseZones';
 import { PavedZone } from './PavedZone';
 import { PoolZone } from './PoolZone';
 
@@ -23,6 +23,9 @@ const BY_KIND = {
   gravel: GravelZone,
   bed: BedZone,
   pool: PoolZone,
+  pitch: PitchZone,
+  court: CourtZone,
+  road: PavedZone,
 } as const;
 
 /** Every outdoor area, each pickable through userData.ref. */

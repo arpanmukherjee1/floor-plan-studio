@@ -37,7 +37,7 @@ export function WallProperties({ floor, wall }: { floor: Floor; wall: Wall }) {
           <span className="pr-2 tabular-nums">{formatLength(wallLength(wall), units)}</span>
         </Field>
         <LengthField label="Thickness" testid="prop-thickness" value={wall.thickness} min={0.02} max={1} step={0.01} onChange={(thickness) => updateWall(floor.id, wall.id, { thickness })} />
-        <LengthField label="Height" testid="prop-height" value={wall.height} min={0.3} max={10} onChange={(height) => updateWall(floor.id, wall.id, { height })} />
+        <LengthField label="Height" testid="prop-height" value={wall.height} min={0.3} max={20} onChange={(height) => updateWall(floor.id, wall.id, { height })} />
       </Section>
     </>
   );

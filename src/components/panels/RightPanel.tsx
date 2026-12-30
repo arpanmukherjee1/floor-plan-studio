@@ -1,7 +1,8 @@
 // Side panel shared by the plan and the 3D view: a tab strip over one open tab.
 // On phones it is a bottom sheet; the tab strip stays visible and toggles it.
 import { useEffect } from 'react';
-import { Armchair, Palette, SlidersHorizontal, SwatchBook, Trees, X } from 'lucide-react';
+import { Armchair, Palette, SlidersHorizontal, SwatchBook, Trees, Workflow, X } from 'lucide-react';
+import { ServicesPanel } from '../../services/ServicesPanel';
 import { SitePanel } from '../../site/SitePanel';
 import { useSelectionStore } from '../../state/selectionStore';
 import { MaterialsPanel } from '../materials/MaterialsPanel';
@@ -16,6 +17,7 @@ const TABS: { tab: PanelTab; label: string; icon: typeof Armchair }[] = [
   { tab: 'materials', label: 'Materials', icon: SwatchBook },
   { tab: 'styles', label: 'Styles', icon: Palette },
   { tab: 'site', label: 'Site', icon: Trees },
+  { tab: 'services', label: 'Services', icon: Workflow },
 ];
 
 /** Selecting something opens its form, unless the user is busy painting, and closes it again afterwards. */
@@ -25,6 +27,7 @@ function useTabFollowsSelection() {
     const { tab, previous } = usePanelStore.getState();
     const type = selection[0]?.type;
     if (type === 'zone' || type === 'fence') usePanelStore.setState({ tab: 'site' });
+    else if (type === 'servicePoint') usePanelStore.setState({ tab: 'services' });
     else if (type && tab !== 'materials' && tab !== 'styles') usePanelStore.setState({ tab: 'properties' });
     else if (!type && tab === 'properties') usePanelStore.setState({ tab: previous });
     usePanelStore.setState({ materialSlot: null });
@@ -71,6 +74,11 @@ export function RightPanel() {
         {tab === 'catalog' && <CatalogPanel />}
         {tab === 'materials' && <MaterialsPanel />}
         {tab === 'styles' && <StylesPanel />}
+        {tab === 'services' && (
+          <div className="fp-scroll min-h-0 flex-1 overflow-y-auto">
+            <ServicesPanel />
+          </div>
+        )}
         {tab === 'site' && (
           <div className="fp-scroll min-h-0 flex-1 overflow-y-auto">
             <SitePanel />

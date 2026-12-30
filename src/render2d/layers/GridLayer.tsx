@@ -37,8 +37,11 @@ export function GridLayer({ width, height }: { width: number; height: number }) 
       ctx.stroke();
     };
 
-    drawLines(gridSize, colors.grid);
-    drawLines(gridSize * 5, colors.gridMajor);
+    // seen from further away the squares become 1, 5, 10, 50 m …
+    let step = gridSize;
+    for (let k = 0; step * view.zoom < 8; k++) step *= k % 2 ? 2 : 5;
+    drawLines(step, colors.grid);
+    drawLines(step * 5, colors.gridMajor);
 
     // origin axes
     ctx.beginPath();

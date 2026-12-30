@@ -66,7 +66,7 @@ export function StoreyMenu() {
               <TextField label="Name" testid="storey-name" value={active.name} onChange={(name) => renameFloor(active.id, name)} />
               <div className="flex items-end justify-between gap-2">
                 <div className="flex-1">
-                  <LengthField label="Ceiling height" testid="storey-height" value={active.height} min={2} max={6} onChange={(height) => updateFloor(active.id, { height })} />
+                  <LengthField label="Ceiling height" testid="storey-height" value={active.height} min={2} max={20} onChange={(height) => updateFloor(active.id, { height })} />
                 </div>
                 {floors.length > 1 && (
                   <IconButton label={`Delete ${active.name}`} data-testid="storey-delete" className="hover:!text-red-600" onClick={() => remove(active)}>

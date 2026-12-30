@@ -2,7 +2,7 @@ import type { Building, Floor, Vec2, Wall } from '../../types/model';
 import { detectRooms } from '../../geometry/rooms';
 import { closestPointOnSegment, dist, mid } from '../../geometry/vec';
 import { endpointKey } from '../../geometry/walls';
-import { area, offsetPolygon, orient, signedArea, simplify } from './polygon';
+import { area, offsetPolygon, orient, pointInPolygon, signedArea, simplify } from './polygon';
 
 /** Outer outlines of the building (outside wall faces), from the wall graph. Used by roof, grass and presets. */
 
@@ -57,6 +57,28 @@ export function groundOutlines(building: Building): Vec2[][] {
   const ground = building.floors.find((f) => f.walls.length >= 3);
   return ground ? floorOutlines(ground).sort((a, b) => area(b) - area(a)) : [];
 }
+
+/** World height of the walls an outline runs along. */
+export function outlineTop(floor: Floor, outline: Vec2[]): number {
+  const heights = floor.walls.filter((w) => {
+    const m = mid(w.start, w.end);
+    return outline.some((a, i) => dist(m, closestPointOnSegment(m, a, outline[(i + 1) % outline.length]).point) < w.thickness / 2 + 0.02);
+  }).map((w) => w.height);
+  return heights.length ? floor.elevation + Math.max(...heights) : wallTop(floor);
+}
+
+/** Outlines that carry a roof: all of the top storey, and on lower ones the wings nothing is built on. */
+export function roofOutlines(building: Building): { floor: Floor; outline: Vec2[] }[] {
+  const built = building.floors.filter((f) => f.walls.length >= 3);
+  return built.flatMap((floor, i) => {
+    const above = built[i + 1] ? floorOutlines(built[i + 1]) : [];
+    return floorOutlines(floor).filter((o) => !above.some((a) => overlap(a, o))).map((outline) => ({ floor, outline }));
+  });
+}
+
+const middle = (poly: Vec2[]): Vec2 => ({ x: poly.reduce((s, p) => s + p.x, 0) / poly.length, y: poly.reduce((s, p) => s + p.y, 0) / poly.length });
+const overlap = (a: Vec2[], b: Vec2[]): boolean =>
+  [middle(a), ...offsetPolygon(orient(a), -0.3)].some((p) => pointInPolygon(p, b)) || [middle(b), ...offsetPolygon(orient(b), -0.3)].some((p) => pointInPolygon(p, a));
 
 /** World height of the wall tops of a floor. */
 export const wallTop = (floor: Floor): number =>

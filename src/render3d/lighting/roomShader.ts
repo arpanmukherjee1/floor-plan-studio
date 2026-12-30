@@ -23,14 +23,16 @@ export const roomUniforms = {
   fpRoomRect: { value: new Vector4(1e6, 1e6, 1, 1) },
   /** Room id of every probe column. */
   fpProbeRooms: { value: blank() as Texture },
-  /** World heights between which a spot over a room counts as indoors. */
-  fpIndoorY: { value: new Vector4(0, 0, 0, 0) },
+  /** World heights between which a spot over a room counts as indoors; above z, only if it doesn't face up (that is a roof). */
+  fpIndoorY: { value: new Vector4(0, 0, 1e6, 0) },
   fpReflection: { value: null as CubeTexture | null },
   fpReflectionPos: { value: new Vector3() },
   fpReflectionMin: { value: new Vector3() },
   fpReflectionMax: { value: new Vector3() },
   /** room id the reflection belongs to, last mip level, strength 0..1 */
   fpReflectionInfo: { value: new Vector3() },
+  /** Dims the baked light while a film lets the day run past the hour it was baked for. */
+  fpIndoorLevel: { value: 1 },
 } satisfies Record<string, IUniform>;
 
 const PARS = /* glsl */ `
@@ -44,9 +46,11 @@ uniform vec3 fpReflectionPos;
 uniform vec3 fpReflectionMin;
 uniform vec3 fpReflectionMax;
 uniform vec3 fpReflectionInfo;
+uniform float fpIndoorLevel;
 
 // x: room id (0 = outdoors), y: openness to other rooms
-vec2 fpRoomAt( vec3 p ) {
+vec2 fpRoomAt( vec3 p, vec3 n ) {
+	if ( p.y > fpIndoorY.z && n.y > 0.3 ) return vec2( 0.0 );
 	vec2 uv = ( p.xz - fpRoomRect.xy ) * fpRoomRect.zw;
 	if ( p.y < fpIndoorY.x || p.y > fpIndoorY.y || any( lessThan( uv, vec2( 0.0 ) ) ) || any( greaterThan( uv, vec2( 1.0 ) ) ) ) return vec2( 0.0 );
 	vec2 size = vec2( textureSize( fpRoomMap, 0 ) );
@@ -109,12 +113,12 @@ vec3 fpProbeIrradiance( const in FpProbe q, vec3 d ) {
 vec3 fpRoomRadiance( const in FpProbe q, vec3 p, vec3 dir, float rough, float roomId ) {
 	vec3 soft = fpProbeIrradiance( q, dir ) * RECIPROCAL_PI;
 	float mixed = roomId == fpReflectionInfo.x ? fpReflectionInfo.z : 0.0;
-	if ( mixed <= 0.0 ) return soft;
+	if ( mixed <= 0.0 ) return soft * fpIndoorLevel;
 	vec3 inv = 1.0 / dir;
 	vec3 t = max( ( fpReflectionMax - p ) * inv, ( fpReflectionMin - p ) * inv );
 	vec3 hit = p + dir * max( min( min( t.x, t.y ), t.z ), 0.0 );
 	float lod = fpReflectionInfo.y * rough * ( 2.0 - rough );
-	return mix( soft, textureLod( fpReflection, hit - fpReflectionPos, lod ).rgb, mixed );
+	return mix( soft, textureLod( fpReflection, hit - fpReflectionPos, lod ).rgb, mixed ) * fpIndoorLevel;
 }
 
 vec3 fpReflect( vec3 viewDir, vec3 normal, float rough, mat4 view ) {
@@ -129,11 +133,11 @@ const DIFFUSE = /* glsl */ `
 		vec3 fpPos = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
 		vec3 fpNormal = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
 		// Far enough ahead that the outside of a front door, hung deep in its wall, counts as outdoors.
-		vec2 fpRoom = fpRoomAt( fpPos + fpNormal * 0.13 );
+		vec2 fpRoom = fpRoomAt( fpPos + fpNormal * 0.13, fpNormal );
 		FpProbe fpProbe;
 		if ( fpRoom.x > 0.0 ) {
 			fpProbe = fpReadProbe( fpProbeUvw( fpPos, fpNormal, fpRoom ) );
-			irradiance += fpProbeIrradiance( fpProbe, fpNormal );
+			irradiance += fpProbeIrradiance( fpProbe, fpNormal ) * fpIndoorLevel;
 		}
 	#elif NUM_LIGHT_PROBE_GRIDS > 0`;
 

@@ -7,7 +7,7 @@
  *  - All ids are strings (crypto.randomUUID, except stable built-in catalog/material ids).
  */
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type Id = string;
 
@@ -119,6 +119,93 @@ export interface Floor {
   visible: boolean;
   /** Phone scan shown as an underlay/reference for this floor. */
   scan?: ScanRef;
+  /** Wiring, water, drainage and air. Made by services/, edited in the Services panel. */
+  services?: FloorServices;
+  /** Load-bearing frame: columns, beams, trusses, footings. */
+  structure?: StructuralMember[];
+}
+
+// ---------------------------------------------------------------------------
+// Building services and structure
+// ---------------------------------------------------------------------------
+
+export type ServiceSystem =
+  | 'power' | 'lighting' | 'data' | 'coldWater' | 'hotWater' | 'drainage' | 'rainwater' | 'ventilation' | 'heating' | 'gas' | 'fire';
+
+/** Something a run ends at: socket, switch, lamp outlet, tap, waste, extract fan, consumer unit, manhole … */
+export interface ServicePoint {
+  id: Id;
+  system: ServiceSystem;
+  /** Symbol and meaning, see services/kinds.ts. */
+  kind: string;
+  /** x, z on the plan; y = height above this floor (negative = below it). */
+  position: Vec3;
+  rotationY: number;
+  wallId?: Id; // fixed to this wall
+  itemId?: Id; // serves this item (a lamp, a washbasin)
+  circuitId?: Id;
+  label?: string;
+  load?: number; // W for electricity, discharge or loading units for water
+  /** Made by the generator, so generating again may replace it. Moving it by hand clears this. */
+  auto?: boolean;
+}
+
+/** A cable route, pipe or duct as a polyline. Coordinates as ServicePoint.position. */
+export interface ServiceRun {
+  id: Id;
+  system: ServiceSystem;
+  path: Vec3[];
+  size: number; // mm: pipe or duct diameter; conductor area in mm2 for cables
+  fromId?: Id;
+  toId?: Id;
+  circuitId?: Id;
+  slope?: number; // fall, 0.02 = 1:50
+  label?: string;
+  auto?: boolean;
+}
+
+export interface ServiceCircuit {
+  id: Id;
+  name: string;
+  system: ServiceSystem;
+  breaker: number; // A
+  cable: number; // mm2
+  rcd: boolean;
+}
+
+export interface FloorServices {
+  points: ServicePoint[];
+  runs: ServiceRun[];
+  circuits: ServiceCircuit[];
+}
+
+export type MemberKind = 'column' | 'beam' | 'truss' | 'purlin' | 'brace' | 'footing' | 'stripFooting' | 'step';
+
+/** Straight structural member between two points (x, z on the plan, y above this floor). A footing is a short vertical one. */
+export interface StructuralMember {
+  id: Id;
+  kind: MemberKind;
+  from: Vec3;
+  to: Vec3;
+  section: { shape: 'rect' | 'round' | 'I' | 'truss'; w: number; d: number }; // m
+  materialId: Id;
+  rotation?: number; // about its own axis, radians
+  label?: string;
+  auto?: boolean;
+}
+
+/** Paint on the ground or on a floor: pitch lines, parking bays, warehouse aisles. */
+export interface SurfaceMarking {
+  id: Id;
+  name: string;
+  points: Vec2[];
+  closed: boolean;
+  filled: boolean;
+  width: number; // m, of the line
+  color: string; // '#rrggbb'
+  dash?: number; // m
+  group?: string; // moved and deleted together, e.g. one football pitch
+  floorId?: Id; // unset = outside, on the ground
 }
 
 /** A captured room mesh (GLB in uploadedAssets) aligned to the plan. */
@@ -291,13 +378,64 @@ export interface CustomObject {
   parts: CustomPart[];
   mount?: CatalogMount;
   thumbnail?: string; // data URL
+  animation?: ObjectAnimation;
+}
+
+// ---------------------------------------------------------------------------
+// Animation
+// ---------------------------------------------------------------------------
+
+export type Easing = 'linear' | 'smooth' | 'bounce' | 'step';
+
+/** One moving property of a part, a group of parts or the whole object. */
+export interface AnimationTrack {
+  id: Id;
+  target: { kind: 'part'; id: Id } | { kind: 'group'; name: string } | { kind: 'object' };
+  /** move: metres added · turn: radians added · size: factor */
+  channel: 'move' | 'turn' | 'size';
+  axis: 'x' | 'y' | 'z';
+  keys: { t: number; v: number }[]; // seconds, ascending
+  easing: Easing;
+  /** Point that turning and sizing happen around, object-local. Unset = centre of the target. */
+  pivot?: Vec3;
+}
+
+export interface ObjectAnimation {
+  duration: number; // s
+  repeat: 'loop' | 'pingpong' | 'once';
+  /** always: runs by itself · near: while the viewer is close · click: each click plays it, or back again */
+  trigger: 'always' | 'near' | 'click';
+  tracks: AnimationTrack[];
+}
+
+/** A short film of the project: shots played one after the other. */
+export interface Film {
+  id: Id;
+  name: string;
+  shots: FilmShot[];
+}
+
+export interface FilmShot {
+  id: Id;
+  duration: number; // s
+  caption?: string;
+  /** Camera path, world. Two or more points are flown through smoothly. */
+  camera: { position: [number, number, number]; target: [number, number, number] }[];
+  fov: number;
+  timeOfDay?: [number, number]; // from, to (hours)
+  /** How much of the building stands, from 0 (bare ground) to 1 (finished): a construction sequence. */
+  build?: [number, number];
+  /** Services drawn through the walls in this shot. */
+  systems?: ServiceSystem[];
 }
 
 // ---------------------------------------------------------------------------
 // Site (everything outside the walls)
 // ---------------------------------------------------------------------------
 
-export type SiteZoneKind = 'lawn' | 'patio' | 'deck' | 'path' | 'driveway' | 'bed' | 'gravel' | 'pool';
+export type SiteZoneKind = 
+  | 'lawn' | 'patio' | 'deck' | 'path' | 'driveway' | 'bed' | 'gravel' | 'pool'
+  | 'pitch' | 'court' | 'road'; // sports ground, hard court, public road or yard
 
 /** What grows in a planting bed: a mix the app composes, one group of plants, or trees of one species. */
 export type BedPlanting =
@@ -340,6 +478,7 @@ export interface Site {
   sky: SkyPreset;
   timeOfDay: number; // 0..24, drives the sun
   northDeg: number; // clockwise from plan -Y
+  markings?: SurfaceMarking[];
 }
 
 export type SkyPreset = 'day' | 'sunset' | 'garden' | 'night';
@@ -412,7 +551,12 @@ export interface ProjectSettings {
   snap: SnapSettings;
   defaultWallThickness: number; // m
   defaultWallHeight: number; // m
+  /** Rules the services and construction drawings follow. Unset = 'eu'. */
+  buildingCode?: BuildingCode;
 }
+
+/** eu: IEC/EN with UK practice · in: NBC/IS · us: NEC/IPC */
+export type BuildingCode = 'eu' | 'in' | 'us';
 
 // ---------------------------------------------------------------------------
 // Project (serialized shape; persisted + exported)
@@ -432,6 +576,7 @@ export interface Project {
   site: Site;
   /** Saved camera positions for the 3D view and photos. */
   viewpoints?: Viewpoint[];
+  films?: Film[];
   settings: ProjectSettings;
   thumbnailDataUrl?: string;
 }
@@ -455,7 +600,7 @@ export type Quality = 'realistic' | 'flat';
 export type Theme = 'light' | 'dark' | 'system';
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
-export type EntityType = 'wall' | 'room' | 'opening' | 'item' | 'note' | 'zone' | 'fence';
+export type EntityType = 'wall' | 'room' | 'opening' | 'item' | 'note' | 'zone' | 'fence' | 'servicePoint' | 'member' | 'marking';
 
 export interface EntityRef {
   type: EntityType;

@@ -1,5 +1,6 @@
 // Floating controls over the 3D view: camera, rendering, what is shown, and the bar for the selected item.
-import { Aperture, DoorOpen, Footprints, Grid2x2, Home, Layers, MapPin, Orbit, PanelTopOpen, PencilLine, Sparkles, Zap } from 'lucide-react';
+import { Aperture, Clapperboard, DoorOpen, Footprints, Grid2x2, Home, Layers, MapPin, Orbit, PanelTopOpen, PencilLine, Sparkles, Zap } from 'lucide-react';
+import { isRunning, useFilmStore } from '../../animation/films/filmStore';
 import { useEditStore } from '../../render3d/edit/editStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
@@ -16,6 +17,9 @@ export function Walkthrough3DControls() {
   const { cutaway, toggleCutaway } = useEditStore();
   const walking = cameraMode === 'firstPerson';
   const photo = render === 'photo';
+  const films = useFilmStore((s) => s.open);
+  const filming = useFilmStore((s) => isRunning(s.status));
+  if (filming) return <LoadingVeil />;
 
   return (
     <>
@@ -77,10 +81,15 @@ export function Walkthrough3DControls() {
           <IconButton label="Pin a note" active={tool === 'note'} data-testid="note3d-toggle" onClick={() => setTool(tool === 'note' ? 'select' : 'note')} className="!size-7">
             <MapPin size={15} />
           </IconButton>
+          {!photo && (
+            <IconButton label="Films" active={films} data-testid="films-toggle" onClick={() => useFilmStore.getState().set({ open: !films })} className="!size-7">
+              <Clapperboard size={15} />
+            </IconButton>
+          )}
         </div>
       </div>
       <div data-ui-overlay className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
-        {walking ? <Hint>Click to look around, W A S D to walk, Esc to let go</Hint> : editing && !photo && <SelectionBar />}
+        {films ? null : walking ? <Hint>Click to look around, W A S D to walk, Esc to let go</Hint> : editing && !photo && <SelectionBar />}
       </div>
     </>
   );

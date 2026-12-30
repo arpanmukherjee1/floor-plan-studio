@@ -49,8 +49,10 @@ function describe(hit: Intersection, root: Object3D): Pick {
   for (let p: Object3D | null = hit.object; p && p !== root; p = p.parent) {
     out.surface ??= p.userData.surface ?? null;
     out.slot ??= p.userData.slot ?? null;
-    if (p.userData.ref) {
-      out.ref = p.userData.ref;
+    // merged meshes know by triangle whose part it is
+    const own: EntityRef | null | undefined = p.userData.ref ?? p.userData.refAt?.(hit.faceIndex);
+    if (own) {
+      out.ref = own;
       break;
     }
   }

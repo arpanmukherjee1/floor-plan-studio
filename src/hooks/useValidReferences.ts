@@ -13,7 +13,7 @@ export function useValidReferences(): void {
 
     const { selection, select } = useSelectionStore.getState();
     if (!selection.length) return;
-    const ids = new Set([doc.site.zones, doc.site.fences, ...floors.flatMap((f) => [f.walls, f.rooms, f.openings, f.items, f.notes])].flatMap((list) => list.map((x) => x.id)));
+    const ids = new Set([doc.site.zones, doc.site.fences, doc.site.markings ?? [], ...floors.flatMap((f) => [f.walls, f.rooms, f.openings, f.items, f.notes, f.services?.points ?? [], f.structure ?? []])].flatMap((list) => list.map((x) => x.id)));
     const left = selection.filter((r) => ids.has(r.id));
     if (left.length < selection.length) select(left);
   }, [doc]);

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** Which side-panel tab is open. On phones the panel is a sheet, hidden until a tab is tapped. */
-export type PanelTab = 'properties' | 'catalog' | 'materials' | 'styles' | 'site';
+export type PanelTab = 'properties' | 'catalog' | 'materials' | 'styles' | 'site' | 'services';
 
 export interface PanelStore {
   tab: PanelTab;

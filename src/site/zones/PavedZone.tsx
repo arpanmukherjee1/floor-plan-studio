@@ -10,7 +10,7 @@ import { SolidMesh } from '../mesh/SolidMesh';
 import type { ZoneProps } from './Zones3D';
 
 /** The asphalt scan is badly cracked. Fine aggregate in the same colour looks freshly laid. */
-const smoothAsphalt = (def?: MaterialDef): MaterialDef | undefined =>
+export const smoothAsphalt = (def?: MaterialDef): MaterialDef | undefined =>
   def?.pbr?.textureSet === 'asphalt_02'
     ? { ...def, pbr: { ...def.pbr, textureSet: 'gravel_floor_02', tint: true, baseColor: '#55534f', roughness: 1, tileSize: 0.8, normalScale: 0.6 } }
     : def;

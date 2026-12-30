@@ -7,7 +7,7 @@ import { faceAt, wallFaces } from '../../geometry/wallFinishes';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
-import type { EntityRef, ItemSource } from '../../types/model';
+import type { EntityRef, Floor, Id, ItemSource } from '../../types/model';
 import { sameRef, useEditStore, type Surface } from './editStore';
 import { applyFinish, finishTarget } from './finishes';
 import { obstacles } from './obstacles';
@@ -53,10 +53,11 @@ function alongOf(p: Pick): number | null {
 
 /** Make the floor that owns an entity active, so the panels and actions address it (all-floors view). */
 function activateFloorOf(ref: EntityRef) {
-  const lists = { item: 'items', wall: 'walls', room: 'rooms', opening: 'openings', note: 'notes' } as const;
-  if (ref.type === 'zone' || ref.type === 'fence') return;
-  const key = lists[ref.type];
-  const owner = floorsNow().find((f) => f[key].some((x) => x.id === ref.id));
+  if (ref.type === 'zone' || ref.type === 'fence' || ref.type === 'marking') return;
+  const { type } = ref;
+  const entities = (f: Floor): { id: Id }[] =>
+    ({ item: f.items, wall: f.walls, room: f.rooms, opening: f.openings, note: f.notes, servicePoint: f.services?.points ?? [], member: f.structure ?? [] })[type];
+  const owner = floorsNow().find((f) => entities(f).some((x) => x.id === ref.id));
   if (owner && owner.id !== floorNow()?.id) useViewStore.getState().setActiveFloor(owner.id);
 }
 

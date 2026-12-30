@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Box, Info, Map as MapIcon, TriangleAlert, Undo2 } from 'lucide-react';
 import { useProjectStore } from '../../state/projectStore';
 import { useScanStore, type ScanReview } from '../scanStore';
@@ -28,13 +28,14 @@ function Review({ review }: { review: ScanReview }) {
   const [layers, setLayers] = useState<Layers>({ scan: true, walls: true, openings: true, items: true, path: false });
   const [opacity, setOpacity] = useState(1);
   const top = useTopView(file, draft.placement.rotation);
+  const picture = useMemo(() => top && { ...top, href: top.image.toDataURL('image/webp', 0.9) }, [top]);
   const messages = [...notes, ...draft.warnings];
 
   return (
     <div data-testid="scan-review" className="flex h-full flex-col md:flex-row">
       <div className="relative min-h-0 min-w-0 flex-1">
         {view === 'plan' ? (
-          <PlanEditor {...{ draft, scan, top, layers, units, selection }} scanOpacity={opacity} onSelect={setSelection} onMeasure={setMeasuring} />
+          <PlanEditor {...{ draft, picture, layers, units, selection }} path={scan.path} scanOpacity={opacity} onSelect={setSelection} onMeasure={setMeasuring} />
         ) : (
           <ScanView3D file={file} markers={scan.markers} />
         )}

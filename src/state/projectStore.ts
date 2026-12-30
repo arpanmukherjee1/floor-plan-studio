@@ -18,7 +18,12 @@ import {
   type ProjectSettings,
   type Room,
   type SaveStatus,
+  type BuildingCode,
   type FenceRun,
+  type Film,
+  type FloorServices,
+  type StructuralMember,
+  type SurfaceMarking,
   type Site,
   type SiteZone,
   type ScanRef,
@@ -42,6 +47,7 @@ export interface ProjectDoc {
   customObjects: CustomObject[];
   site: Site;
   viewpoints: Viewpoint[];
+  films: Film[];
 }
 
 /** Untracked metadata. */
@@ -64,6 +70,7 @@ function toDoc(p: Project): ProjectDoc {
     customObjects: p.customObjects,
     site: p.site,
     viewpoints: p.viewpoints ?? [],
+    films: p.films ?? [],
   };
 }
 
@@ -172,6 +179,13 @@ export interface ProjectState {
   // phone scan underlay
   setFloorScan: (floorId: Id, scan: ScanRef | undefined) => void;
 
+  // construction. Each replaces the whole set: work out the new one with pure functions, then store it.
+  setServices: (floorId: Id, services: FloorServices | undefined) => void;
+  setStructure: (floorId: Id, members: StructuralMember[]) => void;
+  setMarkings: (markings: SurfaceMarking[]) => void;
+  setFilms: (films: Film[]) => void;
+  setBuildingCode: (code: BuildingCode) => void;
+
   // settings (not tracked by history)
   setUnits: (u: ProjectSettings['units']) => void;
   setGridSize: (n: number) => void;
@@ -264,6 +278,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         customObjects: doc.customObjects,
         site: doc.site,
         viewpoints: doc.viewpoints,
+        films: doc.films,
         settings,
       };
     },
@@ -617,6 +632,20 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         if (f) f.scan = scan;
       }),
 
+    setServices: (floorId, services) =>
+      edit((d) => {
+        const f = floorOf(d, floorId);
+        if (f) f.services = services;
+      }),
+    setStructure: (floorId, members) =>
+      edit((d) => {
+        const f = floorOf(d, floorId);
+        if (f) f.structure = members;
+      }),
+    setMarkings: (markings) => edit((d) => void (d.site.markings = markings)),
+    setFilms: (films) => edit((d) => void (d.films = films)),
+    setBuildingCode: (buildingCode) => setSettings({ buildingCode }),
+
     setUnits: (u) => setSettings({ units: u }),
     setGridSize: (n) => setSettings({ gridSize: n }),
     setSnap: (patch) => set((s) => ({ settings: { ...s.settings, snap: { ...s.settings.snap, ...patch } } })),
@@ -648,6 +677,15 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         if (noteIds.size) f.notes = f.notes.filter((x) => !noteIds.has(x.id));
         const roomIds = ofType('room');
         if (roomIds.size) f.rooms = f.rooms.filter((x) => !roomIds.has(x.id));
+        const pointIds = ofType('servicePoint');
+        if (pointIds.size && f.services) {
+          f.services.points = f.services.points.filter((x) => !pointIds.has(x.id));
+          f.services.runs = f.services.runs.filter((r) => !(r.fromId && pointIds.has(r.fromId)) && !(r.toId && pointIds.has(r.toId)));
+        }
+        const memberIds = ofType('member');
+        if (memberIds.size && f.structure) f.structure = f.structure.filter((x) => !memberIds.has(x.id));
+        const markIds = ofType('marking');
+        if (markIds.size && d.site.markings) d.site.markings = d.site.markings.filter((x) => !markIds.has(x.id));
       }),
   };
 });
