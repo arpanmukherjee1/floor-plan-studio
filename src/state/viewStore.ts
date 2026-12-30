@@ -33,6 +33,8 @@ export interface ViewStore {
   setMode: (m: EditorMode) => void;
   setActiveFloor: (id: Id) => void;
   setView2D: (patch: Partial<View2D>) => void;
+  /** Show the whole plan; the canvas works out the zoom when it finds the starting view. */
+  fitPlan: () => void;
   panBy: (dx: number, dy: number) => void;
   setCameraMode: (m: CameraMode) => void;
   setQuality: (q: Quality) => void;
@@ -69,6 +71,7 @@ export const useViewStore = create<ViewStore>()((set) => ({
   setMode: (m) => set({ mode: m }),
   setActiveFloor: (id) => set({ activeFloorId: id }),
   setView2D: (patch) => set((s) => ({ twoD: { ...s.twoD, ...patch } })),
+  fitPlan: () => set({ twoD: { panX: 0, panY: 0, zoom: DEFAULT_ZOOM } }),
   panBy: (dx, dy) => set((s) => ({ twoD: { ...s.twoD, panX: s.twoD.panX + dx, panY: s.twoD.panY + dy } })),
   setCameraMode: (m) => set((s) => ({ threeD: { ...s.threeD, cameraMode: m } })),
   setQuality: (q) => set((s) => ({ threeD: { ...s.threeD, quality: q } })),

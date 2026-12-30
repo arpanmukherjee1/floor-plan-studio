@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
@@ -14,8 +15,10 @@ if (!container) throw new Error('Root element #root not found');
 
 // Note: StrictMode is intentionally omitted. R3F/WebGL context creation and
 // pointer-lock controls behave poorly under StrictMode double-invocation in dev.
+const AllowPage = lazy(() => import('./connector/AllowPage').then((m) => ({ default: m.AllowPage })));
+
 createRoot(container).render(
   <ErrorBoundary>
-    <App />
+    {window.location.pathname === '/authorize' ? <Suspense fallback={null}><AllowPage /></Suspense> : <App />}
   </ErrorBoundary>,
 );

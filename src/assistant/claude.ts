@@ -13,12 +13,12 @@ export function client(): Anthropic {
   return new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
 }
 
-/** Options every request shares. `fallbacks` lets another Claude model answer when a safety check stops the first one. */
+/** Options every request shares. `fallbacks` lets another Claude model answer when a safety check stops the first one; Haiku has none. */
 export function common(effort: Effort) {
+  const { model } = useConnection.getState();
   return {
-    model: useConnection.getState().model,
-    betas: ['server-side-fallback-2026-07-01' as const],
-    fallbacks: 'default' as const,
+    model,
+    ...(model !== 'claude-haiku-5-5' && { betas: ['server-side-fallback-2026-07-01' as const], fallbacks: 'default' as const }),
     output_config: { effort },
   };
 }

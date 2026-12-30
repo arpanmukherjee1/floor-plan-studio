@@ -1,5 +1,6 @@
 // Header: project, mode switch, floor, and project-wide actions. Secondary actions fold into a menu on phones.
 import { Box, HelpCircle, Moon, MoreHorizontal, PencilRuler, Redo2, Ruler, ScanLine, Shapes, StickyNote, Sun, Undo2 } from 'lucide-react';
+import { AssistantButton } from '../../assistant/AssistantDock';
 import { useIsDark } from '../../render2d/colors';
 import { useProjectStore } from '../../state/projectStore';
 import { useSettingsStore } from '../../state/settingsStore';
@@ -49,6 +50,7 @@ export function TopBar() {
       <Segmented compact value={mode} options={MODES} onChange={setMode} />
 
       <div className="flex flex-1 items-center justify-end gap-0.5">
+        <AssistantButton />
         <StoreyMenu />
         <span className="mx-1.5 hidden h-5 w-px bg-line md:block" />
         <IconButton label="Undo (Ctrl+Z)" data-testid="undo-btn" disabled={!canUndo} onClick={undo}>

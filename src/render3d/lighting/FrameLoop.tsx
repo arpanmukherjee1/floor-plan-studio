@@ -152,6 +152,21 @@ export function FrameLoop({ quality }: { quality: Quality }) {
 
   useEffect(() => useLightingStore.subscribe(() => (lightingState.dirty = true)), []);
 
+  const wanted = useRef<((picture: HTMLCanvasElement) => void) | null>(null);
+  useEffect(() => {
+    cameraBridge.capture = () => new Promise((done) => (wanted.current = done));
+    return () => void (cameraBridge.capture = null);
+  }, []);
+  /** The drawing buffer is only readable in the frame that drew it. */
+  const handOver = () => {
+    if (!wanted.current) return;
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [gl.domElement.width, gl.domElement.height];
+    copy.getContext('2d')?.drawImage(gl.domElement, 0, 0);
+    wanted.current(copy);
+    wanted.current = null;
+  };
+
   useFrame(({ size }, dt) => {
     const r = run.current;
     if (useViewStore.getState().threeD.render === 'photo') {
@@ -166,6 +181,7 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       if (gl.getPixelRatio() !== STILL_SCALE) gl.setPixelRatio(STILL_SCALE); // cheap scene: supersample all the time
       gl.render(scene, camera);
       if (quality === 'flat') cameraBridge.ready = true;
+      handOver();
       return;
     }
 
@@ -200,9 +216,10 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       return;
     }
     r.stillFor += dt;
-    if (!r.stillDrawn && r.stillFor > STILL_AFTER) {
+    if ((!r.stillDrawn || wanted.current) && r.stillFor > STILL_AFTER) {
       r.stillDrawn = true;
       p.render(size.width, size.height, true, current, dt);
+      handOver();
     }
   }, 1);
 

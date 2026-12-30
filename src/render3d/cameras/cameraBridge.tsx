@@ -15,7 +15,9 @@ export const cameraBridge: {
   photoSamples: number | null;
   /** False while textures, models or light probes are still being prepared. Set by render3d/lighting. */
   ready: boolean;
-} = { set: null, get: null, live: null, photoSamples: null, ready: false };
+  /** A copy of the next picture the view draws. Set by render3d/lighting/FrameLoop. */
+  capture: (() => Promise<HTMLCanvasElement>) | null;
+} = { set: null, get: null, live: null, photoSamples: null, ready: false, capture: null };
 
 type Orbit = { target?: Vector3; update?: () => void } | null;
 

@@ -15,6 +15,8 @@ import { NotesPanel } from './components/panels/NotesPanel';
 import { Walkthrough3DControls } from './components/shell/Walkthrough3DControls';
 import { HelpOverlay } from './components/HelpOverlay';
 import { ScanReference } from './scan/ScanReference';
+import { AssistantDock } from './assistant/AssistantDock';
+import { startConnector } from './connector/connector';
 import { PlanImport } from './planImport/PlanImport';
 import { TemplateDialog } from './structures/TemplateDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -45,6 +47,10 @@ export default function App() {
     useViewStore.getState().setMode('scan');
     // once is enough: a reload goes back to wherever the person was
     history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, [bootstrapped]);
+
+  useEffect(() => {
+    if (bootstrapped) startConnector();
   }, [bootstrapped]);
 
   const mode = useViewStore((s) => s.mode);
@@ -104,6 +110,7 @@ export default function App() {
       <HelpOverlay />
       <TemplateDialog />
       <PlanImport />
+      <AssistantDock />
     </div>
   );
 }
