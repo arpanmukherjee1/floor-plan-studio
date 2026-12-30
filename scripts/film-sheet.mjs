@@ -37,6 +37,12 @@ try {
   const project = opt('project', 'home');
   await call('loadProject', project === 'sample' ? null : project === 'home' ? 'home' : JSON.parse(fs.readFileSync(project, 'utf8')));
   await page.waitForTimeout(400);
+  if (opt('film') === 'services') {
+    // a sample has no pipes and cables until they are planned
+    await page.getByTestId('tab-services').click();
+    await page.getByTestId('services-generate').click();
+    await page.waitForTimeout(500);
+  }
   await call('setMode', 'walkthrough');
   await page.addStyleTag({ content: '[data-testid=top-bar],[data-testid=right-panel],[data-ui-overlay]:not([data-testid=film-screen]){display:none!important}' });
   await page.waitForFunction(() => window.__floorplan.handlers.film && window.__floorplan.call('sceneReady'), null, { timeout: 180_000 });

@@ -30,6 +30,37 @@ export function Services3D() {
 
 /** Colours are baked per vertex with a little shade, because light from the scene must not reach through walls. */
 const material = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false });
+/**
+ * True size near by. From where the whole house is in view a cable is thinner than a pixel, so nothing gets thinner than a
+ * share of the picture's height: each vertex moves away from `core`, the middle of its pipe or fitting.
+ */
+material.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 core;\nattribute vec2 least; // radius, smallest share of the height')
+    .replace(
+      '#include <begin_vertex>',
+      `vec4 middle = projectionMatrix * modelViewMatrix * vec4(core, 1.0);
+      float wanted = 2.0 * least.y * max(middle.w, 0.0) / projectionMatrix[1][1];
+      vec3 transformed = core + (position - core) * max(1.0, wanted / least.x);`,
+    );
+};
+const THIN_PIPE = 0.0019;
+const SMALL_FITTING = 0.006;
+
+/** Notes for every vertex the middle it belongs to: the nearest point of the line a-b. */
+function around(g: BufferGeometry, a: Vector3, b: Vector3, rad: number, share: number): BufferGeometry {
+  const pos = g.getAttribute('position');
+  const [core, least] = [new Float32Array(pos.count * 3), new Float32Array(pos.count * 2)];
+  const [v, along] = [new Vector3(), b.clone().sub(a)];
+  const long = along.lengthSq();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).sub(a);
+    const t = long ? Math.min(1, Math.max(0, v.dot(along) / long)) : 0;
+    v.copy(a).addScaledVector(along, t).toArray(core, i * 3);
+    least.set([rad, share], i * 2);
+  }
+  return g.setAttribute('core', new BufferAttribute(core, 3)).setAttribute('least', new BufferAttribute(least, 2));
+}
 
 /** The picture is exposed afterwards like a photo; undo that, so a pipe has the same colour by day and by night. */
 function fixExposure(gl: WebGLRenderer): void {
@@ -68,8 +99,9 @@ function runParts(r: ServiceRun): BufferGeometry[] {
     const length = dir.length();
     if (length < 1e-4) return;
     const tube = new CylinderGeometry(rad, rad, length, sides, 1);
-    out.push(tube.applyMatrix4(new Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new Quaternion().setFromUnitVectors(UP, dir.normalize()), new Vector3(1, 1, 1))));
-    if (i) out.push(new SphereGeometry(rad * 1.12, sides, 6).translate(a.x, a.y, a.z));
+    tube.applyMatrix4(new Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new Quaternion().setFromUnitVectors(UP, dir.normalize()), new Vector3(1, 1, 1)));
+    out.push(around(tube, a, b, rad, THIN_PIPE));
+    if (i) out.push(around(new SphereGeometry(rad * 1.12, sides, 6).translate(a.x, a.y, a.z), a, a, rad, THIN_PIPE));
   });
   return out;
 }
@@ -93,7 +125,10 @@ function pointParts(p: ServicePoint): BufferGeometry[] {
   const g = round ? new CylinderGeometry(w / 2, w / 2, h, 20) : new BoxGeometry(w, h, d);
   // the back sits on the wall; a plan rotation r is -r in the world
   g.translate(0, BELOW.includes(p.kind) ? -h / 2 : 0, kindOf(p.kind).wall ? d / 2 : 0);
-  return [g.applyMatrix4(new Matrix4().makeRotationY(-p.rotationY).setPosition(p.position.x, p.position.y, p.position.z))];
+  g.applyMatrix4(new Matrix4().makeRotationY(-p.rotationY).setPosition(p.position.x, p.position.y, p.position.z));
+  g.computeBoundingBox();
+  const middle = g.boundingBox!.getCenter(new Vector3());
+  return [around(g, middle, middle, Math.max(w, h, d) / 2, SMALL_FITTING)];
 }
 
 function paint(g: BufferGeometry, color: Color): void {
