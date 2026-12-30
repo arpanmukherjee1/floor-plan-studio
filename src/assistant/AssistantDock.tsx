@@ -21,7 +21,7 @@ export function AssistantButton() {
       className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium ${open ? 'bg-accent-soft text-accent-ink' : 'text-accent-ink hover:bg-hover'}`}
     >
       <Sparkles size={16} className={busy ? 'animate-pulse' : ''} />
-      <span className="hidden xl:inline">{busy ? 'Working…' : 'Ask Claude'}</span>
+      <span className="hidden min-[1400px]:inline">{busy ? 'Working…' : 'Ask Claude'}</span>
     </button>
   );
 }
