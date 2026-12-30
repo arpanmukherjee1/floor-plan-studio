@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Maximize, Minus, Plus } from 'lucide-react';
 import { formatLength } from '../../geometry/units';
-import { dot, normalize, perp, sub } from '../../geometry/vec';
+import { dist, dot, normalize, perp, sub } from '../../geometry/vec';
 import { wallConnections, wallQuad } from '../../geometry/walls';
 import type { Units, Vec2 } from '../../types/model';
+import { insidePolygon } from '../convert/furniture';
 import { scanToPlanPoint } from '../scanToPlan';
-import { useScanStore } from '../scanStore';
-import type { PlanDraft, RoomScan } from '../types';
-import type { TopView } from '../view/topView';
+import type { PlanDraft } from '../types';
 import { DraftItemShape, DraftOpeningShape, DimensionLabel } from './planShapes';
-import { dragOpening, draftRooms, draftToWalls, moveWall, patchItem, roomDimensions, type Dimension } from './draftOps';
+import { dragOpening, draftRooms, draftToWalls, moveWall, moveWallEnd, patchItem, roomDimensions, snapToDraft, type Dimension } from './draftOps';
+import { useDraftEditing } from './editing';
 
-/** Top view of the scan with everything that was detected drawn on top. Drag to correct, tap to select. */
+/** A picture of the scan or the drawing with everything that was detected drawn on top. Drag to correct, tap to select. */
 
 export type Selection = { type: 'wall' | 'opening' | 'item'; id: string } | null;
 export interface Layers {
@@ -22,16 +22,33 @@ export interface Layers {
   path: boolean;
 }
 
+/** The picture underneath and the area it covers, in metres before the draft's placement. */
+export interface PlanPicture {
+  href: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 interface Props {
   draft: PlanDraft;
-  scan: RoomScan;
-  top: TopView | null;
+  /** Where the phone went, (x, z) in scan space. */
+  path?: [number, number][];
+  picture: PlanPicture | null;
   layers: Layers;
   scanOpacity: number;
   units: Units;
   selection: Selection;
   onSelect: (s: Selection) => void;
   onMeasure: (d: Dimension) => void;
+  /** Names to write in the rooms. */
+  nameOf?: (outline: Vec2[]) => string | undefined;
+  /** Drag draws a line instead of moving things: `wall` snaps to other walls, `ruler` does not. */
+  draw?: 'wall' | 'ruler' | null;
+  onDraw?: (from: Vec2, to: Vec2) => void;
+  /** Widest view, metres. */
+  farthest?: number;
 }
 
 interface View {
@@ -43,19 +60,24 @@ interface View {
 
 interface Drag {
   target: Selection;
+  /** Pulling one end of the selected wall. */
+  end?: 'start' | 'end';
   from: Vec2;
   view: View;
   start: PlanDraft;
   moved: boolean;
 }
 
-export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selection, onSelect, onMeasure }: Props) {
+const NO_PATH: [number, number][] = [];
+
+export function PlanEditor({ draft, path: walked = NO_PATH, picture, layers, scanOpacity, units, selection, onSelect, onMeasure, nameOf, draw = null, onDraw, farthest = 60 }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 1, h: 1 });
   const drag = useRef<Drag | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef(0);
-  const { edit, markStep } = useScanStore.getState();
+  const { edit, markStep } = useDraftEditing();
+  const [line, setLine] = useState<{ from: Vec2; to: Vec2 } | null>(null);
 
   const walls = useMemo(() => draftToWalls(draft), [draft]);
   const quads = useMemo(() => {
@@ -63,11 +85,14 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
     return new Map(walls.map((w) => [w.id, wallQuad(w, links.get(w.id)!)]));
   }, [walls]);
   const rooms = useMemo(() => draftRooms(draft), [draft]);
-  const image = useMemo(() => top?.image.toDataURL('image/webp', 0.9), [top]);
-  const path = useMemo(() => scan.path.map(([x, z]) => scanToPlanPoint([x, 0, z], draft.placement)), [scan.path, draft.placement]);
+  const path = useMemo(() => walked.map(([x, z]) => scanToPlanPoint([x, 0, z], draft.placement)), [walked, draft.placement]);
 
   const fit = (): View => {
     const pts = draft.walls.flatMap((w) => [w.start, w.end]);
+    if (!pts.length && picture) {
+      const { offset, scale } = draft.placement;
+      pts.push({ x: picture.x * scale + offset.x, y: picture.y * scale + offset.z }, { x: (picture.x + picture.width) * scale + offset.x, y: (picture.y + picture.height) * scale + offset.z });
+    }
     if (!pts.length) return { x: -1, y: -1, width: 8 };
     const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
     const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
@@ -93,17 +118,26 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
     return { x: from.x + (e.clientX - r.left) * k, y: from.y + (e.clientY - r.top) * k };
   };
   const zoom = (k: number, at: Vec2 = { x: v.x + v.width / 2, y: v.y + (v.width * size.h) / size.w / 2 }) => {
-    const width = Math.min(60, Math.max(1.5, v.width * k));
+    const width = Math.min(farthest, Math.max(1.5, v.width * k));
     const f = width / v.width;
     setView({ x: at.x - (at.x - v.x) * f, y: at.y - (at.y - v.y) * f, width });
   };
 
-  const press = (e: ReactPointerEvent, target: Selection) => {
+  const reach = 14 * pixel;
+  const lineTo = (from: Vec2, at: Vec2) => (draw === 'wall' ? snapToDraft(draft, at, reach, from) : straight(from, at));
+
+  const press = (e: ReactPointerEvent, target: Selection, end?: 'start' | 'end') => {
     e.stopPropagation();
     svg.current!.setPointerCapture(e.pointerId);
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pinch.current = 0;
-    drag.current = fingers.current.size > 1 ? null : { target, from: toPlan(e), view: v, start: draft, moved: false };
+    drag.current = fingers.current.size > 1 ? null : { target, end, from: toPlan(e), view: v, start: draft, moved: false };
+    setLine(null);
+    if (draw && drag.current) {
+      const from = draw === 'wall' ? snapToDraft(draft, toPlan(e), reach) : toPlan(e);
+      drag.current = { ...drag.current, target: null, end: undefined, from };
+      setLine({ from, to: from });
+    }
   };
 
   const move = (e: ReactPointerEvent) => {
@@ -119,6 +153,7 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
     const d = drag.current;
     if (!d) return;
     const at = toPlan(e, d.view);
+    if (draw) return setLine({ from: d.from, to: lineTo(d.from, at) });
     const by = sub(at, d.from);
     if (!d.moved) {
       if (Math.hypot(by.x, by.y) < 4 * pixel) return;
@@ -130,6 +165,7 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
     }
     const { target, start } = d;
     if (!target) setView({ ...d.view, x: d.view.x - by.x, y: d.view.y - by.y });
+    else if (d.end) edit(() => moveWallEnd(start, target.id, d.end!, snapToDraft(start, at, reach, start.walls.find((x) => x.id === target.id)![d.end === 'start' ? 'end' : 'start'], target.id)), { step: false });
     else if (target.type === 'wall') {
       const w = start.walls.find((x) => x.id === target.id)!;
       const distance = Math.round(dot(by, perp(normalize(sub(w.end, w.start)))) * 100) / 100;
@@ -144,7 +180,14 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
   const release = (e: ReactPointerEvent) => {
     fingers.current.delete(e.pointerId);
     pinch.current = 0;
-    if (drag.current && !drag.current.moved) onSelect(drag.current.target);
+    if (draw && drag.current) {
+      const to = lineTo(drag.current.from, toPlan(e));
+      if (e.type === 'pointerup' && dist(drag.current.from, to) > 12 * pixel) {
+        setView(v); // a new wall must not make the plan jump
+        onDraw?.(drag.current.from, to);
+      }
+      setLine(null);
+    } else if (drag.current && !drag.current.moved) onSelect(drag.current.target);
     drag.current = null;
   };
 
@@ -156,21 +199,21 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
         ref={svg}
         data-testid="scan-plan"
         viewBox={`${v.x} ${v.y} ${v.width} ${(v.width * size.h) / size.w}`}
-        className="h-full w-full cursor-grab touch-none select-none bg-neutral-200/70 active:cursor-grabbing dark:bg-neutral-950"
+        className={`h-full w-full touch-none select-none bg-neutral-200/70 dark:bg-neutral-950 ${draw ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
         onPointerDown={(e) => press(e, null)}
         onPointerMove={move}
         onPointerUp={release}
         onPointerCancel={release}
         onWheel={(e) => zoom(Math.exp(e.deltaY * 0.001), toPlan(e))}
       >
-        {layers.scan && top && (
+        {layers.scan && picture && (
           <image
-            href={image}
+            href={picture.href}
             opacity={scanOpacity}
-            x={top.x * draft.placement.scale + draft.placement.offset.x}
-            y={top.y * draft.placement.scale + draft.placement.offset.z}
-            width={top.width * draft.placement.scale}
-            height={top.height * draft.placement.scale}
+            x={picture.x * draft.placement.scale + draft.placement.offset.x}
+            y={picture.y * draft.placement.scale + draft.placement.offset.z}
+            width={picture.width * draft.placement.scale}
+            height={picture.height * draft.placement.scale}
             preserveAspectRatio="none"
           />
         )}
@@ -214,6 +257,42 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
               <DimensionLabel key={`${i}-${k}`} dimension={d} pixel={pixel} text={formatLength(d.length, units)} onPick={() => onMeasure(d)} />
             )),
           )}
+
+        {nameOf &&
+          rooms.map((r, i) => {
+            const name = nameOf(r.boundary);
+            const at = labelSpot(r.inner);
+            return (
+              name && (
+                <text key={i} x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" fontSize={13 * pixel} strokeWidth={4 * pixel} paintOrder="stroke" className="pointer-events-none fill-sky-900 stroke-white/85 font-semibold dark:fill-sky-100 dark:stroke-neutral-950/85">
+                  {name}
+                </text>
+              )
+            );
+          })}
+
+        {selection?.type === 'wall' &&
+          !draw &&
+          (['start', 'end'] as const).map((end) => {
+            const p = draft.walls.find((w) => w.id === selection.id)?.[end];
+            return (
+              p && (
+                <g key={end} data-testid={`wall-${end}`} className="cursor-crosshair" onPointerDown={(e) => press(e, selection, end)}>
+                  <circle cx={p.x} cy={p.y} r={16 * pixel} fill="transparent" />
+                  <circle cx={p.x} cy={p.y} r={6.5 * pixel} strokeWidth={2.5 * pixel} className="fill-white stroke-sky-600" />
+                </g>
+              )
+            );
+          })}
+
+        {line && dist(line.from, line.to) > pixel && (
+          <g className="pointer-events-none">
+            <line x1={line.from.x} y1={line.from.y} x2={line.to.x} y2={line.to.y} strokeWidth={3 * pixel} strokeLinecap="round" className={draw === 'ruler' ? 'stroke-rose-600' : 'stroke-sky-600'} />
+            {[line.from, line.to].map((p, i) => (
+              <circle key={i} cx={p.x} cy={p.y} r={5 * pixel} className={draw === 'ruler' ? 'fill-rose-600' : 'fill-sky-600'} />
+            ))}
+          </g>
+        )}
       </svg>
 
       <div className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-lg border border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-800">
@@ -225,4 +304,19 @@ export function PlanEditor({ draft, scan, top, layers, scanOpacity, units, selec
       </div>
     </div>
   );
+}
+
+/** Level or upright when nearly so. */
+function straight(from: Vec2, to: Vec2): Vec2 {
+  if (Math.abs(to.y - from.y) < Math.abs(to.x - from.x) * 0.06) return { x: to.x, y: from.y };
+  if (Math.abs(to.x - from.x) < Math.abs(to.y - from.y) * 0.06) return { x: from.x, y: to.y };
+  return to;
+}
+
+/** Middle of a room, moved into it when an L shape leaves the middle outside. */
+function labelSpot(outline: Vec2[]): Vec2 {
+  const middle = { x: outline.reduce((s, p) => s + p.x, 0) / outline.length, y: outline.reduce((s, p) => s + p.y, 0) / outline.length };
+  if (outline.length <= 4 || insidePolygon(middle, outline)) return middle;
+  const mids = outline.map((p, i) => ({ x: (p.x + outline[(i + 2) % outline.length].x) / 2, y: (p.y + outline[(i + 2) % outline.length].y) / 2 }));
+  return mids.find((p) => insidePolygon(p, outline)) ?? middle;
 }

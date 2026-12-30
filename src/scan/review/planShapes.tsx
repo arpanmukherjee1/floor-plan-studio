@@ -72,7 +72,7 @@ export function DraftOpeningShape({ opening: o, wall, pixel, selected, onPointer
     >
       <rect x={-w / 2} y={-t / 2 - pixel} width={w} height={t + 2 * pixel} className={`${o.include ? 'fill-white dark:fill-neutral-900' : 'fill-transparent'} ${line}`} />
       {o.kind === 'window' && <line x1={-w / 2} x2={w / 2} y1={0} y2={0} className={line} />}
-      {o.kind === 'door' && <path d={`M ${-w / 2} ${t / 2} V ${t / 2 + w} A ${w} ${w} 0 0 0 ${w / 2} ${t / 2}`} fill="none" className={line} />}
+      {o.kind === 'door' && <path d={`M ${-w / 2} ${t / 2} V ${t / 2 + w} A ${w} ${w} 0 0 0 ${w / 2} ${t / 2}`} fill="none" transform={`scale(${o.flipHinge ? -1 : 1} ${o.flipFacing ? -1 : 1})`} className={line} />}
       <rect x={-w / 2} y={-Math.max(t, 22 * pixel) / 2} width={w} height={Math.max(t, 22 * pixel)} fill="transparent" stroke="none" />
     </g>
   );

@@ -68,6 +68,8 @@ export function thinLines(bars: Bar[], sizes: Sizes, min: number): Bar[] {
   return bars.filter((b) => thickness(b) < most);
 }
 
+const MOST_PAIRS = 2500; // only noise has more
+
 /** Pairs of lines that are the two faces of one wall. The commonest distances win where lines could pair differently. */
 export function hollowPieces(lines: Bar[], others: Bar[], min: number, max: number, minLength: number): Piece[] {
   const pairsOf = (list: Bar[]) => {
@@ -79,7 +81,7 @@ export function hollowPieces(lines: Bar[], others: Bar[], min: number, max: numb
         if (middle(b) <= middle(a) || span < min || span > max || overlap(a, b) < minLength) continue;
         pairs.push({ a, b, span, from: Math.max(a.from, b.from), to: Math.min(a.to, b.to) });
       }
-    return pairs;
+    return pairs.length > MOST_PAIRS ? pairs.sort((p, q) => length(q) - length(p)).slice(0, MOST_PAIRS) : pairs;
   };
   const pairs = pairsOf(lines);
   const all = [...pairs, ...pairsOf(others)];

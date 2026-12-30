@@ -3,6 +3,7 @@ import { frame, type TestPlan } from './testPlans';
 import { toDraft } from '../toDraft';
 import { draftRooms } from '../../scan/review/draftOps';
 import { dist, lerp } from '../../geometry/vec';
+import type { PlanDraft } from '../../scan/types';
 import type { Vec2 } from '../../types/model';
 
 /** Compares a found plan with the truth, both with the building's top left corner at 0,0. Results in cm. */
@@ -22,7 +23,10 @@ export interface Report {
 }
 
 export function measure(plan: TestPlan, found: FoundPlan, metresPerPixel: number): Report {
-  const draft = toDraft(found, { metresPerPixel, source: 'typed', reason: '', trusted: true });
+  return compare(plan, toDraft(found, { metresPerPixel, source: 'typed', reason: '', trusted: true }));
+}
+
+export function compare(plan: TestPlan, draft: PlanDraft): Report {
   const corners = draft.walls.flatMap((x) => [x.start, x.end]);
   const off = plan.walls.flatMap((x) => [x.a, x.b]).map(([x, y]) => Math.min(9.99, ...corners.map((c) => dist(c, { x, y }))));
   const openings = draft.openings.map((o) => {

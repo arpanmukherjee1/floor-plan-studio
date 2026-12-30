@@ -7,6 +7,8 @@ import { readLength } from './readScale';
 export interface RoomLabel {
   name: string;
   at: Vec2;
+  /** Read from the drawing, not typed. */
+  drawn?: boolean;
 }
 
 const SHORT: Record<string, string> = {

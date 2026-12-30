@@ -33,11 +33,22 @@ export interface Detection {
 }
 
 export function findPlan(ink: Ink, knownMetre?: number, angle = 0): Detection {
+  if (!isDrawing(ink)) return { plan: { width: ink.width, height: ink.height, angle, walls: [], stairs: [] }, guess: { metre: knownMetre ?? Math.max(ink.width, ink.height) / 14, from: 'walls' } };
   const first = findIn(ink, knownMetre, angle);
   if (joined(first.plan.walls) > 0.8) return first;
   const second = findIn(closeGaps(ink), knownMetre, angle); // a fine hatch, perhaps
   const worth = (d: Detection) => makesSense(d.plan.walls, d.guess.metre);
   return worth(second) > worth(first) ? second : first;
+}
+
+/** Drawings are mostly paper, with an edge every 25 pixels at the most. Snapshots of other things and noise are not. */
+function isDrawing({ data }: Ink): boolean {
+  let [dark, edges] = [0, 0];
+  for (let i = 1; i < data.length; i++) {
+    if (data[i]) dark++;
+    if (!data[i] !== !data[i - 1]) edges++;
+  }
+  return dark < data.length * 0.45 && edges < data.length * 0.1;
 }
 
 function findIn(ink: Ink, knownMetre: number | undefined, angle: number): Detection {
@@ -46,7 +57,7 @@ function findIn(ink: Ink, knownMetre: number | undefined, angle: number): Detect
   const turned = transpose(ink);
   const shortest = Math.max(5, Math.round(knownMetre ? knownMetre * 0.06 : page * 0.004));
   const thickest = page * 0.06;
-  const bars = [ink, turned].map((i) => findBars(i, shortest, thickest));
+  const bars = [ink, turned].map((i) => longest(findBars(i, shortest, thickest), 2500)); // noise has more, no plan does
   const sizes = measureStyle(bars[0], bars[1], page);
   const both = [ink, turned];
   if (knownMetre) return done(attempt(both, bars, sizes, knownMetre), knownMetre, 'walls');
@@ -67,6 +78,8 @@ function findIn(ink: Ink, knownMetre: number | undefined, angle: number): Detect
     return { plan: { width: ink.width, height: ink.height, angle, ...found }, guess: { metre, from } };
   }
 }
+
+const longest = <T extends Bar>(bars: T[], most: number): T[] => (bars.length > most ? [...bars].sort((a, b) => length(b) - length(a)).slice(0, most) : bars);
 
 /** Doors of a usual width, and walls that end at other walls. */
 function makesSense(walls: FoundWall[], metre: number): number {
@@ -110,7 +123,7 @@ function attempt(inks: Ink[], bars: Bar[][], sizes: Sizes, metre: number): Pick<
       const half = (0.05 * metre) | 0;
       pieces = s.lines.filter((l) => length(l) > 0.5 * metre).map((l) => ({ from: l.from, to: l.to, top: middle(l) - half, bottom: middle(l) + half, style: 'line' }));
     }
-    s.runs = intoRuns(pieces, metre);
+    s.runs = longest(intoRuns(pieces, metre), 300);
   });
   if (sizes.style === 'solid') sides.forEach((s, i) => s.runs.push(...glassWalls(between[i], s.runs, sides[1 - i].runs, metre)));
   sides.forEach((s, i) => (s.runs = bridgeGaps(s, sides[1 - i].runs, metre)));
@@ -198,8 +211,8 @@ function bridgeGaps(side: Side, across: Run[], metre: number): Run[] {
       .filter((o) => o.to <= r.from + 1 && Math.max(thickness(o), thickness(r)) < 1.35 * Math.min(thickness(o), thickness(r)) + 1 && Math.abs(middle(o) - middle(r)) <= Math.max(2, 0.3 * Math.min(thickness(o), thickness(r))))
       .sort((a, b) => b.to - a.to)[0];
     const gap = before && { ...betweenWalls(before.to, r.from, middle(r), across, metre), top: Math.min(before.top, r.top), bottom: Math.max(before.bottom, r.bottom) };
-    const opening = gap && length(gap) < 5 * metre ? judgeGap(gap, side, metre, () => ends(gap).filter((at) => across.some((c) => touches(c, at, middle(gap), 0.05 * metre))).length) : null;
     const crumbs = before && before.drawn + r.drawn < 0.5 * metre; // letters in a row
+    const opening = gap && length(gap) < (crumbs ? 1.6 : 5) * metre && before.drawn + r.drawn > 0.12 * metre ? judgeGap(gap, side, metre, () => ends(gap).filter((at) => across.some((c) => touches(c, at, middle(gap), 0.05 * metre))).length) : null;
     if (!before || !opening || (crumbs && opening.kind !== 'door')) {
       out.push(r);
       continue;
@@ -234,7 +247,7 @@ function judgeGap(gap: Bar, side: Side, metre: number, walled: () => number): Fo
     let swing = findSwing(side.ink, gap, tolerance);
     let door = gap;
     // a nib beside the door may have gone unnoticed
-    for (let i = 1; !swing && i < 16; i++) {
+    for (let i = 1; !swing && i < 16 && walled() > 0; i++) {
       door = { ...gap, from: from + (i % 4) * 0.05 * metre, to: to - (i >> 2) * 0.05 * metre };
       if (length(door) > 0.55 * metre) swing = findSwing(side.ink, door, tolerance);
     }
@@ -329,7 +342,8 @@ function meetAtCorners(a: Run[], b: Run[], metre: number): void {
 
 /** Edge of a cupboard or a sofa that touches a wall, or stands free. */
 function spur(r: Run, runs: Run[], across: Run[], metre: number): boolean {
-  if (r.style === 'solid' || length(r) > 2.5 * metre || r.openings.some((o) => o.kind === 'door')) return false;
+  if (length(r) < 0.12 * metre) return true;
+  if ((r.style === 'solid' && thickness(r) > 0.085 * metre) || length(r) > 2.5 * metre || r.openings.some((o) => o.kind === 'door')) return false;
   const meets = (x: Run, others: Run[]) => ends(x).filter((at) => others.some((o) => touches(o, at, middle(x), 0.1 * metre))).length;
   const met = meets(r, across);
   const bridged = r.openings.length > 0 && r.openings.every((o) => o.kind === 'gap'); // joined up only by a guess

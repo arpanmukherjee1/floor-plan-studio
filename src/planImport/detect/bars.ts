@@ -88,11 +88,15 @@ function longRuns({ width: w, height: h, data }: Ink, minLength: number): Uint8A
 /** Pieces of one line that a crossing or a speck of dirt has cut. */
 function joinBars(bars: Bar[], gap: number): Bar[] {
   const out: Bar[] = [];
+  let open: Bar[] = []; // those a later piece may still continue
   for (const b of bars.sort((p, q) => p.from - q.from)) {
     const reach = Math.max(1.5, Math.min(3, thickness(b) * 0.15));
-    const host = out.find((o) => b.from - o.to <= gap && b.from >= o.to - 2 && Math.abs(o.top - b.top) <= reach && Math.abs(o.bottom - b.bottom) <= reach);
+    if (open.length > 200) open = open.filter((o) => b.from - o.to <= gap);
+    const host = open.find((o) => b.from - o.to <= gap && b.from >= o.to - 2 && Math.abs(o.top - b.top) <= reach && Math.abs(o.bottom - b.bottom) <= reach);
     if (!host) {
-      out.push({ ...b });
+      const fresh = { ...b };
+      out.push(fresh);
+      open.push(fresh);
       continue;
     }
     const [p, q] = [length(host), length(b)];

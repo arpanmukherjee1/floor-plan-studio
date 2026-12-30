@@ -17,7 +17,7 @@ export function skewAngle(ink: Ink): number {
   for (let i = 0; i < data.length; i++) {
     if (!data[i]) continue;
     seed = (seed * 1664525 + 1013904223) >>> 0;
-    // and shaken by half a pixel, as the pixel grid itself lines up at 45°
+    // and shaken by half a pixel, as the pixel grid itself lines up at 45Â°
     if (seed / 2 ** 32 < share) points.push((i % w) - w / 2 + ((seed >>> 3) % 97) / 97, Math.floor(i / w) - h / 2 + ((seed >>> 7) % 89) / 89);
   }
   if (points.length < 200) return 0;
@@ -171,5 +171,26 @@ export function findSheet(p: Raster): Corners | null {
   for (let i = 0; i < 4; i++) area += q[i * 2] * q[((i + 1) % 4) * 2 + 1] - q[((i + 1) % 4) * 2] * q[i * 2 + 1];
   area = Math.abs(area) / 2;
   if (best.size < area * 0.85 || area < w * h * 0.2) return null; // not a sheet
+  // the sheet ends in a clear step towards something darker; a shadow fades
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : small[Math.floor(y) * w + Math.floor(x)]);
+  const middle = [(q[0] + q[2] + q[4] + q[6]) / 4, (q[1] + q[3] + q[5] + q[7]) / 4];
+  const step = Math.max(w, h) * 0.015;
+  let edges = 0;
+  for (let i = 0; i < 4; i++) {
+    const [x0, y0, x1, y1] = [q[i * 2], q[i * 2 + 1], q[((i + 1) % 4) * 2], q[((i + 1) % 4) * 2 + 1]];
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1;
+    let [nx, ny] = [(y1 - y0) / l, -(x1 - x0) / l];
+    if (nx * (x0 - middle[0]) + ny * (y0 - middle[1]) < 0) [nx, ny] = [-nx, -ny];
+    let [seen, clear] = [0, 0];
+    for (let t = 0.1; t < 0.95; t += 0.05) {
+      const [x, y] = [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+      const [inner, outer] = [at(x - nx * step, y - ny * step), at(x + nx * step, y + ny * step)];
+      if (inner < 0 || outer < 0) continue;
+      seen++;
+      if (inner - outer > 30) clear++;
+    }
+    if (seen > 8 && clear > seen * 0.7) edges++;
+  }
+  if (edges < 2) return null;
   return q.map((v) => v * k) as Corners;
 }

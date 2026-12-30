@@ -10,10 +10,11 @@ import { canShareScan, saveScan, shareScan } from '../files/shareScan';
 import { clearUnfinished } from '../saved/unfinished';
 import { useScanStore, type ScanReview } from '../scanStore';
 import { PlainButton, PrimaryButton } from '../ui/buttons';
-import { createPlan, isEmptyFloor, type PlanExtras, type PlanTarget } from './createPlan';
+import { createPlan, type PlanExtras, type PlanTarget } from './createPlan';
 import { draftRooms, patchItem, patchOpening, patchWall } from './draftOps';
 import type { Layers, Selection } from './PlanEditor';
 import { SelectionFields } from './SelectionFields';
+import { isEmptyFloor } from './writeDraft';
 
 /** Right-hand side of the review: what was found, the selected thing, and "Create plan". */
 
