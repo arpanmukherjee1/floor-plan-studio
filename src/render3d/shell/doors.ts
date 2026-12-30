@@ -4,9 +4,9 @@ import type { Id, Opening } from '../../types/model';
 import { buildLeaf, HANDLE_HEIGHT, LEAF_DEPTH } from './doorLeaf';
 import { addHinges, addLever, addPull } from './hardware';
 import { barSection, mouldFrame, softBox, type Section } from './moulding';
-import { place, type PartBin } from './partBin';
+import { place, PartBin } from './partBin';
 import type { OpeningFrame } from './openingShell';
-import { TRIM } from './types';
+import { TRIM, type ShellLeaf } from './types';
 
 /**
  * Doors: timber lining, casing on both sides, and leaves that hang or slide.
@@ -16,9 +16,11 @@ import { TRIM } from './types';
 const LINING = 0.03;
 const GAP = 0.003;
 const INTERIOR_ANGLE = (78 * Math.PI) / 180; // ajar, so rooms read as connected and you can walk through
+const SWING_OPEN = (100 * Math.PI) / 180; // front doors, when somebody comes
 const DOUBLE_FROM = 1.2; // wider hinged doors get two leaves
 
-export function buildDoor(bin: PartBin, o: Opening, f: OpeningFrame): void {
+/** Fixed parts go into the bin; the leaves come back separately, because they move. */
+export function buildDoor(bin: PartBin, o: Opening, f: OpeningFrame): ShellLeaf[] {
   const style = doorStyle(o);
   const clear: Rect = { x0: -f.width / 2 + LINING, x1: f.width / 2 - LINING, y0: 0, y1: f.y1 - LINING };
   const external = f.outside !== 0;
@@ -27,9 +29,9 @@ export function buildDoor(bin: PartBin, o: Opening, f: OpeningFrame): void {
   const hung = style === 'sliding' && f.width < 1.3; // single panel on a rail in front of the wall
   addSurround(bin, clear, f, style === 'sliding' && !hung ? material : TRIM.paint, hung ? swing : 0);
   addThreshold(bin, f);
-  if (hung) addRailDoor(bin, o, clear, f, material, swing);
-  else if (style === 'sliding') addSlidingPanels(bin, o, clear, material, external, f);
-  else addHungLeaves(bin, o, clear, f, style, material, swing, external);
+  if (hung) return addRailDoor(bin, o, clear, f, material, swing);
+  if (style === 'sliding') return addSlidingPanels(bin, o, clear, material, external, f);
+  return addHungLeaves(bin, o, clear, f, style, material, swing, external);
 }
 
 function defaultFinish(style: DoorStyle, external: boolean): Id {
@@ -65,7 +67,8 @@ function addThreshold(bin: PartBin, f: OpeningFrame): void {
 
 function addHungLeaves(
   bin: PartBin, o: Opening, clear: Rect, f: OpeningFrame, style: DoorStyle, material: Id, swing: 1 | -1, external: boolean,
-): void {
+): ShellLeaf[] {
+  const leaves: ShellLeaf[] = [];
   const span = clear.x1 - clear.x0;
   const pair = span > DOUBLE_FROM;
   const gap = external ? 0.001 : GAP; // front doors seal
@@ -100,13 +103,19 @@ function addHungLeaves(
     const px = hinge * (span / 2);
     const pz = faceZ;
     const hang = place(px, lift, pz, -theta).multiply(place(gap + w / 2, 0, body * (LEAF_DEPTH / 2)));
-    bin.addAll(leaf, hang);
+    const moving = new PartBin();
+    moving.addAll(leaf, hang);
+    // opening turns the leaf this way about its hinges
+    const opening = hinge * swing;
+    leaves.push({ parts: moving.parts(), move: { kind: 'turn', x: px, z: pz, angle: external ? opening * SWING_OPEN : -opening * INTERIOR_ANGLE }, shut: external });
     if (f.detail) addHinges(bin, px - hinge * gap, pz + swing * 0.004, h);
   }
+  return leaves;
 }
 
 /** Two glazed panels on parallel tracks; one slides behind the other. */
-function addSlidingPanels(bin: PartBin, o: Opening, clear: Rect, material: Id, external: boolean, f: OpeningFrame): void {
+function addSlidingPanels(bin: PartBin, o: Opening, clear: Rect, material: Id, external: boolean, f: OpeningFrame): ShellLeaf[] {
+  const leaves: ShellLeaf[] = [];
   const span = clear.x1 - clear.x0;
   const overlap = 0.05;
   const count = Math.max(2, Math.round(span / 1.5));
@@ -119,14 +128,22 @@ function addSlidingPanels(bin: PartBin, o: Opening, clear: Rect, material: Id, e
     const lock = o.flipHinge ? -1 : 1;
     if (moving && f.detail) for (const side of [1, -1] as const) addPull(leaf, lock * (w / 2 - 0.028), 1.05, side * (LEAF_DEPTH / 2), side);
     const closed = clear.x0 + w / 2 + i * (w - overlap);
-    const slide = moving && !external ? -lock * (w - overlap) * 0.8 : 0;
-    bin.addAll(leaf, place(closed + slide, 0.012, track * 0.0225));
+    const open = -lock * (w - overlap) * 0.8;
+    const at = place(closed + (moving && !external ? open : 0), 0.012, track * 0.0225);
+    if (!moving) {
+      bin.addAll(leaf, at);
+      continue;
+    }
+    const own = new PartBin();
+    own.addAll(leaf, at);
+    leaves.push({ parts: own.parts(), move: { kind: 'slide', by: external ? open : -open }, shut: external });
   }
   bin.add(material, softBox(span, 0.014, 0.1, 0.002), place(0, 0.006, 0));
+  return leaves;
 }
 
 /** Panel hanging from a steel rail in front of the wall. */
-function addRailDoor(bin: PartBin, o: Opening, clear: Rect, f: OpeningFrame, material: Id, swing: 1 | -1): void {
+function addRailDoor(bin: PartBin, o: Opening, clear: Rect, f: OpeningFrame, material: Id, swing: 1 | -1): ShellLeaf[] {
   const span = clear.x1 - clear.x0;
   const w = span + 0.1;
   const h = clear.y1 + 0.03;
@@ -135,7 +152,9 @@ function addRailDoor(bin: PartBin, o: Opening, clear: Rect, f: OpeningFrame, mat
   const x = dir * span * 0.7;
   const leaf = buildLeaf('sliding', w, h, material, f.detail);
   if (f.detail) for (const side of [1, -1] as const) addPull(leaf, -dir * (w / 2 - 0.028), 1.05, side * (LEAF_DEPTH / 2), side);
-  bin.addAll(leaf, place(x, 0.01, z));
+  const own = new PartBin();
+  own.addAll(leaf, place(x, 0.01, z));
   bin.add('mat.metal.black', softBox(span * 2 + 0.2, 0.04, 0.008, 0.002), place(dir * (span / 2), h + 0.075, z));
-  for (const s of [-1, 1]) bin.add('mat.metal.black', softBox(0.035, 0.16, 0.006, 0.002), place(x + s * (w / 2 - 0.12), h + 0.02, z + swing * 0.024));
+  for (const s of [-1, 1]) own.add('mat.metal.black', softBox(0.035, 0.16, 0.006, 0.002), place(x + s * (w / 2 - 0.12), h + 0.02, z + swing * 0.024));
+  return [{ parts: own.parts(), move: { kind: 'slide', by: -x }, shut: false }];
 }

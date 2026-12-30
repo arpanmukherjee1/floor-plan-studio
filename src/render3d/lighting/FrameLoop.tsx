@@ -102,8 +102,9 @@ class Pipeline {
   }
 
   render(width: number, height: number, still: boolean, { exposure, balance }: CameraSetting, dt: number): void {
-    const tier = TIERS[still ? 0 : lightingState.tier];
-    const scale = still ? STILL_SCALE : tier.scale * Math.min(1.25, window.devicePixelRatio);
+    const { outputHeight } = lightingState;
+    const tier = TIERS[still || outputHeight ? 0 : lightingState.tier];
+    const scale = outputHeight ? outputHeight / height : still ? STILL_SCALE : tier.scale * Math.min(1.25, window.devicePixelRatio);
     const size = `${width}x${height}@${scale}`;
     if (size !== this.size || this.gl.getPixelRatio() !== scale) {
       this.size = size;
@@ -152,7 +153,10 @@ export function FrameLoop({ quality }: { quality: Quality }) {
 
   useEffect(() => useLightingStore.subscribe(() => (lightingState.dirty = true)), []);
 
-  useFrame(({ size }, dt) => {
+  useFrame(({ size }, delta) => {
+    // a saved film has its own steady time
+    const saving = !!lightingState.outputHeight;
+    const dt = saving ? 1 / 30 : delta;
     const r = run.current;
     if (useViewStore.getState().threeD.render === 'photo') {
       // Hidden under the photo. Draw only to refresh shadow maps, which the light bake waits for.
@@ -173,6 +177,9 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       cameraBridge.ready = false;
       return;
     }
+
+    // Between two frames of a video there is nothing to show, and drawing would starve the video encoder.
+    if (saving && !lightingState.dirty) return;
 
     // exposure eases like an eye adapting, or jumps after a camera cut
     const { current, target } = lightingState;
@@ -196,7 +203,7 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       r.stillFor = 0;
       r.stillDrawn = false;
       p.render(size.width, size.height, false, current, dt);
-      if (moving) adaptTier(r, dt);
+      if (moving && !saving) adaptTier(r, dt);
       return;
     }
     r.stillFor += dt;

@@ -120,6 +120,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
     // 1. notice changes
     r.sinceWatch += dt;
     r.sinceChange += dt;
+    if (lightingState.hold) return;
     if (r.sinceWatch > WATCH_EVERY) {
       r.sinceWatch = 0;
       const now = sceneSignature(scene);
