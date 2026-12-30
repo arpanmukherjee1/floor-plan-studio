@@ -72,8 +72,10 @@ export function Site3D({ site, building, floors, materials, quality, showRoof }:
       )}
       <Backdrop3D center={center} clear={clear} quality={quality} />
       <Zones3D zones={site.zones} materials={materials} quality={quality} night={night} />
-      <Fences3D fences={site.fences} materials={materials} quality={quality} />
-      <Facade3D site={site} building={building} materials={materials} quality={quality} />
+      <group userData={{ skipBake: true }}>
+        <Fences3D fences={site.fences} materials={materials} quality={quality} />
+        <Facade3D site={site} building={building} materials={materials} quality={quality} />
+      </group>
       <Plinth3D building={building} quality={quality} />
       {floors.length > 1 && <FloorBands3D building={building} upTo={floors.length} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
       {showRoof && topVisible && <Roof3D site={site} building={building} materials={materials} quality={quality} />}

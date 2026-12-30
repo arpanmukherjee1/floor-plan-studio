@@ -87,7 +87,8 @@ function PhotoStageView() {
         const moving = from !== seenFrom && seenFrom !== '';
         seenFrom = from;
         if (busy || moving) return;
-        const now = sceneSignature(live.scene).content;
+        const { content, pool } = sceneSignature(live.scene);
+        const now = content ^ pool;
         if (now === signature && balance === lightingState.target.balance && !created.needsScene()) return;
         signature = now;
         balance = lightingState.target.balance;

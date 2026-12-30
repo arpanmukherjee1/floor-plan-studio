@@ -75,22 +75,27 @@ class FilmLook extends Effect {
 
 class Pipeline {
   readonly composer: EffectComposer;
-  private ao: N8AOPostPass;
+  /** One each for moving and still pictures: changing the quality of one compiles its shaders again, a visible hitch. */
+  private ao: { moving: N8AOPostPass; still: N8AOPostPass };
   private mirrors: Mirrors;
   private bloom: BloomEffect;
   private balance = new WhiteBalance();
   private highlights = new Highlights();
   private size = '';
-  private still = false;
 
   constructor(private gl: WebGLRenderer, scene: Scene, private camera: PerspectiveCamera) {
     this.mirrors = new Mirrors(gl, scene);
     this.composer = new EffectComposer(gl, { frameBufferType: HalfFloatType, multisampling: 0 });
     this.composer.addPass(new RenderPass(scene, camera));
-    this.ao = new N8AOPostPass(scene, camera);
-    Object.assign(this.ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.7, intensity: 3, gammaCorrection: false });
-    this.ao.configuration.color.set('#0b0705');
-    this.composer.addPass(this.ao);
+    const occlusion = (quality: 'High' | 'Performance') => {
+      const ao = new N8AOPostPass(scene, camera);
+      Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.7, intensity: 3, gammaCorrection: false, halfRes: quality === 'Performance' });
+      ao.configuration.color.set('#0b0705');
+      ao.setQualityMode(quality);
+      this.composer.addPass(ao);
+      return ao;
+    };
+    this.ao = { moving: occlusion('Performance'), still: occlusion('High') };
     this.bloom = new BloomEffect({ intensity: BLOOM, radius: 0.72, mipmapBlur: true });
     this.composer.addPass(new EffectPass(camera, this.balance, this.highlights, this.bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new FilmLook()));
     this.composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
@@ -100,18 +105,14 @@ class Pipeline {
     const tier = TIERS[still ? 0 : lightingState.tier];
     const scale = still ? STILL_SCALE : tier.scale * Math.min(1.25, window.devicePixelRatio);
     const size = `${width}x${height}@${scale}`;
-    if (still !== this.still || this.size === '') {
-      this.ao.setQualityMode(still ? 'High' : 'Performance');
-      this.ao.configuration.halfRes = !still;
-      this.still = still;
-    }
     if (size !== this.size || this.gl.getPixelRatio() !== scale) {
       this.size = size;
       this.gl.setPixelRatio(scale);
       this.composer.multisampling = still ? STILL_SAMPLES : 0;
       this.composer.setSize(width, height, false);
     }
-    this.ao.enabled = tier.ao;
+    this.ao.moving.enabled = tier.ao && !still;
+    this.ao.still.enabled = still;
     this.bloom.intensity = tier.bloom ? BLOOM : 0;
     // Bloom looks at the exposed picture, not at raw scene light. Only bulbs and glints glow: a daylit window
     // that does veils the whole room in mist.

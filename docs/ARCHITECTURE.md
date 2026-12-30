@@ -42,6 +42,10 @@ and is referenced by id.
   follow the same rule through `objects/bounds.ts` (`mountLift`, `surfaceHeightAt`).
 - **Lamps.** `getFixture(item, …)` in `render3d/items/fixtures.ts` gives the light of a lamp, item-local: catalog lamps carry it in their
   definition, custom objects get it from parts with a glowing material (`objects/glow.ts`). `lighting/` renders it.
+- **Light bake.** `lighting/probeBaker.ts` works out each room's indirect light once, with that room's own lamps, and again only when
+  `sceneSignature` says the scene changed. Anything that changes merely because the viewer moves (the pool of real lamp lights,
+  `lampPool.ts`; plant detail, `userData.lod`) must stay out of that signature, or walking recalculates the light on every step.
+  `userData.skipBake` leaves out things too small or far to matter.
 - **Mirrors.** Glass in the slot `mat.fixed.mirror` gets a true reflection in the live view (`lighting/mirrors.ts`), drawn only
   while it can be seen. Photo mode and exports use the plain mirror material.
 - **Film look.** Tone mapping, contrast and highlight recovery have one set of numbers, `lighting/filmLook.ts`, used by the
@@ -52,8 +56,9 @@ and is referenced by id.
 - **Shell.** `buildShell(floor, options)` turns a storey into nodes of `{ ref, position, parts: [{ geometry, materialId, surface }] }`.
   The live view and the GLB export both draw those nodes, so change geometry there and nowhere else. How walls meet
   is solved once in `geometry/wallJoints.ts`; doors and windows get a frame-local builder (`doors.ts`, `windows.ts`).
-- **Picking.** A shell group has `userData.ref = { type: 'wall' | 'room' | 'opening', id }`; its meshes have
-  `userData.surface = 'left' | 'right' | 'floor' | 'ceiling'` when they carry an editable finish.
+- **Picking.** Tag the outermost object of an entity with `userData.ref = { type, id }`; an item's tagged object carries its
+  transform directly, because dragging moves that object. Meshes with an editable finish have `userData.surface = 'left' | 'right' |
+  'floor' | 'ceiling'`; `userData.slot` names an item's material slot, so painting hits that part.
 - **Storeys.** `addFloor({ likeBelow })` copies the outer walls and windows (`geometry/outerShell.ts`). Stairs as tall as the
   storey cut a hole in the floor above; `geometry/stairwell.ts` `wellsOf` gives the holes to the shell, the site and the export.
 - **Rooms** are found again after every wall edit; `geometry/reconcileRooms.ts` decides which old name and finish each one keeps.
@@ -70,9 +75,6 @@ and is referenced by id.
   `userData.helper = true` and it skips them. `photoScene.ts` makes the tracer's copy (only plants in view, leaves that let
   light through), `lightSampling.ts` aims at windows and lamps, `grainFilter.ts` removes the grain. Leaf materials carry
   `userData.translucent`; meshes that swap geometry with distance carry `userData.lod`, so that is not taken for an edit.
-- **Picking in 3D.** Tag the outermost object of an entity with `userData.ref = {type, id}`; tag wall faces, floors and
-  ceilings with `userData.surface` (`left`, `right`, `floor`, `ceiling`). Optional `userData.slot` names an item's material
-  slot, so painting hits that part. An item's tagged object must carry its transform directly: dragging moves that object.
 
 ## Scan to plan (`scan`)
 

@@ -195,7 +195,9 @@ test('recolour one placed copy, edit the object from the room and come back', as
   await page.getByTestId('object-place-now').click();
   await expect.poll(async () => (await getState(page)).mode).toBe('design');
   await call(page, 'centerView');
+  await page.keyboard.down('Shift'); // keep placing
   await clickWorld(page, -2, 0);
+  await page.keyboard.up('Shift');
   await expect.poll(async () => (await getState(page)).items).toBe(1);
   await clickWorld(page, 2, 0);
   await expect.poll(async () => (await getState(page)).items).toBe(2);

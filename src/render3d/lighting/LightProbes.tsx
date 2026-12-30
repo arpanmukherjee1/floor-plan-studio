@@ -45,7 +45,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
     programs: false,
     shown: null as Bake | null,
     baker: null as ProbeBaker | null,
-    seen: { content: 0, view: 0 },
+    seen: { content: 0, view: 0, pool: 0 },
     bakedFor: null as string | null,
     sinceWatch: 1,
     sinceChange: 0,
@@ -124,6 +124,7 @@ export function LightProbes({ floor, top }: { floor: Floor | undefined; top: num
       r.sinceWatch = 0;
       const now = sceneSignature(scene);
       if (now.view !== r.seen.view) lightingState.dirty = true;
+      if (now.pool !== r.seen.pool) gl.shadowMap.needsUpdate = lightingState.dirty = true;
       if (now.content !== r.seen.content) {
         gl.shadowMap.needsUpdate = true;
         r.sinceChange = 0;

@@ -2,18 +2,17 @@
  * Lamp light from fixtures. A fixed pool of point lights follows the lamps nearest to the viewer: adding or
  * removing real lights would recompile every material, and shadow-casting ones are expensive.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { PointLight } from 'three';
 import type { Floor } from '../../types/model';
 import { useProjectStore } from '../../state/projectStore';
 import { lampsOf, nearestLamps, type Lamp } from './lampPlan';
+import { aimLight, lampPool } from './lampPool';
 import { lightingState } from './lightingStore';
 
 const MAX_LAMPS = 8;
 const MAX_SHADOWED = 3;
-/** Fixture intensity -> scene light units (see sunPosition.ts). Lamps read as "on" by day, and lead at night. */
-export const LAMP_SCALE = 0.075;
 
 export function Lamps({ floors }: { floors: Floor[] }) {
   const camera = useThree((s) => s.camera);
@@ -22,6 +21,9 @@ export function Lamps({ floors }: { floors: Floor[] }) {
   const lamps = useMemo(() => lampsOf(floors, customObjects, materials), [floors, customObjects, materials]);
   const [chosen, setChosen] = useState<Lamp[]>([]);
   const wait = useRef(0);
+  const signature = useMemo(() => JSON.stringify(lamps), [lamps]);
+
+  useLayoutEffect(() => void (lampPool.lamps = lamps), [lamps]);
 
   useEffect(() => setChosen(nearestLamps(lamps, camera.position, MAX_LAMPS)), [lamps, camera]);
   useFrame((_, dt) => {
@@ -35,21 +37,29 @@ export function Lamps({ floors }: { floors: Floor[] }) {
   });
 
   const slots = Math.min(lamps.length, MAX_LAMPS);
-  return Array.from({ length: slots }, (_, i) => <Bulb key={i} lamp={chosen[i]} shadow={i < MAX_SHADOWED} />);
+  return (
+    <group userData={{ signature }}>
+      {Array.from({ length: slots }, (_, i) => <Bulb key={i} lamp={chosen[i]} shadow={i < MAX_SHADOWED} />)}
+    </group>
+  );
 }
 
 function Bulb({ lamp, shadow }: { lamp?: Lamp; shadow: boolean }) {
   const ref = useRef<PointLight>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const light = ref.current!;
+    lampPool.lights.push(light);
+    return () => void (lampPool.lights = lampPool.lights.filter((l) => l !== light));
+  }, []);
+  // not as props: the bake borrows the lights and React would not know
+  useLayoutEffect(() => {
+    aimLight(ref.current!, lamp);
     lightingState.dirty = true;
   }, [lamp]);
   return (
     <pointLight
       ref={ref}
-      position={lamp?.position ?? [0, -50, 0]}
-      color={lamp?.color}
-      intensity={(lamp?.intensity ?? 0) * LAMP_SCALE}
-      distance={lamp?.distance ?? 1}
+      userData={{ pool: true }}
       decay={2}
       castShadow={shadow}
       shadow-mapSize={[512, 512]}

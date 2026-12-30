@@ -12,11 +12,14 @@ export interface SceneSignature {
   content: number;
   /** The above plus helpers such as selection outlines. */
   view: number;
+  /** Which lamps have a real light: changes as the viewer walks, though the scene does not (see lampPool.ts). */
+  pool: number;
 }
 
 export function sceneSignature(root: Object3D): SceneSignature {
   let content = 17;
   let view = 17;
+  let pool = 17;
   let helper = 0;
   const mix = (n: number) => {
     if (helper) view = (Math.imul(view, 31) + n) | 0;
@@ -40,6 +43,7 @@ export function sceneSignature(root: Object3D): SceneSignature {
     if (isHelper) helper++;
     const mesh = o as Mesh;
     const light = o as Light;
+    if (typeof o.userData.signature === 'string') for (let i = 0; i < o.userData.signature.length; i++) mix(o.userData.signature.charCodeAt(i));
     if (mesh.isMesh || (o as { isLine?: boolean }).isLine || (o as { isSprite?: boolean }).isSprite) {
       // Plants swap in a coarser shape when the camera steps back; that is no change of the scene.
       mix(mesh.userData.lod ? 0 : (mesh.geometry?.id ?? 0));
@@ -47,6 +51,9 @@ export function sceneSignature(root: Object3D): SceneSignature {
       for (let i = 0; i < 15; i++) if (i % 4 !== 3) mixFloat(e[i]);
       if (Array.isArray(mesh.material)) mesh.material.forEach(mixMaterial);
       else if (mesh.material) mixMaterial(mesh.material);
+    } else if (o.userData.pool) {
+      f[0] = light.intensity + o.position.x * 7 + o.position.y * 31 + o.position.z * 127;
+      pool = (Math.imul(pool, 31) + u[0]) | 0;
     } else if (light.isLight && !('isLightProbeGrid' in light)) {
       mixFloat(light.intensity);
       mix(light.color.getHex());
@@ -56,5 +63,5 @@ export function sceneSignature(root: Object3D): SceneSignature {
     if (isHelper) helper--;
   };
   visit(root);
-  return { content, view: (Math.imul(view, 31) + content) | 0 };
+  return { content, pool, view: (Math.imul(view, 31) + content) | 0 };
 }

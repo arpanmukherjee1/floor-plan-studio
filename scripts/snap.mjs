@@ -67,7 +67,7 @@ try {
     }
     if (opt('mode', 'walkthrough') === 'walkthrough') {
       await page.waitForFunction(() => window.__floorplan.call('sceneReady'), null, { timeout: 180_000 });
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(i ? 1500 : 5000); // the sharp frame follows once the view has settled, later the first time
       if (photo) {
         await call('setRender', 'photo');
         const want = Number(opt('samples', '60'));

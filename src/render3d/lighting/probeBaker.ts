@@ -24,6 +24,7 @@ import {
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import type { Floor } from '../../types/model';
 import { meterRoom, type CameraSetting } from './exposure';
+import { borrowPool } from './lampPool';
 import { lightingState } from './lightingStore';
 import { buildRoomMap, placeProbes, roomAt, type ProbeColumns, type RoomInfo, type RoomMap } from './roomMap';
 import { roomUniforms } from './roomShader';
@@ -165,6 +166,7 @@ export class ProbeBaker {
     const until = performance.now() + budget;
     const hidden = hideForBake(scene);
     const items = this.itemsByRoom();
+    const pool = borrowPool((at) => roomAt(bake.map, at));
     if (shown) shown.grid.visible = false;
     applyBake(bake);
     const reflection = roomUniforms.fpReflectionInfo.value.clone();
@@ -176,7 +178,10 @@ export class ProbeBaker {
     try {
       while (performance.now() < until) {
         if (this.pass < PASSES) {
-          bake.grid.onProbe = (room) => items.forEach((i) => (i.object.visible = i.room === room));
+          bake.grid.onProbe = (room) => {
+            pool.light(room);
+            items.forEach((i) => (i.object.visible = i.room === room));
+          };
           const count = Math.min(BATCH, total - this.next);
           bake.grid.bake(gl, scene, { start: this.next, count, pass: this.pass, cubemapSize: CUBE, near: 0.05, far: FAR });
           bake.grid.onProbe = null;
@@ -185,11 +190,13 @@ export class ProbeBaker {
         } else if (this.rooms.length) {
           bake.grid.visible = true;
           items.forEach((i) => (i.object.visible = true));
+          pool.light(this.rooms[0].id);
           this.captureRoom(this.rooms.shift()!);
         } else return true;
       }
       return false;
     } finally {
+      pool.giveBack();
       bake.grid.onProbe = null;
       items.forEach((i) => (i.object.visible = true));
       shadowMap.render = renderShadows;
@@ -246,13 +253,16 @@ export class ProbeBaker {
   }
 }
 
-const TINY = 0.16; // m, radius below which a mesh cannot change a room's light
+const TINY = 0.24; // m, radius below which a mesh cannot change a room's light
 
-/** Hides helpers, plus what costs a lot to draw and adds next to nothing to a 16 px view: grass and leaves (all instanced meshes are planting) and tiny parts. */
+/**
+ * Hides helpers, plus what costs a lot to draw and adds next to nothing to a 16 px view: grass and leaves (all
+ * instanced meshes are planting), tiny parts, and whatever says so itself with `userData.skipBake`.
+ */
 function hideForBake(scene: Scene): Object3D[] {
   const hidden: Object3D[] = [];
   scene.traverseVisible((o) => {
-    if (o instanceof InstancedMesh) hidden.push(o);
+    if (o instanceof InstancedMesh || o.userData.skipBake) hidden.push(o);
     else if (o.userData.helper && (o instanceof Mesh || o.children.length || 'isLine' in o || 'isSprite' in o)) hidden.push(o);
     else if (o instanceof Mesh) {
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();

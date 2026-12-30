@@ -1,87 +1,38 @@
 # Floor Plan Studio
 
-A web-based **floor-plan designer** with a **3D walkthrough**. Draw walls and rooms in a 2D editor,
-furnish from a built-in catalog (or your own uploaded 3D models), then walk through the result in 3D —
-in first person or doll-house orbit. Take notes in both modes. Everything is stored **locally** in your
-browser and can be exported to JSON, a printable PDF, or a GLB 3D model.
+Design interiors and gardens in the browser: draw a plan or scan a room with a phone, furnish it, walk through it in
+realistic 3D and render photos. Everything stays on your computer; there is no account and no server.
 
-Built with **React 19 + TypeScript + Vite 8**, **Konva** for the 2D editor, **Three.js / react-three-fiber**
-for 3D, **Zustand** for state, and **IndexedDB** for local-first persistence.
+## What it does
 
-## Features
+- **Plan**: walls with snapping, automatic rooms, doors and windows, furniture, several storeys, metric or imperial.
+- **3D**: walk or orbit in a lit, textured house. Move furniture, repaint walls and floors, add doors and windows right there.
+- **Photo**: path-traced pictures of the same scene, up to 4K. Needs a browser with WebGPU.
+- **Objects**: model your own furniture from soft or hard parts, with your own photo textures, seams, and parts that give light.
+- **Scan**: walk around a room with an Android phone, or import a LiDAR scan (GLB) from an iPhone app, and get an editable plan.
+- **Site**: lawn, beds with a choice of plants, paving, deck, pool, fences, facade and roof, with ready-made gardens.
+- **Styles**: restyle the whole home in one step.
+- **Export**: project file (JSON), printable plan (PDF), 3D model (GLB).
 
-- **2D editor** — draw walls with smart snapping (endpoint / on-wall / angle / grid), automatic room
-  detection with live area, doors & windows that cut into walls, furniture placement, multi-select,
-  move/rotate/duplicate, undo/redo, and live dimensions. Metric ⇄ imperial toggle.
-- **3D walkthrough** — first-person navigation (WASD + mouse-look) with wall collision, plus an
-  orbit/doll-house camera. Quality toggle between **Realistic** (PBR materials, soft shadows) and
-  **Fast** (flat shading).
-- **Multi-floor** buildings — add levels, switch between them, stack them in 3D.
-- **Asset catalog** — dozens of parametric items across seating, tables, beds, storage, kitchen,
-  appliances, bathroom, office, lighting, outdoor, decor, and structural categories. Some expose
-  size parameters. **Upload your own .glb / .gltf** models too.
-- **Notes** — drop pinned markers (clickable in both 2D and 3D) and keep a project notes panel with
-  free text and checklists.
-- **Materials** — per-room floor/ceiling and per-item material overrides.
-- **Local-first** — autosaves to IndexedDB and restores on reload. No account, no server.
-- **Export** — full project as JSON (re-importable), a printable **PDF** sheet (plan + dimensions +
-  title block + scale bar), and the 3D scene as **GLB**.
-
-## Quick start
+## Start
 
 ```bash
 npm install
-npx playwright install chromium   # for the e2e tests
 npm run dev                       # http://localhost:5173
+npx playwright install chromium   # only for the end-to-end tests
 ```
 
-Open the app and click **Open sample apartment**, or pick the **Wall** tool and start drawing.
+Choose **Open sample home** to see a furnished house.
 
-## Scripts
+## Limits to know about
 
-| Script | What it does |
-| --- | --- |
-| `npm run dev` | Vite dev server |
-| `npm run build` | Typecheck (`tsc -b`) + production build |
-| `npm run preview` | Serve the production build |
-| `npm run test` | Unit tests (Vitest) — geometry, units, persistence |
-| `npm run test:e2e` | End-to-end tests (Playwright, Chromium) |
+- Scanning live on a phone needs Chrome on an Android phone with ARCore depth, and the app served over https. It has been
+  tested with simulated scans only, not on a real phone.
+- The first 3D view of a furnished house takes 15 to 20 seconds on a laptop with integrated graphics, and the light keeps improving for
+  about 15 more. A photo takes minutes there.
+- Projects are stored in the browser. Use **Save project file** for a backup.
 
-## Keyboard shortcuts
+## Working on the code
 
-`V` select · `W` walls · `D` door · `N` window · `P` note · `H` pan · `R`/`Shift+R` rotate item ·
-`Delete` remove · `Esc` cancel · `Ctrl/⌘+Z` undo · `Ctrl/⌘+Shift+Z` redo · `Ctrl/⌘+C`/`V` copy/paste ·
-`Ctrl/⌘+D` duplicate · `?` shortcut help. In 3D: click to look, `WASD` to move.
-
-## Architecture
-
-```
-src/
-  types/model.ts        data model (the contract) — meters; plan (x,y) → world (x,0,y)
-  state/                zustand stores: projectStore (doc + undo/redo), viewStore, selectionStore, settingsStore
-  persistence/          Repository interface + IndexedDB impl + autosave + migrations
-  geometry/             pure, unit-tested: snapping, walls, rooms (auto-detect), openings, collision, units, buildScene
-  catalog/              materials, parametric item defs + 3D builders
-  render2d/             Konva editor (Canvas2D + layers + tools)
-  render3d/             react-three-fiber scene (walls/rooms/openings/items/notes, cameras, materials)
-  components/           shell (top bar, toolbar, controls) + panels (catalog, properties, notes)
-  export/               JSON / PDF (jsPDF) / GLB (GLTFExporter)
-e2e/                    Playwright specs (drive the app via window.__floorplan + data-testid)
-```
-
-State is split so undo/redo only tracks the document; settings and auto-detected rooms are non-history
-edits, and drags are grouped into single undo steps. The persistence layer is behind a `Repository`
-interface so a backend could be added without touching the UI.
-
-## Testing
-
-Unit tests cover the pure geometry/units/persistence logic. End-to-end Playwright tests drive the real
-app in Chromium — wall drawing, rooms/openings/furniture, undo/redo, reload persistence, the 3D
-walkthrough (including collision), notes, catalog uploads, and all three exports — asserting against the
-live store state via a small debug bridge plus `data-testid` hooks.
-
-## Notes & limitations
-
-- Built-in furniture is procedural (built from primitives), so the catalog ships without large model
-  files; upload GLBs for higher-fidelity pieces.
-- Uploaded-model bytes live in IndexedDB; very large models count against browser storage quota.
+`CLAUDE.md` has the commands and rules, `docs/ARCHITECTURE.md` the module map, the contracts and "how do I add…" recipes.
+Models and textures are CC0 from [Poly Haven](https://polyhaven.com).
