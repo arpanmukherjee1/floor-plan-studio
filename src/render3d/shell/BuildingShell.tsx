@@ -44,7 +44,7 @@ export const BuildingShell = memo(function BuildingShell({ floor, materials, sit
               <mesh
                 key={`${part.materialId}|${part.surface}|${part.castShadow}`}
                 geometry={part.geometry}
-                castShadow={part.castShadow && detail}
+                castShadow={part.castShadow && detail && !def?.transparent}
                 receiveShadow={!def?.transparent}
                 userData={{ surface: part.surface }}
               >

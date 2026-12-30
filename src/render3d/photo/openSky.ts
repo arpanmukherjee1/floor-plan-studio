@@ -2,7 +2,7 @@
  * Where daylight enters the building: glazed doors, windows and plain openings in outside walls, and the rooms
  * behind them. The photo renderer aims its light samples through these. Pure maths, no three.js.
  */
-import { doorStyle, openingCenter, wallDir, wallNormal } from '../../geometry/openings';
+import { doorStyle, goesUp, openingCenter, wallDir, wallNormal } from '../../geometry/openings';
 import { pointInPolygon } from '../../site/geometry/polygon';
 import type { Building, Opening, Vec2 } from '../../types/model';
 
@@ -28,7 +28,7 @@ const PROBE = 0.15; // m beyond the wall face, to see which side is indoors
 const MAX_PORTALS = 16;
 const MAX_ROOMS = 32;
 
-const letsLightIn = (o: Opening) => o.kind !== 'door' || ['glazed', 'sliding'].includes(doorStyle(o));
+const letsLightIn = (o: Opening) => o.kind !== 'door' || ['glazed', 'sliding'].includes(doorStyle(o)) || (goesUp(doorStyle(o)) && !!o.flipFacing);
 
 export function openSky(building: Pick<Building, 'floors'>): OpenSky {
   const portals: Portal[] = [];

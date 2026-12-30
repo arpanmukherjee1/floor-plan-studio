@@ -52,12 +52,17 @@ export function clampOffset(offset: number, width: number, wallLen: number, jamb
   return Math.max(min, Math.min(max, offset));
 }
 
-export type DoorStyle = 'panel' | 'flush' | 'glazed' | 'sliding';
+export const DOOR_STYLES = ['panel', 'flush', 'glazed', 'sliding', 'roller', 'sectional', 'barn'] as const;
+export type DoorStyle = (typeof DOOR_STYLES)[number];
+
+/** Doors that go up instead of swinging. `flipFacing` means raised. */
+export const goesUp = (style: DoorStyle): boolean => style === 'roller' || style === 'sectional';
 export type WindowStyle = 'casement' | 'grid' | 'picture';
 
 /** The style an opening is drawn in: the chosen one, or one that suits its size. */
 export function doorStyle(o: Opening): DoorStyle {
-  if (o.style === 'panel' || o.style === 'flush' || o.style === 'glazed' || o.style === 'sliding') return o.style;
+  const chosen = DOOR_STYLES.find((s) => s === o.style);
+  if (chosen) return chosen;
   return o.width >= 1.6 ? 'sliding' : 'panel';
 }
 

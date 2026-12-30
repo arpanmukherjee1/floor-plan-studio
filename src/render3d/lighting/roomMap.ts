@@ -4,6 +4,7 @@
  * Pure maths (no three.js). Room ids are 1-based; 0 is outdoors.
  */
 import { openingCenter } from '../../geometry/openings';
+import { roomHeight } from '../../geometry/roomHeight';
 import { closestPointOnSegment } from '../../geometry/vec';
 import { wallLength } from '../../geometry/walls';
 import type { Floor, Vec2 } from '../../types/model';
@@ -30,6 +31,8 @@ export interface RoomInfo {
   min: Vec2;
   max: Vec2;
   area: number;
+  /** m, floor to ceiling. */
+  height: number;
   /** A clear spot near the middle, used to look around the room. */
   center: Vec2;
 }
@@ -111,7 +114,7 @@ export function buildRoomMap(floor: Floor): RoomMap | null {
       data[o + 1] = Math.round(255 * open * open * (3 - 2 * open));
     }
   const map: RoomMap = { min, size, width, height, data, rooms: [] };
-  map.rooms = rooms.map((r, i) => ({ id: i + 1, ...boxes[i], area: r.areaSqm, center: clearSpot(map, floor, i + 1, boxes[i]) }));
+  map.rooms = rooms.map((r, i) => ({ id: i + 1, ...boxes[i], area: r.areaSqm, height: roomHeight(r, floor), center: clearSpot(map, floor, i + 1, boxes[i]) }));
   return map;
 }
 
@@ -140,7 +143,7 @@ export function placeProbes(map: RoomMap, floor: Floor): ProbeColumns {
   const nz = Math.max(2, Math.round(size.y / spacing));
   const positions: Vec2[] = [];
   const rooms = new Uint8Array(nx * nz);
-  const step = 0.12;
+  const step = Math.max(0.12, spacing / 8);
   const reach = Math.ceil((spacing * 1.1) / step);
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {

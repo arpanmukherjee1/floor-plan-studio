@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Euler, Vector3 } from 'three';
 import { resolveCollision, type CollSeg } from '../../geometry/collision';
+import { standingHeight, type Step } from '../../geometry/steps';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
 import { fpState, resetFp } from '../fpState';
@@ -14,6 +15,11 @@ import { stickInput } from './TouchStick';
 const PLAYER_RADIUS = 0.25;
 const WALK = 2.6; // m/s
 const RUN = 5;
+/** Sites much larger than a house are crossed faster: up to 3 times walking, 4 times running. */
+export const paceFor = (size: number): { walk: number; run: number } => ({
+  walk: WALK * Math.min(3, Math.max(1, Math.sqrt(size / 30))),
+  run: RUN * Math.min(4, Math.max(1, size / 30)),
+});
 const RESPONSE = 9; // 1/s, how fast speed follows the keys
 const LOOK = 0.0022; // rad per px with the mouse captured
 const DRAG_LOOK = 0.0042; // rad per px when dragging
@@ -32,19 +38,24 @@ interface Props {
   eyeY: number;
   start: [number, number];
   look?: [number, number];
+  /** Terraces that can be climbed. */
+  steps?: Step[];
+  pace?: { walk: number; run: number };
 }
 
-export function FirstPersonControls({ segments, eyeY, start, look = [1, 0] }: Props) {
+export function FirstPersonControls({ segments, eyeY, start, look = [1, 0], steps = [], pace = { walk: WALK, run: RUN } }: Props) {
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
   const keys = useRef(new Set<string>());
   const velocity = useRef(new Vector3());
+  const height = useRef(0); // above the floor, on a stand
 
   useEffect(() => {
     resetFp(start[0], eyeY, start[1]);
     camera.position.set(start[0], eyeY, start[1]);
     camera.lookAt(start[0] + look[0], eyeY, start[1] + look[1]);
     velocity.current.set(0, 0, 0);
+    height.current = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eyeY, start[0], start[1], look[0], look[1]]);
 
@@ -124,7 +135,7 @@ export function FirstPersonControls({ segments, eyeY, start, look = [1, 0] }: Pr
     }
     const wish = forward.multiplyScalar(f).addScaledVector(right, r).clampLength(0, 1);
     const running = keys.current.has('ShiftLeft') || keys.current.has('ShiftRight');
-    wish.multiplyScalar(running ? RUN : WALK);
+    wish.multiplyScalar(running ? pace.run : pace.walk);
     const v = velocity.current.lerp(wish, 1 - Math.exp(-dt * RESPONSE));
     if (v.length() < 0.01) v.set(0, 0, 0);
     if (v.x || v.z) {
@@ -133,9 +144,13 @@ export function FirstPersonControls({ segments, eyeY, start, look = [1, 0] }: Pr
       camera.position.x = to.x;
       camera.position.z = to.y;
     }
-    camera.position.y = eyeY;
+    if (steps.length) {
+      const goal = standingHeight(steps, { x: camera.position.x, y: camera.position.z }, height.current);
+      height.current += (goal - height.current) * (1 - Math.exp(-dt * 10));
+    }
+    camera.position.y = eyeY + height.current;
     const e = new Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-    Object.assign(fpState, { x: camera.position.x, y: eyeY, z: camera.position.z, yaw: e.y, pitch: e.x });
+    Object.assign(fpState, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: e.y, pitch: e.x });
   });
 
   return null;

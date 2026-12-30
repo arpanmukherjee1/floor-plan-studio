@@ -7,6 +7,7 @@ import type { EntityRef, Floor } from '../../../types/model';
 import { Button } from '../../ui';
 import { deleteSelection } from '../itemActions';
 import { ItemProperties } from './ItemProperties';
+import { MarkingProperties, MemberProperties } from './StructureProperties';
 import { NoteProperties } from './NoteProperties';
 import { OpeningProperties } from './OpeningProperties';
 import { RoomProperties } from './RoomProperties';
@@ -40,10 +41,18 @@ function formFor(ref: EntityRef, floor: Floor) {
   }
 }
 
+/** Members and markings are edited many at a time: all columns of a hall, all lines of a pitch. */
+function formForMany(selection: EntityRef[], floor: Floor) {
+  const type = selection[0]?.type;
+  if ((type !== 'member' && type !== 'marking') || selection.some((r) => r.type !== type)) return null;
+  const ids = selection.map((r) => r.id);
+  return type === 'member' ? <MemberProperties key={ids[0]} floor={floor} ids={ids} /> : <MarkingProperties key={ids[0]} ids={ids} />;
+}
+
 export function PropertiesPanel() {
   const selection = useSelectionStore((s) => s.selection);
   const floor = getFloor(useProjectStore((s) => s.doc), useViewStore((s) => s.activeFloorId));
-  const form = floor && selection.length === 1 ? formFor(selection[0], floor) : null;
+  const form = floor && (formForMany(selection, floor) ?? (selection.length === 1 ? formFor(selection[0], floor) : null));
 
   if (!form && selection.length < 2)
     return <p className="p-6 text-center text-muted">Select a wall, room, door, window or item to edit it.</p>;

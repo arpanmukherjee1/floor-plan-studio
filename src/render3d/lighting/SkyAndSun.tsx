@@ -2,12 +2,16 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Color, Shape, Vector3, type DataTexture, type DirectionalLight } from 'three';
+import { OPEN_CEILING_ID } from '../../catalog/materials';
+import { roomHeight } from '../../geometry/roomHeight';
+import { projectExtent } from '../../structures/extent';
 import type { Floor, Site } from '../../types/model';
 import { outdoorExposure } from './exposure';
 import { lightingState } from './lightingStore';
 import { buildSky } from './skyTexture';
 import { sunState, type SunState } from './sunPosition';
 
+const SHADOW_MAP = 4096; // px
 const SHADOW_MARGIN = 5; // m around the building, so trees and fences cast too
 const SHADOW_HEADROOM = 5; // m above the top floor, for roofs and trees
 
@@ -19,7 +23,7 @@ export function SkyAndSun({ site, floors, covered }: { site: Site; floors: Floor
   useSky(site, sun);
   return (
     <>
-      <Sun sun={sun} floors={floors} />
+      <Sun sun={sun} floors={floors} site={site} />
       {covered && floors.map((f) => <RoofBlocker key={f.id} floor={f} />)}
     </>
   );
@@ -65,7 +69,7 @@ function useSky(site: Site, sun: SunState) {
   );
 }
 
-function Sun({ sun, floors }: { sun: SunState; floors: Floor[] }) {
+function Sun({ sun, floors, site }: { sun: SunState; floors: Floor[]; site: Site }) {
   const light = useRef<DirectionalLight>(null);
   const box = useMemo(() => {
     const min = new Vector3(Infinity, -0.5, Infinity);
@@ -79,10 +83,19 @@ function Sun({ sun, floors }: { sun: SunState; floors: Floor[] }) {
           min.z = Math.min(min.z, p.y - SHADOW_MARGIN);
           max.x = Math.max(max.x, p.x + SHADOW_MARGIN);
           max.z = Math.max(max.z, p.y + SHADOW_MARGIN);
+          max.y = Math.max(max.y, f.elevation + w.height + SHADOW_HEADROOM);
         }
+      for (const m of f.structure ?? []) max.y = Math.max(max.y, f.elevation + Math.max(m.from.y, m.to.y) + 1);
+    }
+    // sports grounds and frames reach past the walls; a garden does not count
+    const large = floors.some((f) => f.structure?.length) || site.markings?.length;
+    const e = large ? projectExtent(floors, site) : undefined;
+    if (e) {
+      [min.x, min.z] = [Math.min(min.x, e.minX - 2), Math.min(min.z, e.minY - 2)];
+      [max.x, max.z] = [Math.max(max.x, e.maxX + 2), Math.max(max.z, e.maxY + 2)];
     }
     return min.x > max.x ? { min: new Vector3(-8, -0.5, -8), max: new Vector3(8, 6, 8) } : { min, max };
-  }, [floors]);
+  }, [floors, site]);
 
   useEffect(() => {
     const l = light.current;
@@ -111,6 +124,8 @@ function Sun({ sun, floors }: { sun: SunState; floors: Floor[] }) {
     }
     cam.near = 0.5;
     cam.far = reach * 2;
+    // the wider the map is spread, the bigger its texels: surfaces must step further out of their own shadow
+    l.shadow.normalBias = Math.max(0.02, (Math.max(cam.right - cam.left, cam.top - cam.bottom) / SHADOW_MAP) * 1.3);
     cam.updateProjectionMatrix();
     lightingState.dirty = true;
   }, [sun, box]);
@@ -123,10 +138,9 @@ function Sun({ sun, floors }: { sun: SunState; floors: Floor[] }) {
       color={color}
       intensity={sun.irradiance}
       castShadow
-      shadow-mapSize={[4096, 4096]}
+      shadow-mapSize={[SHADOW_MAP, SHADOW_MAP]}
       shadow-radius={1.6}
       shadow-bias={-0.0002}
-      shadow-normalBias={0.02}
     />
   );
 }
@@ -136,24 +150,20 @@ function Sun({ sun, floors }: { sun: SunState; floors: Floor[] }) {
  * whatever geometry the building shell uses for them.
  */
 function RoofBlocker({ floor }: { floor: Floor }) {
-  const shapes = useMemo(
-    () =>
-      floor.rooms
-        .filter((r) => r.boundary.length >= 3)
-        .map((r) => new Shape(r.boundary.map((p) => new Vector3(p.x, -p.y, 0) as never))),
-    [floor.rooms],
-  );
-  if (!shapes.length) return null;
-  return (
-    <mesh
-      rotation={[-Math.PI / 2, 0, 0]}
-      position={[0, floor.elevation + floor.height + 0.01, 0]}
-      castShadow
-      userData={{ helper: true }}
-      raycast={() => null}
-    >
+  const { rooms, walls, height } = floor;
+  const slabs = useMemo(() => {
+    const byHeight = new Map<number, Shape[]>();
+    for (const r of rooms) {
+      if (r.boundary.length < 3 || r.ceilingMaterialId === OPEN_CEILING_ID) continue; // there the roof itself casts
+      const y = roomHeight(r, { height, walls });
+      byHeight.set(y, [...(byHeight.get(y) ?? []), new Shape(r.boundary.map((p) => new Vector3(p.x, -p.y, 0) as never))]);
+    }
+    return [...byHeight];
+  }, [rooms, walls, height]);
+  return slabs.map(([y, shapes]) => (
+    <mesh key={y} rotation={[-Math.PI / 2, 0, 0]} position={[0, floor.elevation + y + 0.01, 0]} castShadow userData={{ helper: true }} raycast={() => null}>
       <extrudeGeometry args={[shapes, { depth: 0.05, bevelEnabled: false }]} />
       <meshBasicMaterial colorWrite={false} depthWrite={false} />
     </mesh>
-  );
+  ));
 }

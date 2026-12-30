@@ -6,11 +6,14 @@ import { bedBuilders } from './beds';
 import { decorBuilders } from './decor';
 import { electronicsBuilders } from './electronics';
 import { kitchenBuilders } from './kitchen';
+import { industryBuilders } from './industry';
 import { Kit, type Builder } from './kit';
 import { lightingBuilders } from './lighting';
 import { officeBuilders } from './office';
 import { outdoorBuilders } from './outdoor';
+import { placeBuilders } from './places';
 import { seatingBuilders } from './seating';
+import { sportBuilders } from './sport';
 import { storageBuilders } from './storage';
 import { structuralBuilders } from './structural';
 import { tableBuilders } from './tables';
@@ -28,6 +31,9 @@ const BUILDERS: Record<string, Builder> = {
   ...outdoorBuilders,
   ...decorBuilders,
   ...structuralBuilders,
+  ...industryBuilders,
+  ...sportBuilders,
+  ...placeBuilders,
 };
 
 export const hasBuilder = (id: string): boolean => id in BUILDERS;

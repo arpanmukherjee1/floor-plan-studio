@@ -36,6 +36,7 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 | `render3d/edit/` | Selecting, moving and re-finishing in 3D | `EditLayer.tsx`, `finishes.ts` (what takes a material) |
 | `render3d/cameras/` | Orbit, first-person, camera bridge | `cameraBridge.tsx` |
 | `site/` | Outdoors: ground, zones, planting, fences, facade trim, roof (2D, 3D and panel). Plant species: `planting/plants.ts` | `Site3D.tsx`, `SiteLayer2D.tsx`, `SitePanel.tsx` |
+| `structures/` | Buildings and sports grounds from templates, structural members, painted markings (2D, 3D, dialog, assistant tools) | `templates/`, `place.ts`, `Structure3D.tsx`, `StructureLayer2D.tsx` |
 | `objects/` | Object Studio: modeller for custom furniture (map in `objects/README.md`) | `ObjectStudio.tsx`, `buildPart.ts` |
 | `scan/` | Phone scan capture, import, mesh -> plan | `ScanStudio.tsx`, `scanToPlan.ts` |
 | `components/` | App chrome and panels | `shell/`, `panels/RightPanel.tsx`, `materials/`, `styles/`, `ui/` |
@@ -76,7 +77,17 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 - **Moving walls** goes through `geometry/moveWalls.ts`, so joined walls follow and doors, windows and paint stay in place.
 - **Things on furniture** (`ridersOf` in `catalog/placement.ts`) come along when it moves: use `moveItems` from `itemActions.ts`.
 - **Doors.** The 2D arc and the 3D leaf share one rule: hinges at the wall-start side, opening to `left`; `flipHinge` / `flipFacing`
-  mirror it. Outside doors are drawn shut on the wall's centre line, inside doors ajar. An unset `style` picks one from the size (`geometry/openings.ts`).
+  mirror it. For `roller` and `sectional` doors `flipFacing` means raised. Outside doors are drawn shut on the wall's centre line, inside doors ajar. An unset `style` picks one from the size (`geometry/openings.ts`).
+- **Structures.** A template (`structures/templates/`) is pure: parameters in, a `Layout` out, put together from `structures/blocks/` (frame
+  grid, hall, stands, racking, parking, sports markings). `place.ts` gives it ids and writes it to a project. Walls, rooms, items
+  and zones it makes are ordinary ones. Templates never import three.js or a store.
+- **Members and markings** are drawn merged: one mesh per material or colour. Such a mesh has `userData.refAt(faceIndex)` instead of `ref`, so
+  picking still finds the single column. Footings are only drawn on the plan. Paint lies a few millimetres above whatever
+  `surfaceUnder` finds and uses `decalMaterial`, so it never flickers.
+- **Room height.** `geometry/roomHeight.ts`: a room is as high as its walls, so an office box in a 10 m hall has a 3 m ceiling. A room with the
+  ceiling `OPEN_CEILING_ID` has none: the roof's underside shows, lined with the walls' inside finish.
+- **Size of the site.** `structures/extent.ts` measures the project. Camera range, orbit distance, walking pace, shadow box, haze and
+  background (`site/scale.ts`) all follow it; up to 70 m everything is as it was for houses.
 - **Wood grain** follows U in every wood material, so builders only choose the grain axis.
 - **Scene readiness.** `cameraBridge.ready` turns true when textures, models and light probes are done. Snapshots wait for it.
 - **Viewpoints** are part of the project (`Project.viewpoints`), so they travel with the file.
@@ -124,6 +135,12 @@ Build forms from `components/ui`. The open side-panel tab lives in `components/p
 - **a plan symbol**: add a drawing and a rule in `render2d/symbols/itemSymbol.ts`; it also serves as the catalog fallback picture.
 - **a property**: edit the entity's file in `components/panels/properties/`.
 - **something you can do to an item**: add it to `components/panels/itemActions.ts`, then bind it in `useKeyboardShortcuts.ts` or `SelectionBar.tsx`.
+
+**A ready-made structure**
+1. Add a `Template` to a file in `structures/templates/` and to the list in its `index.ts`; the dialog and the assistant take it from there.
+   `templates.test.ts` runs over all of them.
+2. Look at it: `node scripts/template-project.mjs my-id` writes `shots/templates/my-id.json`; pass that to `snap.mjs --project`, with `--roof`.
+3. Save its picture as `public/assets/templates/<id>.webp` (400 × 250).
 
 **A furniture item**
 1. From a scan: put the glTF under `public/assets/models/<name>/` and add a `scanned(...)` line to the matching `catalog/defs/*.ts`.

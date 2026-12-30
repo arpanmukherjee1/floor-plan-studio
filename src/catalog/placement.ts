@@ -1,4 +1,5 @@
 import { NOMINAL_CEILING, surfaceHeightAt } from '../objects/bounds';
+import { ceilingAt } from '../geometry/roomHeight';
 import type { CustomObject, Floor, PlacedItem, Transform } from '../types/model';
 import type { CatalogDef } from './defs/types';
 import { itemDims } from './dims';
@@ -16,10 +17,10 @@ const customOf = (item: PlacedItem, objects: readonly CustomObject[]): CustomObj
  * height on the wall, under this room's ceiling, or, for small things, on top of the furniture they were
  * dropped on. Any other y is added to that, except for small things, where it is the height itself.
  */
-export function itemElevation(item: PlacedItem, floor: Pick<Floor, 'elevation' | 'height' | 'items'>, customObjects: readonly CustomObject[]): number {
+export function itemElevation(item: PlacedItem, floor: Pick<Floor, 'elevation' | 'height' | 'items'> & Partial<Pick<Floor, 'walls' | 'rooms'>>, customObjects: readonly CustomObject[]): number {
   const mount = (defOf(item) ?? customOf(item, customObjects))?.mount;
   const y = item.transform.position.y;
-  if (mount === 'ceiling') return floor.elevation + y + floor.height - NOMINAL_CEILING;
+  if (mount === 'ceiling') return floor.elevation + y + ceilingAt(floor, { x: item.transform.position.x, y: item.transform.position.z }) - NOMINAL_CEILING;
   if (mount === 'surface' && y === 0) return floor.elevation + surfaceUnder(item, floor.items, customObjects);
   return floor.elevation + y;
 }

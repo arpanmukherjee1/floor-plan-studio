@@ -23,8 +23,8 @@ export const roomUniforms = {
   fpRoomRect: { value: new Vector4(1e6, 1e6, 1, 1) },
   /** Room id of every probe column. */
   fpProbeRooms: { value: blank() as Texture },
-  /** World heights between which a spot over a room counts as indoors. */
-  fpIndoorY: { value: new Vector4(0, 0, 0, 0) },
+  /** World heights between which a spot over a room counts as indoors; above z, only if it doesn't face up (that is a roof). */
+  fpIndoorY: { value: new Vector4(0, 0, 1e6, 0) },
   fpReflection: { value: null as CubeTexture | null },
   fpReflectionPos: { value: new Vector3() },
   fpReflectionMin: { value: new Vector3() },
@@ -46,7 +46,8 @@ uniform vec3 fpReflectionMax;
 uniform vec3 fpReflectionInfo;
 
 // x: room id (0 = outdoors), y: openness to other rooms
-vec2 fpRoomAt( vec3 p ) {
+vec2 fpRoomAt( vec3 p, vec3 n ) {
+	if ( p.y > fpIndoorY.z && n.y > 0.3 ) return vec2( 0.0 );
 	vec2 uv = ( p.xz - fpRoomRect.xy ) * fpRoomRect.zw;
 	if ( p.y < fpIndoorY.x || p.y > fpIndoorY.y || any( lessThan( uv, vec2( 0.0 ) ) ) || any( greaterThan( uv, vec2( 1.0 ) ) ) ) return vec2( 0.0 );
 	vec2 size = vec2( textureSize( fpRoomMap, 0 ) );
@@ -129,7 +130,7 @@ const DIFFUSE = /* glsl */ `
 		vec3 fpPos = ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
 		vec3 fpNormal = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix );
 		// Far enough ahead that the outside of a front door, hung deep in its wall, counts as outdoors.
-		vec2 fpRoom = fpRoomAt( fpPos + fpNormal * 0.13 );
+		vec2 fpRoom = fpRoomAt( fpPos + fpNormal * 0.13, fpNormal );
 		FpProbe fpProbe;
 		if ( fpRoom.x > 0.0 ) {
 			fpProbe = fpReadProbe( fpProbeUvw( fpPos, fpNormal, fpRoom ) );

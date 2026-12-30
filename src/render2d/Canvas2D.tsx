@@ -18,6 +18,7 @@ import { addDraftPoint, finishDraft } from '../site/siteTools';
 import { ScanLayer2D } from '../scan/ScanLayer2D';
 import { ServicesLayer2D } from '../services/ServicesLayer2D';
 import { StructureLayer2D } from '../structures/StructureLayer2D';
+import { projectExtent } from '../structures/extent';
 import { useTemplateDialog } from '../structures/TemplateDialog';
 import { usePlanImport } from '../planImport/PlanImport';
 import { GridLayer } from './layers/GridLayer';
@@ -91,7 +92,7 @@ export function Canvas2D() {
   const walls = useProjectStore((s) => getFloor(s.doc, activeFloorId)?.walls ?? EMPTY);
   const floorEmpty = useProjectStore((s) => {
     const f = getFloor(s.doc, activeFloorId);
-    if (s.doc.site.zones.length || s.doc.site.fences.length) return false;
+    if (s.doc.site.zones.length || s.doc.site.fences.length || s.doc.site.markings?.length || f?.structure?.length) return false;
     return !f || (f.walls.length === 0 && f.items.length === 0 && f.notes.length === 0);
   });
   const selection = useSelectionStore((s) => s.selection);
@@ -116,12 +117,17 @@ export function Canvas2D() {
 
   const fit = useCallback(() => {
     if (size.w <= 0 || size.h <= 0) return;
-    const f = getFloor(useProjectStore.getState().doc, useViewStore.getState().activeFloorId);
+    const { doc } = useProjectStore.getState();
+    const f = getFloor(doc, useViewStore.getState().activeFloorId);
     const pts: Vec2[] = [];
     if (f) {
       for (const w of f.walls) pts.push(w.start, w.end);
       for (const it of f.items) pts.push({ x: it.transform.position.x, y: it.transform.position.z });
       for (const n of f.notes) pts.push(n.position);
+    }
+    if (f && (f.structure?.length || doc.site.markings?.length || !pts.length)) {
+      const e = projectExtent([f], doc.site, 'all');
+      if (e) pts.push({ x: e.minX, y: e.minY }, { x: e.maxX, y: e.maxY });
     }
     if (pts.length === 0) return setView2D({ panX: size.w / 2, panY: size.h / 2, zoom: DEFAULT_ZOOM });
     const [xs, ys] = [pts.map((p) => p.x), pts.map((p) => p.y)];
@@ -316,8 +322,9 @@ export function Canvas2D() {
       const f = getFloor(useProjectStore.getState().doc, activeFloorId);
       const furniture = (f?.items ?? []).filter((it) => inRect({ x: it.transform.position.x, y: it.transform.position.z }, r)).map((it) => ({ type: 'item' as const, id: it.id }));
       const hits = walls.filter((wl) => inRect(wl.start, r) && inRect(wl.end, r)).map((wl) => ({ type: 'wall' as const, id: wl.id }));
+      const members = (f?.structure ?? []).filter((m) => inRect({ x: m.from.x, y: m.from.z }, r) && inRect({ x: m.to.x, y: m.to.z }, r)).map((m) => ({ type: 'member' as const, id: m.id }));
       // after the click on the room underneath, which ends this same gesture
-      setTimeout(() => useSelectionStore.getState().select([...furniture, ...hits]));
+      setTimeout(() => useSelectionStore.getState().select([...furniture, ...hits, ...members]));
     }
     setMarquee(null);
   };
