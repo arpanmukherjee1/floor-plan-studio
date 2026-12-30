@@ -13,6 +13,14 @@ test('empty state offers the sample project', async ({ page }) => {
   expect((await getState(page)).items).toBeGreaterThan(60);
   await expect.poll(async () => (await getState(page)).rooms).toBe(4); // auto-detected
   await expect(page.getByTestId('empty-state')).toHaveCount(0);
+
+  // wiring and drains come planned, hidden until asked for
+  await page.getByTestId('tab-services').click();
+  await expect(page.getByTestId('circuit-list')).toBeVisible();
+  await expect(page.getByTestId('system-drainage')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('systems-all').click();
+  await expect(page.getByTestId('system-power')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('system-drainage')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('keyboard shortcuts: tool switching and undo', async ({ page }) => {

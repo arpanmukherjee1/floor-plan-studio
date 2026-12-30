@@ -2,6 +2,7 @@ import { BUILTIN_MATERIALS, DEFAULT_CEILING_MATERIAL_ID, DEFAULT_FLOOR_MATERIAL_
 import { detectRooms } from '../geometry/rooms';
 import { defaultSettings, defaultSite } from '../lib/factory';
 import { newId } from '../lib/id';
+import { planServices } from '../services/generate';
 import { buildPreset } from '../site/presets';
 import { SCHEMA_VERSION, type Building, type Floor, type Id, type Opening, type PlacedItem, type Project, type Wall } from '../types/model';
 
@@ -220,7 +221,7 @@ function garden(): PlacedItem[] {
   ];
 }
 
-/** A ready-made house with garden, used by the empty state and by `snap.mjs --project home`. */
+/** A ready-made house with garden, its wiring, water and drains planned, used by the empty state and by `snap.mjs --project home`. */
 export function createShowHome(): Project {
   const now = new Date().toISOString();
   const floor: Floor = {
@@ -236,7 +237,7 @@ export function createShowHome(): Project {
   };
   const building: Building = { id: newId(), floors: [floor] };
   const outdoors = buildPreset('modern', building);
-  return {
+  const project: Project = {
     schemaVersion: SCHEMA_VERSION,
     id: newId(),
     name: 'Garden House',
@@ -255,4 +256,7 @@ export function createShowHome(): Project {
     },
     settings: defaultSettings(),
   };
+  // last: drains and rainwater need the garden, sockets the furniture
+  const services = planServices(project);
+  return { ...project, building: { ...building, floors: building.floors.map((f) => ({ ...f, services: services.get(f.id) })) } };
 }

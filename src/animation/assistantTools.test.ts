@@ -76,6 +76,8 @@ describe('make_film', () => {
   });
   it('makes ready-made ones and says what is missing', () => {
     expect(run('make_film', { ready_made: 'building', name: 'Our house' }).name).toBe('Our house');
+    expect(run('make_film', { ready_made: 'services' }).name).toBeTruthy();
+    state().setServices(state().doc.building.floors[0].id, undefined);
     expect(() => run('make_film', { ready_made: 'services' })).toThrow(/wiring/);
     expect(() => run('make_film', { shots: [{ subject: 'Ballroom' }] })).toThrow(/Bathroom/);
     expect(() => run('make_film', { shots: [{ subject: 'overall', systems: ['gas'] }] })).toThrow(/no gas/);

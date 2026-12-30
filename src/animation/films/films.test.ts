@@ -72,7 +72,7 @@ describe('plan', () => {
 describe('construction', () => {
   const stages = buildStages(doc);
   it('has only stages the project has, end to end', () => {
-    expect(stages.map((s) => s.key)).toEqual(['footings', 'slab', 'walls', 'openings', 'roof', 'furniture', 'garden']);
+    expect(stages.map((s) => s.key)).toEqual(['footings', 'slab', 'walls', 'openings', 'roof', 'services', 'furniture', 'garden']);
     expect(stages[0].from).toBe(0);
     expect(stages.at(-1)!.to).toBeCloseTo(1);
     stages.slice(1).forEach((s, i) => expect(s.from).toBe(stages[i].to));
@@ -115,7 +115,9 @@ describe('ready-made films', () => {
     shots.slice(1).forEach((s, i) => expect(s.build![0]).toBe(shots[i].build![1]));
   });
   it('says what is missing', () => {
-    expect(missingFor('services', doc)).toMatch(/wiring/);
+    const bare = { ...doc, building: { ...doc.building, floors: [{ ...floor, services: undefined }] } };
+    expect(missingFor('services', bare)).toMatch(/wiring/);
+    expect(missingFor('services', doc)).toBeNull();
     const wired = { ...doc, building: { ...doc.building, floors: [{ ...floor, services: { circuits: [], runs: [], points: [{ id: 'p', system: 'power' as const, kind: 'socket', position: { x: 1, y: 0.3, z: 1 }, rotationY: 0 }] } }] } };
     expect(missingFor('services', wired)).toBeNull();
     const film = readyMade('services', wired);

@@ -46,6 +46,19 @@ function warehouse(): Project {
   return p;
 }
 
+describe('show home', () => {
+  it('comes with its wiring and drains planned', () => {
+    const p = createShowHome();
+    const { points, runs, circuits } = p.building.floors[0].services!;
+    for (const system of ['power', 'lighting', 'drainage'] as const) {
+      expect(points.some((x) => x.system === system)).toBe(true);
+      expect(runs.some((r) => r.system === system)).toBe(true);
+    }
+    expect(circuits.length).toBeGreaterThan(3);
+    expect(checkServices(p).filter((w) => w.level === 'error')).toEqual([]);
+  });
+});
+
 const cases: [string, () => Project][] = [['flat', createSampleProject], ['house', createShowHome], ['two storeys', twoStoreys], ['warehouse', warehouse]];
 
 describe.each(cases)('planServices: %s', (_, make) => {
