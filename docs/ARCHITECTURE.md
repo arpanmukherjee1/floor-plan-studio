@@ -38,6 +38,8 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 | `site/` | Outdoors: ground, zones, planting, fences, facade trim, roof (2D, 3D and panel). Plant species: `planting/plants.ts` | `Site3D.tsx`, `SiteLayer2D.tsx`, `SitePanel.tsx` |
 | `objects/` | Object Studio: modeller for custom furniture (map in `objects/README.md`) | `ObjectStudio.tsx`, `buildPart.ts` |
 | `scan/` | Phone scan capture, import, mesh -> plan | `ScanStudio.tsx`, `scanToPlan.ts` |
+| `services/` | Wiring, water, drains, air, heating: rules per country, planner, 2D/3D view, panel, assistant tools | `generate/index.ts` (`planServices`), `codes.ts`, `kinds.ts`, `edit.ts`, `report.ts`, `ServicesPanel.tsx` |
+| `construction/` | Structure proposal and the construction drawing set (PDF) | `drawingSet.ts` (menu entry), `buildSet.ts` (sheet list), `sheets/`, `kit/`, `structure.ts`, `quantities.ts` |
 | `components/` | App chrome and panels | `shell/`, `panels/RightPanel.tsx`, `materials/`, `styles/`, `ui/` |
 | `export/` | JSON, PDF, GLB | |
 | `testbridge/` | `window.__floorplan` used by e2e and snapshots | `handlers.ts` |
@@ -98,6 +100,19 @@ walk first runs `capture/relocate.ts`, which finds the phone in the saved surfac
 sides. Until then nothing is added to the scan (`recorder.finding`).
 
 `testing/` has simulated walks; `accuracy.test.ts` states the errors we accept, in metres.
+
+## Services and construction drawings (`services`, `construction`)
+
+- `planServices(project)` is pure and deterministic. It plans all storeys together, since stacks, risers and the board serve
+  all of them. Points without `auto` were placed or moved by hand and survive planning again; circuits and runs are derived anew.
+- Heights, cable, pipe and air figures live in `services/codes.ts`, one record per building code. A kind of point (symbol,
+  usual height, on a wall or not) is one entry in `services/kinds.ts`; its 3D body is in `BODIES` in `Services3D.tsx`.
+- Hand edits go through `services/edit.ts` (`editServices`): snap, join a circuit, route again, one undo step.
+- `Services3D` is an unlit x-ray made of helpers, so photo mode, exports, picking and the light bake skip it.
+- Drawings: `buildSet.ts` collects sheets from `sheets/*`; each draws in paper millimetres through `kit/pen.ts` at a
+  standard scale. Labels go through `Labels` in `kit/paper.ts`, which keeps them apart. jsPDF loads only on export.
+- Without `Floor.structure` the drawings contain a proposal from `structure.ts`; it is saved only from the Services panel.
+- To add a sheet: return it from a file in `sheets/`, add it in `buildSet.ts`, then look at the rendered page.
 
 ## Editing in 3D (`render3d/edit`)
 
