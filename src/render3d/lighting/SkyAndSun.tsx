@@ -39,14 +39,17 @@ function useSky(site: Site, sun: SunState) {
           current.current = sky;
           lightingState.outdoors = { exposure: outdoorExposure(sun), balance: [1, 1, 1] };
           lightingState.skyReady = lightingState.dirty = true;
+          lightingState.skyPending = false;
         })
         .catch((e: unknown) => {
           console.warn('[sky]', e);
           if (live) scene.background = new Color('#a9c4dc');
           lightingState.skyReady = true;
+          lightingState.skyPending = false;
         });
-    // dragging the time slider: rebuild when it rests for a moment
-    const timer = setTimeout(apply, current.current ? 120 : 0);
+    lightingState.skyPending = true;
+    // dragging the time slider: rebuild when it rests for a moment. A film never rests, and asks one sky at a time.
+    const timer = setTimeout(apply, current.current && !lightingState.filming ? 120 : 0);
     return () => {
       live = false;
       clearTimeout(timer);
@@ -149,7 +152,7 @@ function RoofBlocker({ floor }: { floor: Floor }) {
       rotation={[-Math.PI / 2, 0, 0]}
       position={[0, floor.elevation + floor.height + 0.01, 0]}
       castShadow
-      userData={{ helper: true }}
+      userData={{ helper: true, stage: 'roof' }}
       raycast={() => null}
     >
       <extrudeGeometry args={[shapes, { depth: 0.05, bevelEnabled: false }]} />

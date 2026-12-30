@@ -37,9 +37,9 @@ export function buildRoom(room: Room, floor: ShellFloor, opts: ShellOptions): Sh
     bin.add(room.ceilingMaterialId, flatPolygon(pts, floor.height - CEILING_GAP, -1, uv, up), undefined, { surface: 'ceiling' });
     // Unseen, facing down inside the slab. Shadow maps draw back faces, and the ceiling alone is too close to
     // the wall tops: sunlight would leak in along the cornice.
-    bin.add(TRIM.stone, flatPolygon(pts, floor.height + TOP_SLAB - 0.01, -1, undefined, up));
-    for (const hole of up) bin.add(TRIM.paint, slabEdge(hole, floor.height - CEILING_GAP, floor.height + TOP_SLAB - 0.01, true));
-    if (opts.topSlab) bin.add(TRIM.stone, flatPolygon(pts, floor.height + TOP_SLAB - 0.002, 1, undefined, up));
+    bin.add(TRIM.stone, flatPolygon(pts, floor.height + TOP_SLAB - 0.01, -1, undefined, up), undefined, { surface: 'ceiling' });
+    for (const hole of up) bin.add(TRIM.paint, slabEdge(hole, floor.height - CEILING_GAP, floor.height + TOP_SLAB - 0.01, true), undefined, { surface: 'ceiling' });
+    if (opts.topSlab) bin.add(TRIM.stone, flatPolygon(pts, floor.height + TOP_SLAB - 0.002, 1, undefined, up), undefined, { surface: 'ceiling' });
   }
   return { ref: { type: 'room', id: room.id }, position: [0, 0, 0], rotationY: 0, parts: bin.parts() };
 }

@@ -13,12 +13,22 @@ export interface ShellPart {
   castShadow: boolean;
 }
 
+/** A door leaf that can move. Its parts are drawn at rest: front doors shut, inside doors ajar. */
+export interface ShellLeaf {
+  parts: ShellPart[];
+  /** To the other state: turning about a vertical line at x, z of the node, or sliding along x. */
+  move: { kind: 'turn'; x: number; z: number; angle: number } | { kind: 'slide'; by: number };
+  /** Rests shut, so it opens for people. */
+  shut: boolean;
+}
+
 /** One pickable thing. Coordinates are floor-local: y = 0 is the finished floor. */
 export interface ShellNode {
   ref: EntityRef;
   position: [number, number, number];
   rotationY: number;
   parts: ShellPart[];
+  leaves?: ShellLeaf[];
 }
 
 export interface ShellOptions {

@@ -74,11 +74,20 @@ export function Site3D({ site, building, floors, materials, quality, showRoof }:
       <Zones3D zones={site.zones} materials={materials} quality={quality} night={night} />
       <group userData={{ skipBake: true }}>
         <Fences3D fences={site.fences} materials={materials} quality={quality} />
-        <Facade3D site={site} building={building} materials={materials} quality={quality} />
+        <group userData={{ stage: 'openings', storey: building.floors.findLastIndex((f) => f.openings.length > 0) }}>
+          <Facade3D site={site} building={building} materials={materials} quality={quality} />
+        </group>
       </group>
-      <Plinth3D building={building} quality={quality} />
-      {floors.length > 1 && <FloorBands3D building={building} upTo={floors.length} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
-      {showRoof && topVisible && <Roof3D site={site} building={building} materials={materials} quality={quality} />}
+      {/* `stage`: when it arrives in a film of the construction (animation/films/StageScene.ts) */}
+      <group userData={{ stage: 'footings' }}>
+        <Plinth3D building={building} quality={quality} />
+      </group>
+      <group userData={{ stage: 'walls', storey: floors.length - 1 }}>
+        {floors.length > 1 && <FloorBands3D building={building} upTo={floors.length} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
+      </group>
+      <group userData={{ stage: 'roof' }}>
+        {showRoof && topVisible && <Roof3D site={site} building={building} materials={materials} quality={quality} />}
+      </group>
     </group>
   );
 }

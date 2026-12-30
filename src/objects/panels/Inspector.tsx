@@ -7,6 +7,7 @@ import { useStudioStore } from '../state/studioStore';
 import { useProjectStore } from '../../state/projectStore';
 import { CageTools } from './CageTools';
 import { NumberField, Section, SelectField, Slider, TextButton, useLengthUnit } from './controls';
+import { MovementSection } from './MovementSection';
 import { AxisHeads, GroupName, LightSection, PaddingControls, TexturePlacement } from './PartSections';
 
 const DEG = 180 / Math.PI;
@@ -48,6 +49,7 @@ export function Inspector({ object }: { object: CustomObject }) {
           <LightSection parts={parts} />
         </>
       )}
+      {scope !== 'cage' && <MovementSection object={object} />}
     </aside>
   );
 }

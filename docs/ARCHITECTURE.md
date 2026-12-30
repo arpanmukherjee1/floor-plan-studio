@@ -38,6 +38,7 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 | `render3d/cameras/` | Orbit, first-person, camera bridge | `cameraBridge.tsx` |
 | `site/` | Outdoors: ground, zones, planting, fences, facade trim, roof (2D, 3D and panel). Plant species: `planting/plants.ts` | `Site3D.tsx`, `SiteLayer2D.tsx`, `SitePanel.tsx` |
 | `objects/` | Object Studio: modeller for custom furniture (map in `objects/README.md`) | `ObjectStudio.tsx`, `buildPart.ts` |
+| `animation/` | Moving objects and films (three.js only in `FilmRunner`, `StageScene`, the movers) | `AnimationDriver.tsx`, `FilmBar.tsx`, `assistantTools.ts` |
 | `scan/` | Phone scan capture, import, mesh -> plan | `ScanStudio.tsx`, `scanToPlan.ts` |
 | `assistant/` | Claude in the app: panel, voice, conversation loop, and `tools/`, everything Claude can do | `AssistantDock.tsx`, `conversation.ts`, `tools/index.ts` |
 | `connector/` | The same tools for Claude's own apps: browser side of the relay, Allow page | `connector.ts`, `AllowPage.tsx`, `protocol.ts` |
@@ -93,6 +94,24 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
   `userData.helper = true` and it skips them. `photoScene.ts` makes the tracer's copy (only plants in view, leaves that let
   light through), `lightSampling.ts` aims at windows and lamps, `grainFilter.ts` removes the grain. Leaf materials carry
   `userData.translucent`; meshes that swap geometry with distance carry `userData.lod`, so that is not taken for an edit.
+
+## Animation (`animation`)
+
+Everything that moves is data in the project (`CustomObject.animation`, `Project.films`), never generated code.
+
+- **Frame order.** `AnimationDriver` runs before `FrameLoop` draws: first the film sets camera, hour and stage, then every mover
+  (`objects/movers.ts`) advances. Nothing goes through React per frame. Video capture reads the canvas after the draw.
+- **Objects.** `objects/timing.ts` and `pose.ts` are the maths; `ObjectMover` applies them to the parts already built. Its root carries
+  `userData.animated`, so `sceneSignature` reads it at rest and a turning fan does not restart the light bake. Doors are movers too:
+  `buildShell` keeps leaves apart from their frames in `ShellNode.leaves` (`MovingLeaf.tsx`).
+- **Films.** `films/readyMade.ts` makes films from the project with the shots in `films/shots.ts`; `path.ts` turns a shot and a time into a
+  camera, `plan.ts` finds ways through doors and clear of furniture. A film never edits the project: hour and garden pass through
+  `useFilmSite`, and `StageScene` moves and hides what is on screen and puts it back.
+- **Building up.** `films/stages.ts` gives the order. Objects are recognised by `userData.ref` or `userData.stage`: tag new outdoor or roof parts.
+- **Light during a film.** `lightingState.hold` keeps the bake while the sun or the stage changes; `roomUniforms.fpIndoorLevel` dims it with the sky.
+- **Video.** `films/video/` encodes with WebCodecs at a steady 30 frames a second (MP4, else WebM) and falls back to `MediaRecorder`.
+
+Look at one with `node scripts/film-sheet.mjs --film building --out shots/x.png`, or at moving things with `--live 2`.
 
 ## Scan to plan (`scan`)
 

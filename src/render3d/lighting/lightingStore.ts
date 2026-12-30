@@ -32,6 +32,14 @@ export const lightingState = {
   /** Jump to the target instead of easing (after a camera cut). */
   snapExposure: true,
   skyReady: false,
+  /** A sky for the current hour is being made. */
+  skyPending: false,
+  /** A film is playing. */
+  filming: false,
+  /** Keep the light bake as it is, whatever changes: a film shows the building half built, or lets the sun run. */
+  hold: false,
+  /** Draw at this many pixels high at the best moving quality, for saving a film. */
+  outputHeight: null as number | null,
   /** Shaders are compiled for the final set of lights. Nothing is drawn before, to compile each only once. */
   compiled: false,
   /** The view is worth looking at: materials are in and at least direct light is baked. */

@@ -11,6 +11,7 @@ import { Site3D } from '../site/Site3D';
 import { ScanUnderlay3D } from '../scan/ScanUnderlay3D';
 import { AnimationDriver } from '../animation/AnimationDriver';
 import { FilmBar } from '../animation/FilmBar';
+import { useFilmSite } from '../animation/films/useFilmSite';
 import { Services3D } from '../services/Services3D';
 import { Structure3D } from '../structures/Structure3D';
 import { CameraBridge } from './cameras/cameraBridge';
@@ -34,7 +35,8 @@ installRoomShader();
 export function Scene3D() {
   const { quality, cameraMode, showAllFloors, showRoof } = useViewStore((s) => s.threeD);
   const activeFloorId = useViewStore((s) => s.activeFloorId);
-  const { building, materials, site } = useProjectStore((s) => s.doc);
+  const { building, materials, site: ownSite } = useProjectStore((s) => s.doc);
+  const site = useFilmSite(ownSite);
   const tool = useSelectionStore((s) => s.tool);
 
   const activeFloor = building.floors.find((f) => f.id === activeFloorId) ?? building.floors[0];
@@ -79,7 +81,9 @@ export function Scene3D() {
             </group>
           ))}
           <Structure3D />
-          <Services3D />
+          <group userData={{ stage: 'services' }}>
+            <Services3D />
+          </group>
         </EditLayer>
         <AnimationDriver />
         {tool === 'note' && activeFloor && <NoteCatcher floorId={activeFloor.id} y={elevation + 0.03} />}
