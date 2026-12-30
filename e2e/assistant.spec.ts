@@ -38,7 +38,7 @@ async function fakeClaude(page: Page, answers: Block[][]) {
 
 async function connect(page: Page) {
   await page.getByTestId('assistant-toggle').click();
-  await page.getByTestId('connect-key').click();
+  await expect(page.getByTestId('key-input')).toBeVisible(); // chatting here comes first
   await page.getByTestId('key-input').fill('sk-ant-test-000000000000000000000000');
   await page.getByTestId('key-save').click();
 }

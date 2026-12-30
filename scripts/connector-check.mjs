@@ -86,6 +86,7 @@ async function inside() {
   check('the permission renews', !!renewed.access_token && renewed.refresh_token !== tokens.refresh_token, renewed);
 
   await app.getByTestId('assistant-toggle').click();
+  await app.getByTestId('connect-plan').click();
   await app.getByTestId('connector-revoke').click();
   await app.getByTestId('connector-url').waitFor();
   check('Disconnect ends it at once', (await rpc('tools/list')).status === 401);

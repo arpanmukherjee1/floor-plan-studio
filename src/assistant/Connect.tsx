@@ -6,15 +6,14 @@ import { MODELS, useConnection, type ModelId } from './connection';
 
 const link = 'inline-flex items-center gap-1 text-accent-ink underline underline-offset-2';
 
-/** The two ways to use Claude here: from Claude's own app on any plan, or in this panel with an API key. */
+/** The two ways to use Claude here: in this panel with an API key, or from Claude's own app on any plan. Both can be on at once. */
 export function Connect() {
-  const hasKey = useConnection((s) => !!s.key);
-  const [way, setWay] = useState<'plan' | 'key'>(hasKey ? 'key' : 'plan');
+  const [way, setWay] = useState<'plan' | 'key'>('key');
   return (
     <div className="fp-scroll min-h-0 flex-1 overflow-y-auto p-3" data-testid="assistant-connect">
       <Segmented className="flex w-full" value={way} onChange={setWay} options={[
-        { value: 'plan', label: 'My Claude plan', testid: 'connect-plan' },
-        { value: 'key', label: 'API key', testid: 'connect-key' },
+        { value: 'key', label: 'Chat here', testid: 'connect-key' },
+        { value: 'plan', label: 'Claude app', testid: 'connect-plan' },
       ]} />
       {way === 'plan' ? <Plan /> : <ApiKey />}
     </div>
@@ -64,7 +63,7 @@ function ApiKey() {
   const fits = /^sk-ant-\S{20,}$/.test(draft.trim());
   return (
     <div className="mt-3 space-y-3">
-      <p>Talk to Claude right here, by voice or text. Costs a few cents to a few dollars per request, paid from your API credit.</p>
+      <p>Chat with Claude right here, by typing or talking. {key ? 'Each request costs a few cents to a few dollars, paid from your API credit.' : 'Set it up once:'}</p>
       {key ? (
         <div className="flex items-center justify-between rounded-lg border border-line px-3 py-2">
           <span>Key ending in {key.slice(-4)}</span>
@@ -72,13 +71,18 @@ function ApiKey() {
         </div>
       ) : (
         <form className="space-y-2" onSubmit={(e) => (e.preventDefault(), fits && setKey(draft.trim(), remember))}>
-          <p className="text-muted">
-            Create one in the <a className={link} href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude Console <ExternalLink size={13} /></a>. A Max plan includes monthly API credit: claim it in Claude under Settings, Billing.
-          </p>
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>
+              On a Max, Ultra or Team plan, claim your monthly API credit ($100 on Max): in <a className={link} href="https://claude.ai/settings/billing" target="_blank" rel="noreferrer">Claude’s billing settings <ExternalLink size={13} /></a>, under API credits.
+              <span className="block text-xs text-muted">On other plans, buy credit in the Claude Console.</span>
+            </li>
+            <li>In the same organization, <a className={link} href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noreferrer">create an API key <ExternalLink size={13} /></a>.</li>
+            <li>Paste it here:</li>
+          </ol>
           <input type="password" autoComplete="off" data-testid="key-input" aria-label="API key" placeholder="sk-ant-…" value={draft} onChange={(e) => setDraft(e.target.value)} className="h-9 w-full rounded-md bg-field px-2 outline-none focus:ring-1 focus:ring-accent" />
           <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember on this device</label>
-          <Button type="submit" variant="primary" className="w-full" disabled={!fits} data-testid="key-save">Connect</Button>
-          <p className="text-xs text-muted">The key stays in this browser and is sent to Anthropic only. Do not save it on a shared computer.</p>
+          <Button type="submit" variant="primary" className="w-full" disabled={!fits} data-testid="key-save">Start chatting</Button>
+          <p className="text-xs text-muted">Requests cost a few cents to a few dollars each. The key stays in this browser and is sent to Anthropic only. Do not save it on a shared computer.</p>
         </form>
       )}
       <fieldset className="space-y-1">

@@ -36,7 +36,8 @@ Choose **Open sample home** to see a furnished house.
 
 - **With a Claude plan** (Pro, Max and others): in Claude, open Customize, Connectors, Add custom connector, and paste `https://<your site>/mcp`.
   Press Connect, then Allow. Claude then works on the project open in that browser, while its tab is open. Works on the published site only.
-- **With an API key**: press Ask Claude in the app and paste a key from the Claude Console. It is kept in your browser and sent to Anthropic only.
+- **Chat in the app**: press Ask Claude and paste an API key from the Claude Console. Max, Ultra and Team plans include monthly API credit for
+  this, claimed in Claude under Settings, Billing. It is kept in your browser and sent to Anthropic only.
 
 Nothing is sent to Claude unless you use one of these. Voice input uses the browser's own speech service.
 
