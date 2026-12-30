@@ -82,6 +82,11 @@ async function inside() {
   const seen = await tool('show_view', { view: '3d' });
   check('it gets a picture of the 3D view', seen?.content.some((c) => c.type === 'image' && c.data.length > 8000), seen?.content.map((c) => c.text ?? c.data?.length));
 
+  const film = await tool('make_film', { name: 'Check', shots: [{ subject: 'overall', move: 'still', duration: 0.5 }] });
+  const video = app.waitForEvent('download', { timeout: 120_000 }).then((d) => d.suggestedFilename(), (e) => e.message);
+  const saving = await tool('play_film', { save: true });
+  check('it saves a film as a video', /^check\.(mp4|webm)$/.test(await video), [film?.content, saving?.content, await video]);
+
   const renewed = await (await post('/token', String(new URLSearchParams({ grant_type: 'refresh_token', client_id: client.client_id, refresh_token: tokens.refresh_token })))).json();
   check('the permission renews', !!renewed.access_token && renewed.refresh_token !== tokens.refresh_token, renewed);
 

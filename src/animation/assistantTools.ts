@@ -310,8 +310,9 @@ const makeFilm: AssistantTool = {
 
 const play: AssistantTool = {
   name: 'play_film',
-  description: 'Play a film of the project on screen, in the 3D view. Give its name or id; without one it plays the newest. The person can pause, go full screen and save it as a video. Returns at once with its length.',
-  inputSchema: { type: 'object', properties: { film: { type: 'string' } } },
+  description: 'Play a film of the project on screen, in the 3D view. Give its name or id; without one it plays the newest. The person can pause and go full screen. ' +
+    'With `save` it is written to a video file (MP4) instead, which lands in the downloads of the browser where the app is open; use it when they want the video. Returns at once.',
+  inputSchema: { type: 'object', properties: { film: { type: 'string' }, save: { type: 'boolean', description: 'Save as a video file' } } },
   readOnly: true,
   run: (input) => {
     const { films } = doc();
@@ -319,8 +320,17 @@ const play: AssistantTool = {
     const film = want ? (films.find((f) => f.id === want) ?? films.findLast((f) => f.name.toLowerCase() === want.toLowerCase())) : films.at(-1);
     if (!film) throw new Error(films.length ? `No film "${want}". There are: ${films.map((f) => f.name).join(', ')}.` : 'There are no films yet. Make one with make_film.');
     useFilmStore.getState().set({ chosen: film.id, shotId: null, open: true });
-    playFilm(film);
-    return { playing: film.name, seconds: Math.round(filmLength(film)) };
+    const seconds = Math.round(filmLength(film));
+    if (input.save !== true) {
+      playFilm(film);
+      return { playing: film.name, seconds };
+    }
+    playFilm(film, { save: true });
+    return {
+      saving: film.name, seconds,
+      // browsers draw nothing in a tab that is not on screen
+      tell_the_person: `The video is being made in the Floor Plan Studio tab${globalThis.document?.hidden ? ', which is in the background: they have to bring it to the front, or nothing happens' : ''}. Keep that tab in front until the file appears in the browser's downloads. This takes a few times as long as the film. The file cannot be sent into this chat.`,
+    };
   },
 };
 

@@ -4,7 +4,7 @@ import { useProjectStore } from '../state/projectStore';
 import { useViewStore } from '../state/viewStore';
 import type { CustomPart } from '../types/model';
 import { animationTools } from './assistantTools';
-import { useFilmStore } from './films/filmStore';
+import { useFilmStore, nextStatus } from './films/filmStore';
 
 const part = (id: string, name: string, group?: string): CustomPart => ({
   id, name, group, shape: 'box', size: { x: 1, y: 0.1, z: 0.2 }, position: { x: 0.5, y: 1, z: 0 }, rotation: { x: 0, y: 0, z: 0 },
@@ -93,5 +93,14 @@ describe('play_film', () => {
     useViewStore.getState().setMode('design');
     expect(useFilmStore.getState().status).toBe('idle');
     expect(useViewStore.getState().threeD).toMatchObject({ showRoof: false, editing: true });
+  });
+
+  it('saves instead of playing when asked for the video', () => {
+    run('make_film', { ready_made: 'flythrough' });
+    expect(run('play_film', { save: true })).toMatchObject({ saving: 'Fly-through', tell_the_person: expect.stringContaining('downloads') });
+    expect(nextStatus()).toBe('saving');
+    run('play_film', {});
+    expect(nextStatus()).toBe('playing');
+    useViewStore.getState().setMode('design');
   });
 });
