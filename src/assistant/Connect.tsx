@@ -29,7 +29,7 @@ function Plan() {
     return (
       <div className="mt-3 space-y-3">
         <p>{state === 'on' ? 'Claude is connected to this browser.' : 'Connecting…'} Ask it in the Claude app, for example “In Floor Plan Studio, furnish the living room”. Keep this tab open.</p>
-        <a className={link} href="https://claude.ai/new" target="_blank" rel="noreferrer">Open Claude <ExternalLink size={13} /></a>
+        <a className={link} href="https://claude.ai/new?q=In%20Floor%20Plan%20Studio%2C%20" target="_blank" rel="noreferrer">Open Claude <ExternalLink size={13} /></a>
         {grants.map((g) => (
           <div key={g.id} className="flex items-center justify-between rounded-lg border border-line px-3 py-2">
             <span>{g.host === 'claude.ai' ? 'Claude' : 'Claude Code'}<span className="block text-xs text-muted">since {new Date(g.since).toLocaleDateString()}</span></span>

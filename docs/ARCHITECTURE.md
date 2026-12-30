@@ -38,6 +38,9 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 | `site/` | Outdoors: ground, zones, planting, fences, facade trim, roof (2D, 3D and panel). Plant species: `planting/plants.ts` | `Site3D.tsx`, `SiteLayer2D.tsx`, `SitePanel.tsx` |
 | `objects/` | Object Studio: modeller for custom furniture (map in `objects/README.md`) | `ObjectStudio.tsx`, `buildPart.ts` |
 | `scan/` | Phone scan capture, import, mesh -> plan | `ScanStudio.tsx`, `scanToPlan.ts` |
+| `assistant/` | Claude in the app: panel, voice, conversation loop, and `tools/`, everything Claude can do | `AssistantDock.tsx`, `conversation.ts`, `tools/index.ts` |
+| `connector/` | The same tools for Claude's own apps: browser side of the relay, Allow page | `connector.ts`, `AllowPage.tsx`, `protocol.ts` |
+| `../worker/` | The relay on Cloudflare: OAuth, MCP, socket to the open tab. The only server code | `index.ts`, `relay.ts`, `grants.ts` |
 | `components/` | App chrome and panels | `shell/`, `panels/RightPanel.tsx`, `materials/`, `styles/`, `ui/` |
 | `export/` | JSON, PDF, GLB | |
 | `testbridge/` | `window.__floorplan` used by e2e and snapshots | `handlers.ts` |
@@ -112,6 +115,26 @@ Doors and windows slide on their wall as an `OpeningPreview`; the wall is rebuil
 `planPlacement.ts` decides where furniture lands, with the snapping rules of the 3D view. `dragging.ts` says what can be
 dragged (on touch screens only what is selected). `usePanZoom.ts` has wheel, middle button and touch gestures.
 
+## Claude (`assistant`, `connector`, `worker`)
+
+One list of tools, `assistant/tools/index.ts`, serves both ways in:
+
+| Way in | Who pays | Path |
+| --- | --- | --- |
+| Panel in the app | The user's own API key, kept in their browser | `AssistantPanel` -> `conversation.ts` -> api.anthropic.com |
+| Claude's apps (any plan) | Their Claude subscription | Claude -> `/mcp` (Worker) -> `Relay` (one Durable Object per browser) -> socket -> `connector.ts` in the open tab |
+
+- Third-party sites may not sign people in with their Claude plan; the connector is the supported way to use one. Don't work around that.
+- A tool works on the open project through the normal store actions, checks its input with zod (`defineTool`), returns little, and throws a
+  sentence that says what to do instead. Modules outside add theirs in `<folder>/assistantTools.ts`.
+- `state/historyStep.ts` makes one undo step of a request, however many tools it took. What the user edits meanwhile stays separate.
+- The conversation is only ever added to: Claude's thinking is bound to what came before. A failed request is cut off the end.
+- The system prompt and the tool list are cached by the API. Put nothing in them that changes; the current screen and selection go in `situation()`.
+- The relay stores hashes of tokens and the tool list, never project data. Permissions go only to Claude's own callback address or a program on
+  the same computer (`redirectHost`). The browser proves itself with a secret in localStorage; the relay knows only its hash.
+- `node scripts/connector-check.mjs` (after a build) plays Claude against the real Worker on this computer; `--url` checks a published site.
+- `public/_headers` has a strict Content-Security-Policy. The dev server doesn't send it, so try new kinds of resources in that check or `wrangler dev`.
+
 ## Interface
 
 Colours are tokens in `index.css`: use `bg-panel`, `bg-field`, `border-line`, `text-muted`, `bg-accent` and skip `dark:`.
@@ -119,6 +142,7 @@ Build forms from `components/ui`. The open side-panel tab lives in `components/p
 
 ## How do I add…
 
+- **something Claude can do**: a `defineTool` in `assistant/tools/`, or in your folder's `assistantTools.ts`; append it to the list.
 - **a design style**: append to `components/styles/designStyles.ts`.
 - **a texture**: add `public/assets/textures/<set>/{diff,nor,rough}.jpg`, run `node scripts/make-swatches.mjs`, add an entry in `catalog/materials.ts`.
 - **a plan symbol**: add a drawing and a rule in `render2d/symbols/itemSymbol.ts`; it also serves as the catalog fallback picture.

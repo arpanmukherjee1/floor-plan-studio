@@ -8,6 +8,7 @@ import { deviceIdOf, randomSecret, type FromApp, type FromRelay, type Grant, typ
  */
 
 const KEY = 'floorplan-connector';
+const NOT_ALLOWED = 4001; // see worker/relay.ts
 const PAUSE = 60_000; // ms; calls further apart than this are separate undo steps
 
 interface Saved {
@@ -89,8 +90,9 @@ async function connect(): Promise<void> {
     if (!document.hidden) tell({ type: 'front' });
   };
   ws.onmessage = ({ data }) => void onMessage(JSON.parse(String(data)) as FromRelay);
-  ws.onclose = () => {
+  ws.onclose = ({ code }) => {
     if (socket !== ws) return;
+    if (code === NOT_ALLOWED) markAllowed(false); // disconnected meanwhile, from another tab or by Claude
     socket = null;
     for (const r of running.values()) r.abort();
     useConnector.setState({ state: read()?.allowed ? 'connecting' : 'off', working: null });
