@@ -1,12 +1,23 @@
 import { useState, type FormEvent } from 'react';
 import { formatLength, parseLength } from '../../geometry/units';
 import type { Units } from '../../types/model';
-import { useScanStore } from '../scanStore';
 import { PlainButton, PrimaryButton } from '../ui/buttons';
 import { rescale, type Dimension } from './draftOps';
+import { useDraftEditing } from './editing';
+
+interface Props {
+  dimension: Pick<Dimension, 'length'>;
+  units: Units;
+  onClose: () => void;
+  /** What is being scaled. */
+  subject?: 'scan' | 'drawing';
+  /** Default: scale the draft. */
+  onApply?: (factor: number) => void;
+}
 
 /** Enter one length measured with a tape; the whole scan is scaled to match it. */
-export function MeasureDialog({ dimension, units, onClose }: { dimension: Dimension; units: Units; onClose: () => void }) {
+export function MeasureDialog({ dimension, units, onClose, subject = 'scan', onApply }: Props) {
+  const { edit } = useDraftEditing();
   const now = formatLength(dimension.length, units);
   const [value, setValue] = useState(now);
   const real = parseLength(value, units);
@@ -16,7 +27,8 @@ export function MeasureDialog({ dimension, units, onClose }: { dimension: Dimens
   const apply = (e: FormEvent) => {
     e.preventDefault();
     if (!usable) return;
-    useScanStore.getState().edit((d) => rescale(d, k));
+    if (onApply) onApply(k);
+    else edit((d) => rescale(d, k));
     onClose();
   };
 
@@ -26,7 +38,8 @@ export function MeasureDialog({ dimension, units, onClose }: { dimension: Dimens
         <label htmlFor="real-length" className="font-semibold">
           Real length of this side
         </label>
-        <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Measure from wall to wall with a tape. The scan says {now}, and everything else will scale with it.</p>
+        <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{subject === 'scan' ? 'Measure from wall to wall with a tape.' : 'Take it from the drawing or measure it on site, from wall to wall.'} The {subject} says {now}, and everything
+          else will scale with it.</p>
         <input
           id="real-length"
           data-testid="measure-input"
@@ -40,7 +53,7 @@ export function MeasureDialog({ dimension, units, onClose }: { dimension: Dimens
         <div className="mt-4 flex justify-end gap-2">
           <PlainButton onClick={onClose}>Cancel</PlainButton>
           <PrimaryButton type="submit" testid="measure-apply" disabled={!usable}>
-            Scale the scan
+            Scale the {subject}
           </PrimaryButton>
         </div>
       </form>

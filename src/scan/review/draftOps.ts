@@ -77,6 +77,51 @@ export function addOpening(draft: PlanDraft, wallId: string, kind: 'door' | 'win
   return { draft: { ...draft, openings: [...draft.openings, keepInWall(draft, opening)] }, id: opening.id };
 }
 
+/** Take a wall (with its openings), an opening or a piece of furniture out. */
+export function removeFromDraft(draft: PlanDraft, { type, id }: { type: 'wall' | 'opening' | 'item'; id: string }): PlanDraft {
+  if (type === 'item') return { ...draft, items: draft.items.filter((i) => i.id !== id) };
+  if (type === 'opening') return { ...draft, openings: draft.openings.filter((o) => o.id !== id) };
+  return { ...draft, walls: draft.walls.filter((w) => w.id !== id), openings: draft.openings.filter((o) => o.wallId !== id) };
+}
+
+/** Pull a point onto a nearby wall end, else onto a wall, else level with `from`. */
+export function snapToDraft(draft: PlanDraft, p: Vec2, reach: number, from?: Vec2, except?: string): Vec2 {
+  const walls = draft.walls.filter((w) => w.include && w.id !== except);
+  const ends = walls.flatMap((w) => [w.start, w.end]).filter((e) => dist(e, p) < reach && (!from || dist(e, from) > 0.05));
+  if (ends.length) return ends.reduce((a, b) => (dist(b, p) < dist(a, p) ? b : a));
+  let q = p;
+  if (from) {
+    // straight along or across, within 6 degrees
+    if (Math.abs(p.y - from.y) < Math.abs(p.x - from.x) * 0.1) q = { x: p.x, y: from.y };
+    else if (Math.abs(p.x - from.x) < Math.abs(p.y - from.y) * 0.1) q = { x: from.x, y: p.y };
+  }
+  for (const w of walls) {
+    const near = closestPointOnSegment(q, w.start, w.end).point;
+    if (dist(near, q) > reach) continue;
+    // where the line being drawn meets the wall, so it stays straight
+    const hit = from && dist(from, q) > 0.05 ? meet(from, normalize(sub(q, from)), w.start, normalize(sub(w.end, w.start))) : null;
+    return roundPoint(hit && dist(hit, q) < reach * 1.5 ? hit : near);
+  }
+  return roundPoint(q);
+}
+
+export function addWall(draft: PlanDraft, start: Vec2, end: Vec2): { draft: PlanDraft; id: string } | null {
+  if (dist(start, end) < 0.15) return null;
+  const usual = draft.walls.map((w) => w.thickness).sort((a, b) => a - b)[draft.walls.length >> 1] ?? 0.12;
+  const wall: DraftWall = { id: newId(), start: roundPoint(start), end: roundPoint(end), thickness: usual, measuredThickness: false, confidence: 1, include: true };
+  return { draft: { ...draft, walls: [...draft.walls, wall] }, id: wall.id };
+}
+
+/** Move one end of a wall. Openings keep their distance from the other end. */
+export function moveWallEnd(draft: PlanDraft, id: string, end: 'start' | 'end', to: Vec2): PlanDraft {
+  const wall = draft.walls.find((w) => w.id === id);
+  if (!wall || dist(wall[end === 'start' ? 'end' : 'start'], to) < 0.15) return draft;
+  const moved = { ...wall, [end]: roundPoint(to) };
+  const longer = dist(moved.start, moved.end) - dist(wall.start, wall.end);
+  const next = { ...draft, walls: draft.walls.map((w) => (w.id === id ? moved : w)) };
+  return { ...next, openings: draft.openings.map((o) => (o.wallId === id ? keepInWall(next, { ...o, offset: o.offset + (end === 'start' ? longer : 0) }) : o)) };
+}
+
 /** Correct the whole scan by a factor, e.g. after one real measurement. */
 export function rescale(draft: PlanDraft, k: number): PlanDraft {
   if (!(k > 0.05 && k < 20)) return draft;

@@ -13,6 +13,7 @@ What a reload brings back, and where it is kept:
 | --- | --- | --- |
 | The project | IndexedDB `projects` | `persistence/autosave.ts` |
 | Screen, storey, zoom, 3D camera, half-drawn wall, open object | localStorage | `persistence/workspace.ts`, `render3d/cameras/RememberCamera.tsx` |
+| Unfinished plan import | IndexedDB `settings`, keys `planImport:*` | `planImport/saved.ts` |
 | Half-finished walk, unfinished review with its corrections | IndexedDB `settings`, keys `scan:*` | `scan/saved/` |
 
 Publishing replaces the script files. A page opened earlier reloads itself when it misses one (`lib/newVersion.ts`). For about a
@@ -43,6 +44,7 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 | `../worker/` | The relay on Cloudflare: OAuth, MCP, socket to the open tab. The only server code | `index.ts`, `relay.ts`, `grants.ts` |
 | `services/` | Wiring, water, drains, air, heating: rules per country, planner, 2D/3D view, panel, assistant tools | `generate/index.ts` (`planServices`), `codes.ts`, `kinds.ts`, `edit.ts`, `report.ts`, `ServicesPanel.tsx` |
 | `construction/` | Structure proposal and the construction drawing set (PDF) | `drawingSet.ts` (menu entry), `buildSet.ts` (sheet list), `sheets/`, `kit/`, `structure.ts`, `quantities.ts` |
+| `planImport/` | Floor plan picture or PDF -> plan | `PlanImport.tsx` (`usePlanImport.start(file?)`), `analyse.ts` |
 | `components/` | App chrome and panels | `shell/`, `panels/RightPanel.tsx`, `materials/`, `styles/`, `ui/` |
 | `export/` | JSON, PDF, GLB | |
 | `testbridge/` | `window.__floorplan` used by e2e and snapshots | `handlers.ts` |
@@ -116,6 +118,20 @@ sides. Until then nothing is added to the scan (`recorder.finding`).
   standard scale. Labels go through `Labels` in `kit/paper.ts`, which keeps them apart. jsPDF loads only on export.
 - Without `Floor.structure` the drawings contain a proposal from `structure.ts`; it is saved only from the Services panel.
 - To add a sheet: return it from a file in `sheets/`, add it in `buildSet.ts`, then look at the rendered page.
+
+## Floor plan files to plan (`planImport`)
+
+`runImport.ts` opens the file, `readSheet.ts` turns each page into a `Sheet` (draft, room names, scale, picture), the screens in `ui/`
+correct it with the scan's `PlanEditor` and `draftOps`, and `createStoreys.ts` writes all sheets as one undo step.
+
+- `analyse.ts` runs in a worker: `detect/ink` (paper or ink), `detect/straighten` (tilt, sheet seen at an angle), `detect/findPlan`
+  (thick bars and pairs of lines -> walls -> gaps -> doors and windows). One pass finds horizontal walls; the same code on the transposed
+  picture finds vertical ones. Slanted walls are not found.
+- A PDF with line work is not photographed: `pdf/pageLines.ts` reads its lines and text, draws them without hatching at a known size, and
+  `pdf/readScale.ts` finds the scale by matching written lengths to the lines beside them. `scale.trusted` false means the person is asked.
+- `improve.ts` merges what Claude read. Measured walls never move: Claude's points only say which wall or room it means.
+- The review components get their store from `DraftEditingContext` (`scan/review/editing.ts`); the default is the scan.
+- `testing/` draws plans with known sizes in several styles, as pictures, photos and PDFs; `accuracy.test.ts` states the errors we accept, in cm.
 
 ## Editing in 3D (`render3d/edit`)
 

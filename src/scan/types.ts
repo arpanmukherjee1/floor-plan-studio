@@ -103,6 +103,9 @@ export interface DraftOpening extends Detected {
   width: number;
   height: number;
   sillHeight: number;
+  /** Door swing as in Opening, when it is known. */
+  flipHinge?: boolean;
+  flipFacing?: boolean;
 }
 
 export interface DraftItem extends Detected {

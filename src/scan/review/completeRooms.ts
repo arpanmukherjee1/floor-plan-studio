@@ -30,7 +30,7 @@ export function completeRooms(floor: FloorPlan, rooms: Pick<Room, 'name' | 'boun
 }
 
 /** One room with everything in it. Directions: an item's front is `front(r)`, its right-hand side `right(r)`. */
-class Space {
+export class Space {
   readonly added: NewItem[] = [];
   private readonly items: NewItem[];
 
@@ -203,8 +203,8 @@ function spots(outline: Vec2[], step: number): Vec2[] {
 
 const idOf = (i: NewItem): Id => (i.source.kind === 'catalog' ? i.source.catalogItemId : '');
 const at = (i: NewItem): Vec2 => ({ x: i.transform.position.x, y: i.transform.position.z });
-const front = (r: number): Vec2 => ({ x: -Math.sin(r), y: Math.cos(r) });
-const right = (r: number): Vec2 => ({ x: Math.cos(r), y: Math.sin(r) });
+export const front = (r: number): Vec2 => ({ x: -Math.sin(r), y: Math.cos(r) });
+export const right = (r: number): Vec2 => ({ x: Math.cos(r), y: Math.sin(r) });
 const round = (v: number) => Math.round(v * 20) / 20;
 const along = (w: { start: Vec2; end: Vec2 }, offset: number) => lerp(w.start, w.end, offset / (dist(w.start, w.end) || 1));
 const polygonArea = (p: Vec2[]) => Math.abs(p.reduce((a, v, i) => a + v.x * p[(i + 1) % p.length].y - p[(i + 1) % p.length].x * v.y, 0)) / 2;

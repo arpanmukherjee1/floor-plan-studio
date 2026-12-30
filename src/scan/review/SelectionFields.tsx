@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DoorOpen, Grid2x2, RotateCw } from 'lucide-react';
+import { DoorOpen, Grid2x2, RotateCw, Trash2 } from 'lucide-react';
 import { formatLength, parseLength } from '../../geometry/units';
 import type { OpeningKind, Units } from '../../types/model';
 import { furnitureChoices } from '../convert/furnitureMatch';
-import { useScanStore } from '../scanStore';
 import type { PlanDraft } from '../types';
 import { PlainButton } from '../ui/buttons';
-import { addOpening, patchItem, patchOpening, patchWall } from './draftOps';
+import { addOpening, patchItem, patchOpening, patchWall, removeFromDraft } from './draftOps';
+import { useDraftEditing } from './editing';
 import type { Selection } from './PlanEditor';
 
 /** Exact values of the selected wall, opening or piece of furniture. */
@@ -21,8 +21,20 @@ interface Props {
 }
 
 export function SelectionFields({ draft, selection, units, onSelect }: Props) {
-  const { edit } = useScanStore.getState();
+  const { edit } = useDraftEditing();
   const { id } = selection;
+  const remove = (
+    <PlainButton
+      testid="draft-delete"
+      className="mt-2 w-full text-red-700 dark:text-red-400"
+      onClick={() => {
+        edit((d) => removeFromDraft(d, selection));
+        onSelect(null);
+      }}
+    >
+      <Trash2 size={16} /> Delete
+    </PlainButton>
+  );
 
   if (selection.type === 'wall') {
     const wall = draft.walls.find((w) => w.id === id);
@@ -43,6 +55,7 @@ export function SelectionFields({ draft, selection, units, onSelect }: Props) {
             <Grid2x2 size={16} /> Add window
           </PlainButton>
         </div>
+        {remove}
       </Frame>
     );
   }
@@ -66,6 +79,17 @@ export function SelectionFields({ draft, selection, units, onSelect }: Props) {
           <Length label="Height" value={o.height} units={units} onChange={(height) => set({ height })} />
           {o.kind === 'window' && <Length label="Above floor" value={o.sillHeight} units={units} onChange={(sillHeight) => set({ sillHeight })} />}
         </div>
+        {o.kind === 'door' && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <PlainButton testid="door-hinge" onClick={() => set({ flipHinge: !o.flipHinge })}>
+              Other hinge
+            </PlainButton>
+            <PlainButton testid="door-facing" onClick={() => set({ flipFacing: !o.flipFacing })}>
+              Other side
+            </PlainButton>
+          </div>
+        )}
+        {remove}
       </Frame>
     );
   }
@@ -91,6 +115,7 @@ export function SelectionFields({ draft, selection, units, onSelect }: Props) {
       >
         <RotateCw size={16} /> Turn a quarter
       </PlainButton>
+      {remove}
     </Frame>
   );
 }

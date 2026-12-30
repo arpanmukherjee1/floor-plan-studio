@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { dist } from '../../geometry/vec';
 import { scanToPlan } from '../scanToPlan';
 import { asScan, roomMesh } from '../testing/boxRoomMesh';
-import { northOnPlan, roomName } from './createPlan';
+import { northOnPlan } from './createPlan';
+import { roomName } from './writeDraft';
 import { addOpening, dragOpening, draftRooms, moveWall, patchWall, rescale, roomDimensions } from './draftOps';
 
 const draft = scanToPlan(asScan(roomMesh([[0, 0], [4, 0], [4, 3], [0, 3]], 2.6, [{ edge: 0, from: 1, to: 1.9, bottom: 0, top: 2.1 }])));
