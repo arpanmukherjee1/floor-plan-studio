@@ -2,6 +2,7 @@
 import { carried, ridersOf } from '../../catalog/placement';
 import { isStairs } from '../../geometry/stairwell';
 import { SLAB_THICKNESS } from '../../lib/factory';
+import { editServices } from '../../services/edit';
 import { useEditStore } from '../../render3d/edit/editStore';
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
@@ -84,8 +85,14 @@ export function deleteSelection() {
   if (!floor || !selection.length) return;
   const ps = useProjectStore.getState();
   const site = selection.filter((r) => r.type === 'zone' || r.type === 'fence').map((r) => r.id);
+  ps.beginHistoryGroup();
   if (site.length) ps.removeSiteEntities(site);
-  if (site.length < selection.length) ps.deleteEntities(floor.id, selection);
+  const points = selection.filter((r) => r.type === 'servicePoint');
+  // the other routes of the circuit are laid anew around the gap
+  if (points.length) editServices(floor.id, points.map((r) => ({ do: 'delete', id: r.id })));
+  const rest = selection.filter((r) => r.type !== 'servicePoint' && !site.includes(r.id));
+  if (rest.length) ps.deleteEntities(floor.id, rest);
+  ps.endHistoryGroup();
   clearSelection();
 }
 
