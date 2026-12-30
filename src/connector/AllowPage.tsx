@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { Button } from '../components/ui';
@@ -10,6 +10,7 @@ export function AllowPage() {
   useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const seen = useSeen();
   const q = new URLSearchParams(window.location.search);
   const redirectUri = q.get('redirect_uri') ?? '';
   const host = redirectHost(redirectUri);
@@ -53,25 +54,45 @@ export function AllowPage() {
             <ShieldCheck size={28} className="text-accent" />
             <h1 className="mt-3 text-lg font-semibold">Let Claude work in Floor Plan Studio?</h1>
             <p className="mt-2 text-muted">
-              Claude will be able to see and change the project that is open in this browser, and take pictures of it, while Floor Plan Studio is open in a tab. Every change can be undone.
+              Claude will be able to see and change whichever project is open in this browser, now and later, and take pictures of it, while Floor Plan Studio is open in a tab. Every change can be undone.
             </p>
             <p className="mt-3 text-muted">
               Permission goes to <strong className="text-ink">{host === 'claude.ai' ? 'claude.ai' : new URL(redirectUri).host}</strong>. You can take it back in the app at any time, under Ask Claude.
             </p>
-            {host !== 'claude.ai' && (
-              <p className="mt-3 flex gap-2 rounded-lg bg-amber-500/15 p-3 text-[13px]" role="alert">
-                <TriangleAlert size={16} className="mt-0.5 shrink-0" />
-                This goes to a program on this computer. Allow it only if you have just started connecting Claude Code yourself.
-              </p>
-            )}
+            <p className="mt-3 flex gap-2 rounded-lg bg-amber-500/15 p-3 text-[13px]" role="alert">
+              <TriangleAlert size={16} className="mt-0.5 shrink-0" />
+              {host === 'claude.ai'
+                ? 'Allow it only if you have just pressed Connect in your own Claude account. If someone sent you this link, press Cancel: they would get to see and change your project.'
+                : 'This goes to a program on this computer. Allow it only if you have just started connecting Claude Code yourself.'}
+            </p>
             {error && <p role="alert" className="mt-3 text-red-600 dark:text-red-400">{error}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <Button onClick={deny} disabled={busy} data-testid="allow-deny">Cancel</Button>
-              <Button variant="primary" onClick={() => void allow()} disabled={busy} data-testid="allow-confirm">{busy ? 'Connecting…' : 'Allow'}</Button>
+              <Button variant="primary" onClick={() => void allow()} disabled={busy || !seen} data-testid="allow-confirm">{busy ? 'Connecting…' : 'Allow'}</Button>
             </div>
           </>
         )}
       </div>
     </main>
   );
+}
+
+/** True once the page has been in front for a second: a click meant for another window must not allow anything. */
+function useSeen(): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const again = () => {
+      clearTimeout(timer);
+      setSeen(false);
+      timer = setTimeout(() => setSeen(true), 1000);
+    };
+    again();
+    window.addEventListener('focus', again);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', again);
+    };
+  }, []);
+  return seen;
 }

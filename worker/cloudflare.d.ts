@@ -7,7 +7,7 @@ declare module 'cloudflare:workers' {
   }
 }
 interface DurableObjectState {
-  storage: { get<T>(key: string): Promise<T | undefined>; put(entries: Record<string, unknown>): Promise<void>; deleteAll(): Promise<void> };
+  storage: { get<T>(key: string): Promise<T | undefined>; put(entries: Record<string, unknown>): Promise<void>; deleteAll(): Promise<void>; setAlarm(at: number): Promise<void> };
   acceptWebSocket(socket: WorkerSocket): void;
   getWebSockets(): WorkerSocket[];
 }

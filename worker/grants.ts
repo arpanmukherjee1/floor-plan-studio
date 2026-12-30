@@ -3,6 +3,7 @@ import { base64url, hash, randomSecret, redirectHost, type ApproveRequest, type 
 /**
  * Who may edit through one browser: OAuth 2.1 with PKCE for public clients. Pure logic on plain data; relay.ts stores it.
  * Codes and tokens are kept as hashes only. Each starts with the device id, which tells the relay which browser to ask.
+ * A refresh token also names its permission, so an old one is recognised however often it was renewed since.
  */
 
 export interface GrantState {
@@ -34,8 +35,11 @@ const MAX_GRANTS = 10;
 
 export const emptyState = (): GrantState => ({ codes: [], grants: [] });
 
-export const deviceOf = (token: string | null | undefined): string | null => /^([A-Za-z0-9_-]{43})\.[A-Za-z0-9_-]{43}$/.exec(token ?? '')?.[1] ?? null;
+export const deviceOf = (token: string | null | undefined): string | null => /^([A-Za-z0-9_-]{43})\.(?:[A-Za-z0-9_-]{12}\.)?[A-Za-z0-9_-]{43}$/.exec(token ?? '')?.[1] ?? null;
 const newToken = (device: string) => `${device}.${randomSecret()}`;
+
+/** When the last code or permission runs out; 0 without any. */
+export const lastExpiry = (state: GrantState): number => Math.max(0, ...state.codes.map((c) => c.expires), ...state.grants.map((g) => g.refresh.expires));
 
 /** The person said yes: a code to be exchanged for tokens, once. */
 export async function approve(state: GrantState, device: string, r: ApproveRequest, now: number): Promise<string> {
@@ -65,10 +69,10 @@ export async function exchangeCode(
 
 export async function refresh(state: GrantState, device: string, r: { token: string; clientId: string }, now: number): Promise<TokenAnswer | null> {
   const wanted = await hash(r.token);
-  const grant = state.grants.find((g) => g.refresh.hash === wanted || g.previous?.hash === wanted);
+  const grant = state.grants.find((g) => g.id === r.token.split('.')[1]);
   if (!grant || grant.clientId !== r.clientId) return null;
   const late = grant.refresh.hash !== wanted;
-  if (late && grant.previous!.until <= now) {
+  if (late && !(grant.previous?.hash === wanted && grant.previous.until > now)) {
     // a used token turning up again: someone else may have it, so the whole permission ends
     state.grants = state.grants.filter((g) => g !== grant);
     return null;
@@ -79,7 +83,7 @@ export async function refresh(state: GrantState, device: string, r: { token: str
 }
 
 async function issue(grant: StoredGrant, device: string, now: number): Promise<TokenAnswer> {
-  const [access, next] = [newToken(device), newToken(device)];
+  const [access, next] = [newToken(device), `${device}.${grant.id}.${randomSecret()}`];
   grant.access = [...grant.access.filter((a) => a.expires > now).slice(-4), { hash: await hash(access), expires: now + ACCESS_LIFE }];
   grant.refresh = { hash: await hash(next), expires: now + REFRESH_LIFE };
   return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_LIFE / 1000, refresh_token: next };
