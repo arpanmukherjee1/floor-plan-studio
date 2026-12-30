@@ -23,6 +23,7 @@ import {
 } from 'three';
 import { LightProbeGridWebGL } from 'three/addons/lighting/LightProbeGridWebGL.js';
 import type { Floor } from '../../types/model';
+import { StandIn } from './bakeStandIn';
 import { meterRoom, type CameraSetting } from './exposure';
 import { borrowPool } from './lampPool';
 import { lightingState } from './lightingStore';
@@ -46,6 +47,14 @@ class RoomProbeGrid extends LightProbeGridWebGL {
     this.position.set(columns.min.x + columns.size.x / 2, base + tallest / 2, columns.min.y + columns.size.y / 2);
     this.updateBoundingBox();
     this.updateMatrixWorld();
+  }
+  /**
+   * Puts what was captured into the texture, which takes dozens of draws however little it is. So only once per
+   * pass: nobody looks at a pass before it is complete.
+   */
+  protected _repackProbes(gl: WebGLRenderer, _start: number, end: number): void {
+    const { x, y, z } = this.resolution;
+    if (end === x * y * z) (LightProbeGridWebGL.prototype as unknown as { _repackProbes: (...a: unknown[]) => void })._repackProbes.call(this, gl, 0, end);
   }
   /** Creates the textures, so shaders can be compiled for a scene that has this grid. */
   prepare(): void {
@@ -145,6 +154,9 @@ export class ProbeBaker {
   private pmrem: PMREMGenerator;
   private meterTarget = new WebGLCubeRenderTarget(METER_SIZE, { type: FloatType });
   private meterCamera: CubeCamera;
+  private standIn: StandIn;
+  /** m between probes. */
+  private spacing: number;
 
   constructor(
     private gl: WebGLRenderer,
@@ -161,6 +173,9 @@ export class ProbeBaker {
     bake.grid.visible = !shown;
     if (!shown) applyBake(bake);
     scene.add(bake.grid);
+    this.spacing = Math.sqrt((bake.map.size.x * bake.map.size.y) / (bake.grid.resolution.x * bake.grid.resolution.z));
+    const roomOf = ({ matrixWorld: { elements: e } }: Object3D) => roomAt(bake.map, { x: e[12], y: e[14] });
+    this.standIn = new StandIn(gl, scene, roomOf, countsForBake(this.spacing), Math.max(DETAIL, this.spacing * DETAIL_SHARE));
   }
 
   /** Direct light is in, so the unfinished bake already beats having none. */
@@ -168,13 +183,16 @@ export class ProbeBaker {
     return this.pass > 0;
   }
 
+  /** Gets the stand-in ready until the given time, for while there is nothing else to do. */
+  prepare(until: number): boolean {
+    return this.standIn.build(until);
+  }
+
   /** Work for about `budget` ms. True when finished. Shadow maps must be up to date. */
   step(budget: number): boolean {
-    const { bake, gl, scene, shown } = this;
-    const total = bake.grid.resolution.x * bake.grid.resolution.y * bake.grid.resolution.z;
+    const { bake, gl, shown } = this;
     const until = performance.now() + budget;
-    const hidden = hideForBake(scene, Math.sqrt((bake.map.size.x * bake.map.size.y) / (bake.grid.resolution.x * bake.grid.resolution.z)));
-    const items = this.itemsByRoom();
+    if (!this.standIn.build(until)) return false;
     const pool = borrowPool((at) => roomAt(bake.map, at));
     if (shown) shown.grid.visible = false;
     applyBake(bake);
@@ -185,33 +203,15 @@ export class ProbeBaker {
     const renderShadows = shadowMap.render;
     shadowMap.render = () => undefined;
     try {
-      while (performance.now() < until) {
-        if (this.pass < PASSES) {
-          bake.grid.onProbe = (room, at) => {
-            pool.light(room, at);
-            items.forEach((i) => (i.object.visible = i.room === room));
-          };
-          const count = Math.min(BATCH, total - this.next);
-          bake.grid.bake(gl, scene, { start: this.next, count, pass: this.pass, cubemapSize: CUBE, near: 0.05, far: bake.far });
-          bake.grid.onProbe = null;
-          this.next += count;
-          if (this.next >= total) [this.next, this.pass] = [0, this.pass + 1];
-        } else if (this.rooms.length) {
-          bake.grid.visible = true;
-          items.forEach((i) => (i.object.visible = true));
-          pool.light(this.rooms[0].id, { x: this.rooms[0].center.x, y: 0, z: this.rooms[0].center.y });
-          this.captureRoom(this.rooms.shift()!);
-        } else return true;
-      }
-      return false;
+      if (this.pass < PASSES) this.probes(until, pool);
+      if (this.pass < PASSES) return false;
+      if (this.rooms.length) this.reflections(until, pool);
+      return !this.rooms.length;
     } finally {
       pool.giveBack();
-      bake.grid.onProbe = null;
-      items.forEach((i) => (i.object.visible = true));
       shadowMap.render = renderShadows;
       shadowMap.needsUpdate = false;
       bake.grid.visible = !shown; // the first bake is shown while it improves
-      hidden.forEach((o) => (o.visible = true));
       roomUniforms.fpReflectionInfo.value.copy(reflection);
       if (shown) {
         shown.grid.visible = true;
@@ -220,15 +220,44 @@ export class ProbeBaker {
     }
   }
 
-  /** Furniture with the room it stands in. A probe only sees its own room's: what is next door hardly lights it. */
-  private itemsByRoom(): { object: Object3D; room: number }[] {
-    const out: { object: Object3D; room: number }[] = [];
-    this.scene.traverseVisible((object) => {
-      if (object.userData.ref?.type !== 'item') return;
-      const { elements: e } = object.matrixWorld;
-      out.push({ object, room: roomAt(this.bake.map, { x: e[12], y: e[14] }) });
-    });
-    return out;
+  private probes(until: number, pool: ReturnType<typeof borrowPool>): void {
+    const { grid, far } = this.bake;
+    const total = grid.resolution.x * grid.resolution.y * grid.resolution.z;
+    grid.onProbe = (room, at) => {
+      pool.light(room, at);
+      this.standIn.only(room);
+    };
+    this.standIn.enter(grid);
+    try {
+      while (this.pass < PASSES && performance.now() < until) {
+        const count = Math.min(BATCH, total - this.next);
+        grid.bake(this.gl, this.scene, { start: this.next, count, pass: this.pass, cubemapSize: CUBE, near: 0.05, far });
+        this.next += count;
+        if (this.next >= total) [this.next, this.pass] = [0, this.pass + 1];
+      }
+    } finally {
+      this.standIn.leave();
+      grid.onProbe = null;
+    }
+  }
+
+  /** What rooms mirror and how bright they are, seen in the real scene. */
+  private reflections(until: number, pool: ReturnType<typeof borrowPool>): void {
+    const { scene, bake } = this;
+    const hidden: Object3D[] = [];
+    const counts = countsForBake(this.spacing);
+    scene.traverseVisible((o) => void (counts(o) || hidden.push(o)));
+    hidden.forEach((o) => (o.visible = false));
+    bake.grid.visible = true;
+    try {
+      while (this.rooms.length && performance.now() < until) {
+        const room = this.rooms.shift()!;
+        pool.light(room.id, { x: room.center.x, y: 0, z: room.center.y });
+        this.captureRoom(room);
+      }
+    } finally {
+      hidden.forEach((o) => (o.visible = true));
+    }
   }
 
   private captureRoom(room: RoomInfo): void {
@@ -256,31 +285,30 @@ export class ProbeBaker {
   }
 
   dispose(): void {
+    this.standIn.dispose();
     this.pmrem.dispose();
     this.meterTarget.dispose();
     lightingState.dirty = true;
   }
 }
 
+const DETAIL = 0.05; // m, smallest feature a probe gets to see
+const DETAIL_SHARE = 0.04; // the same as a share of the distance between probes
 const TINY = 0.24; // m, radius below which a mesh cannot change a room's light
 const TINY_SHARE = 0.25; // the same as a share of the distance between probes, for large buildings
 
 /**
- * Hides helpers, plus what costs a lot to draw and adds next to nothing to a 16 px view: grass and leaves (all
- * instanced meshes are planting), tiny parts, and whatever says so itself with `userData.skipBake`.
+ * Tells what the bake looks at. Not helpers, nor what costs a lot to draw and adds next to nothing to a 16 px view:
+ * grass and leaves (all instanced meshes are planting), tiny parts, and whatever says so itself with `userData.skipBake`.
  */
-function hideForBake(scene: Scene, spacing: number): Object3D[] {
-  const hidden: Object3D[] = [];
+function countsForBake(spacing: number): (o: Object3D) => boolean {
   const tiny = Math.max(TINY, spacing * TINY_SHARE);
-  scene.traverseVisible((o) => {
-    if (o instanceof InstancedMesh || o.userData.skipBake) hidden.push(o);
-    else if (o.userData.helper && (o instanceof Mesh || o.children.length || 'isLine' in o || 'isSprite' in o)) hidden.push(o);
-    else if (o instanceof Mesh) {
-      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-      const glows = !Array.isArray(o.material) && o.material.emissiveIntensity > 0 && o.material.emissive?.getHex() > 0;
-      if (!glows && o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() < tiny) hidden.push(o);
-    }
-  });
-  hidden.forEach((o) => (o.visible = false));
-  return hidden;
+  return (o) => {
+    if (o instanceof InstancedMesh || o.userData.skipBake) return false;
+    if (o.userData.helper && (o instanceof Mesh || o.children.length || 'isLine' in o || 'isSprite' in o)) return false;
+    if (!(o instanceof Mesh)) return true;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const glows = !Array.isArray(o.material) && o.material.emissiveIntensity > 0 && o.material.emissive?.getHex() > 0;
+    return glows || o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() >= tiny;
+  };
 }

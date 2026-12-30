@@ -1,4 +1,4 @@
-import { Mesh, SkinnedMesh, InstancedMesh, type Camera, type Intersection, type Object3D, Raycaster, Vector2, Vector3 } from 'three';
+import { Mesh, SkinnedMesh, InstancedMesh, type Camera, type Intersection, type Object3D, Raycaster, Sphere, Vector2, Vector3 } from 'three';
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
 import type { EntityRef } from '../../types/model';
 import { isCutAway } from './Cutaway';
@@ -20,12 +20,38 @@ const ndc = new Vector2();
 const HEAVY = 6000; // index entries above which a mesh gets a BVH
 
 /** Scanned models have 10k-100k triangles; a BVH keeps hover picking under a millisecond. */
-function accelerate(o: Object3D) {
-  if (!(o instanceof Mesh) || o instanceof SkinnedMesh || o instanceof InstancedMesh || o.raycast === acceleratedRaycast) return;
-  const g = o.geometry;
-  if ((g.index?.count ?? g.attributes.position?.count ?? 0) < HEAVY) return;
-  g.boundsTree ??= new MeshBVH(g, { indirect: true }); // indirect: leaves the shared index buffer alone
+function accelerate(o: Mesh) {
+  o.geometry.boundsTree ??= new MeshBVH(o.geometry, { indirect: true }); // indirect: leaves the shared index buffer alone
   o.raycast = acceleratedRaycast;
+}
+
+function isHeavy(o: Object3D): o is Mesh {
+  if (!(o instanceof Mesh) || o instanceof SkinnedMesh || o instanceof InstancedMesh || o.raycast === acceleratedRaycast) return false;
+  return (o.geometry.index?.count ?? o.geometry.attributes.position?.count ?? 0) >= HEAVY;
+}
+
+const sphere = new Sphere();
+/** Building the BVHs of a whole house takes seconds, so a mesh gets its own when a ray first comes near it. */
+const raycastWhenNear: Mesh['raycast'] = function near(this: Mesh, ray, hits) {
+  if (!this.geometry.boundingSphere) this.geometry.computeBoundingSphere();
+  if (!ray.ray.intersectsSphere(sphere.copy(this.geometry.boundingSphere!).applyMatrix4(this.matrixWorld))) return;
+  accelerate(this);
+  this.raycast(ray, hits);
+};
+
+/** Idle work: gives the next heavy mesh its BVH ahead of time. False when all have one. */
+export function accelerateNext(root: Object3D): boolean {
+  const next = (o: Object3D): Mesh | null => {
+    if (isHeavy(o)) return o;
+    for (const c of o.children) {
+      const found = next(c);
+      if (found) return found;
+    }
+    return null;
+  };
+  const mesh = next(root);
+  if (mesh) accelerate(mesh);
+  return !!mesh;
 }
 
 export function aim(camera: Camera, el: HTMLElement, clientX: number, clientY: number) {
@@ -61,7 +87,9 @@ function describe(hit: Intersection, root: Object3D): Pick {
 
 /** Nearest thing along the ray set by aim(), ignoring helpers, hidden objects and `skip`. */
 export function pick(root: Object3D, skip?: Object3D | null): Pick | null {
-  root.traverse(accelerate);
+  root.traverse((o) => {
+    if (isHeavy(o)) o.raycast = raycastWhenNear;
+  });
   const hit = raycaster.intersectObject(root, true).find((h) => h.object instanceof Mesh && usable(h.object, root, skip));
   return hit ? describe(hit, root) : null;
 }

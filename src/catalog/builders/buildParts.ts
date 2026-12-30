@@ -38,14 +38,23 @@ const BUILDERS: Record<string, Builder> = {
 
 export const hasBuilder = (id: string): boolean => id in BUILDERS;
 
-const MAX_CACHED = 150; // sizes tried while dragging a slider shouldn't pile up
+const MAX_CACHED = 400; // sizes tried while dragging a slider shouldn't pile up
 const cache = new Map<string, Map<string, BufferGeometry>>();
+
+function keyOf(def: CatalogItemDef, params: PlacedItem['params'] = {}): string {
+  const { w, d } = itemDims(def, { params });
+  return `${def.id}|${w}|${d}|${JSON.stringify(params)}`;
+}
+
+/** Whether buildParts() has its answer ready. */
+export const hasParts = (def: CatalogItemDef, params?: PlacedItem['params']): boolean =>
+  def.build.kind !== 'parametric' || !hasBuilder(def.build.builderId) || cache.has(keyOf(def, params));
 
 /** Geometry of a generated item: material slot -> merged mesh. Shared between equal items; don't change it. */
 export function buildParts(def: CatalogItemDef, params: PlacedItem['params'] = {}): Map<string, BufferGeometry> {
   if (def.build.kind !== 'parametric' || !hasBuilder(def.build.builderId)) return new Map();
   const { w, d } = itemDims(def, { params });
-  const key = `${def.id}|${w}|${d}|${JSON.stringify(params)}`;
+  const key = keyOf(def, params);
   let parts = cache.get(key);
   if (!parts) {
     const kit = new Kit();

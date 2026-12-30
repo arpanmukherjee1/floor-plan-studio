@@ -28,11 +28,13 @@ import { Items3D } from './items/Items3D';
 import { Lighting } from './lighting/Lighting';
 import { LightingPanel } from './lighting/LightingPanel';
 import { installRoomShader } from './lighting/roomShader';
+import { preloadSky } from './lighting/skyTexture';
 import { Notes3D } from './Notes3D';
 import { PhotoView } from './photo/PhotoView';
 import { BuildingShell } from './shell/BuildingShell';
 
 installRoomShader();
+preloadSky(useProjectStore.getState().doc.site.sky);
 
 export function Scene3D() {
   const { quality, cameraMode, showAllFloors, showRoof } = useViewStore((s) => s.threeD);

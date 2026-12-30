@@ -76,8 +76,15 @@ function analyse(width: number, height: number, data: Float32Array): SkyPhoto {
   return { width, height, data, sunColumn, level: average(1e9) };
 }
 
+const photoOf = (preset: SkyPreset): Photo => (preset === 'garden' ? 'garden' : preset === 'sunset' ? 'sunset' : 'day');
+
+/** Starts the download early: every shader waits for the sky. */
+export function preloadSky(preset: SkyPreset): void {
+  loadPhoto(photoOf(preset)).catch(() => undefined); // reported when it is needed
+}
+
 export async function buildSky(preset: SkyPreset, sun: SunState): Promise<DataTexture> {
-  const main: Photo = preset === 'garden' ? 'garden' : preset === 'sunset' ? 'sunset' : 'day';
+  const main = photoOf(preset);
   const a = await loadPhoto(main);
   // An evening under the day sky borrows the colours of the sunset photo.
   const dusk = main === 'day' && !sun.night ? Math.max(0, Math.min(1, (14 - sun.elevation) / 10)) : 0;

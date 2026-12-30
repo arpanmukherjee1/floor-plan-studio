@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
   CurvePath,
@@ -31,8 +32,24 @@ const CREASE = 0.6; // radians: sharper edges than this stay hard
 /** Box with rounded edges. */
 export function box(w: number, h: number, d: number, radius = 0.003): BufferGeometry {
   const r = Math.min(radius, Math.min(w, h, d) * 0.499);
-  return new RoundedBoxGeometry(w, h, d, r > 0.012 ? 4 : 2, r);
+  const segments = r > 0.012 ? 4 : 2;
+  const { sides, normals } = (roundedBoxes[segments] ??= unitBox(segments));
+  const position = new Float32Array(normals.length);
+  const middle = [w / 2 - r, h / 2 - r, d / 2 - r]; // the box that the edges are rounded around
+  for (let i = 0; i < position.length; i++) position[i] = sides[i] * middle[i % 3] + normals[i] * r;
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(position, 3));
+  g.setAttribute('normal', new BufferAttribute(normals.slice(), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array((position.length / 3) * 2), 2)); // Kit fills them in
+  return g;
 }
+
+/** Which way each corner of a rounded box lies, and its normal: the same for all sizes. Furniture has thousands of boxes. */
+function unitBox(segments: number): { sides: Int8Array; normals: Float32Array } {
+  const { position, normal } = new RoundedBoxGeometry(1, 1, 1, segments, 0.25).attributes;
+  return { sides: Int8Array.from(position.array, Math.sign), normals: Float32Array.from(normal.array) };
+}
+const roundedBoxes: Record<number, ReturnType<typeof unitBox>> = {};
 
 /** Silhouette (radius, height) spun around Y; heights are absolute. */
 export function lathe(points: readonly P2[], segments = 40): BufferGeometry {

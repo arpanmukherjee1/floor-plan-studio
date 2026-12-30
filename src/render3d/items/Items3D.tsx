@@ -9,6 +9,7 @@ import { useProjectStore } from '../../state/projectStore';
 import type { Floor, MaterialDef, PlacedItem, Quality } from '../../types/model';
 import { groundedClone, useAssetScene } from '../uploadedAssets';
 import { buildItemObject } from './buildItemObject';
+import { useItemsReady } from './prepareItems';
 
 /** All furniture of a floor. Lamps only glow here; the light they cast belongs to render3d/lighting. */
 
@@ -20,6 +21,9 @@ interface Props {
 
 export const Items3D = memo(function Items3D({ floor, materials, quality }: Props) {
   const customObjects = useProjectStore((s) => s.doc.customObjects);
+
+  const ready = useItemsReady(floor.items, materials, quality);
+  if (!ready) return null;
 
   const content = (item: PlacedItem): ReactNode => {
     const { source } = item;

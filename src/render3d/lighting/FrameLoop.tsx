@@ -14,9 +14,13 @@ import { HalfFloatType, Matrix4, NoToneMapping, Uniform, Vector3, type Perspecti
 import type { Quality } from '../../types/model';
 import { cameraBridge } from '../cameras/cameraBridge';
 import { useViewStore } from '../../state/viewStore';
+import { whenIdle } from '../idleWork';
+import { itemsPending } from '../items/prepareItems';
 import { AccumulatePass, pixelShift } from './accumulate';
 import type { CameraSetting } from './exposure';
 import { FILM_LOOK, HIGHLIGHTS } from './filmLook';
+import { FrameQueue } from './frameQueue';
+import { compileEffects } from './gettingReady';
 import { lightingState, useLightingStore, type QualityTier } from './lightingStore';
 import { Mirrors } from './mirrors';
 
@@ -158,13 +162,25 @@ const screenScale = (): number => Math.min(1.25, window.devicePixelRatio);
 
 class Pipeline {
   private moving: Effects;
-  /** Made when first needed. */
+  /** Made in a quiet moment, or when first needed. */
   private still: Effects | null = null;
   private mirrors: Mirrors;
+  readonly queue: FrameQueue;
 
   constructor(private gl: WebGLRenderer, private scene: Scene, private camera: PerspectiveCamera) {
     this.mirrors = new Mirrors(gl, scene);
+    this.queue = new FrameQueue(gl.getContext() as WebGL2RenderingContext);
     this.moving = new Effects(gl, scene, camera, 'moving');
+    compileEffects(gl, this.moving.composer.passes);
+  }
+
+  /** Makes what the still picture needs before the view first rests. */
+  prepareStill(): Effects {
+    if (!this.still) {
+      this.still = new Effects(this.gl, this.scene, this.camera, 'still');
+      compileEffects(this.gl, this.still.composer.passes);
+    }
+    return this.still;
   }
 
   /** A frame of a picture that moves. */
@@ -176,12 +192,12 @@ class Pipeline {
 
   /** The `n`-th frame of a still picture, which gets better with each. */
   refine(n: number, width: number, height: number, setting: CameraSetting, dt: number): void {
-    this.still ??= new Effects(this.gl, this.scene, this.camera, 'still');
-    if (n === 0) this.still.average!.restart();
+    const still = this.prepareStill();
+    if (n === 0) still.average!.restart();
     const scale = Math.max(1, Math.min(2, window.devicePixelRatio));
     this.camera.setViewOffset(width, height, ...pixelShift(n).map((s) => s / scale) as [number, number], width, height);
     try {
-      this.draw(this.still, width, height, scale, TIERS[0], setting, dt, n === 0 ? 'fine' : 'keep');
+      this.draw(still, width, height, scale, TIERS[0], setting, dt, n === 0 ? 'fine' : 'keep');
     } finally {
       this.camera.clearViewOffset();
     }
@@ -201,9 +217,11 @@ class Pipeline {
     // Not while the first light is being baked: the GPU is busy and the reflection would be dark anyway.
     if (lightingState.rooms.size && mirrors !== 'keep') this.mirrors.render(this.camera, width * scale, height * scale, mirrors === 'coarse');
     effects.render(width, height, scale, look, setting, dt);
+    this.queue.drawn();
   }
 
   dispose(): void {
+    this.queue.dispose();
     this.mirrors.dispose();
     this.moving.composer.dispose();
     this.still?.composer.dispose();
@@ -213,7 +231,7 @@ class Pipeline {
 export function FrameLoop({ quality }: { quality: Quality }) {
   const { gl, scene, camera } = useThree();
   const pipeline = useRef<Pipeline | null>(null);
-  const run = useRef({ view: new Matrix4(), size: '', stillFor: 0, refined: 0, frames: 0, time: 0 });
+  const run = useRef({ view: new Matrix4(), size: '', stillFor: 0, refined: 0, frames: 0, time: 0, sinceDrawn: 0 });
 
   useEffect(() => {
     if (quality !== 'realistic') return;
@@ -221,7 +239,12 @@ export function FrameLoop({ quality }: { quality: Quality }) {
     pipeline.current = p;
     lightingState.tier = firstTier(gl);
     lightingState.dirty = lightingState.snapExposure = true;
+    const forget = whenIdle(() => {
+      p.prepareStill();
+      return false;
+    });
     return () => {
+      forget();
       pipeline.current = null;
       lightingState.moving = false;
       p.dispose();
@@ -249,7 +272,6 @@ export function FrameLoop({ quality }: { quality: Quality }) {
   useFrame(({ size }, delta) => {
     // a saved film has its own steady time
     const saving = !!lightingState.outputHeight;
-    const dt = saving ? 1 / 30 : delta;
     const r = run.current;
     if (useViewStore.getState().threeD.render === 'photo') {
       // Hidden under the photo. Draw only to refresh shadow maps, which the light bake waits for.
@@ -262,7 +284,7 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       gl.toneMapping = NoToneMapping;
       if (gl.getPixelRatio() !== PRINT_SCALE) gl.setPixelRatio(PRINT_SCALE); // cheap scene: supersample all the time
       gl.render(scene, camera);
-      if (quality === 'flat') cameraBridge.ready = true;
+      if (quality === 'flat') cameraBridge.ready = !itemsPending();
       handOver();
       return;
     }
@@ -271,6 +293,13 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       cameraBridge.ready = false;
       return;
     }
+
+    // The camera is looked at when there is room to draw, so the next picture shows where it is by then.
+    r.sinceDrawn += delta;
+    if (!saving && !p.queue.free) return;
+    const passed = r.sinceDrawn; // s since the last frame that was drawn
+    const dt = saving ? 1 / 30 : passed;
+    r.sinceDrawn = 0;
 
     // Between two frames of a video there is nothing to show, and drawing would starve the video encoder.
     if (saving && !lightingState.dirty) return;
@@ -300,7 +329,7 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       p.render(size.width, size.height, current, dt);
       if (moving && !saving) adaptTier(r, dt);
       // where something always turns or swings, it never gets still
-      waited.current += delta;
+      waited.current += passed;
       if (!moving && !adapting && waited.current > 1) handOver();
       return;
     }

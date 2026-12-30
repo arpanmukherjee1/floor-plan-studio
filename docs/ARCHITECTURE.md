@@ -102,6 +102,12 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 - **Speed of the live view.** Most of a frame on built-in graphics goes into corner points, so finished geometry goes through
   `materials/shareCorners.ts`. `lighting/FrameLoop.tsx` lowers the quality while moving and refines the still picture over 16 frames;
   `shadowKeeper.ts` redraws only the shadows of lamps that changed; the light bake waits while the camera moves.
+  `frameQueue.ts` allows three unfinished frames: when more pile up, the graphics driver blocks for seconds until all are drawn.
+- **Speed of opening.** Things overlap: `items/prepareItems.ts` builds furniture in short slices while files load, and the shaders
+  (`lighting/gettingReady.ts`), which take longest, start as soon as the sky is there. `LightProbes.tsx` uses the wait for them to upload
+  textures and draw shadows; `idleWork.ts` takes more such work (picking trees, the still picture's effects).
+  Light probes see `bakeStandIn.ts`, a few coarse meshes in average colours, not the scene; a material with a shader of its own that is an
+  even surface from afar says so with `userData.evenFromAfar`. Switching from "Fast" keeps the bake if the project is the same.
 - **GLB export** draws shell and items itself and lets `buildExportSite.tsx` render the site's own React parts off screen.
   Leaves and pebbles are left out and other instanced meshes become plain ones.
 - **Photo mode** renders the same three.js scene as the live view. Mark helpers (gizmos, labels, catchers) with

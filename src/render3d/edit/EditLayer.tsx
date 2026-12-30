@@ -4,10 +4,12 @@ import { useFrame } from '@react-three/fiber';
 import { useProjectStore } from '../../state/projectStore';
 import { useViewStore } from '../../state/viewStore';
 import { cameraBridge } from '../cameras/cameraBridge';
+import { whenIdle } from '../idleWork';
 import { lightingState } from '../lighting/lightingStore';
 import { Cutaway } from './Cutaway';
 import { useEditStore } from './editStore';
 import { EditTools } from './EditTools';
+import { accelerateNext } from './pick';
 
 /**
  * Wraps the pickable scene. Objects take part by carrying `userData.ref` ({type,id}) and, on walls and
@@ -25,6 +27,7 @@ export function EditLayer({ children }: { children: ReactNode }) {
   );
   useReportFirstPicture();
   const orbiting = cameraMode === 'orbit' && render === 'live';
+  useEffect(() => (orbiting && editing ? whenIdle(() => !!root.current && accelerateNext(root.current)) : undefined), [orbiting, editing]);
   return (
     <>
       <group ref={root}>{children}</group>

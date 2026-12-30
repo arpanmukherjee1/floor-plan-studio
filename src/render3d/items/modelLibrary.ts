@@ -26,6 +26,9 @@ function loadFile(name: string): Promise<Group> {
   return p;
 }
 
+/** Starts the download early. */
+export const preloadModel = (m: CatalogModel): void => void loadFile(m.model).catch(() => undefined);
+
 /** The model at its real size: footprint centred on the origin, standing on y = 0, front facing +Z. */
 export async function modelInstance(m: CatalogModel): Promise<Object3D> {
   const scene = await loadFile(m.model);

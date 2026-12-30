@@ -8,6 +8,8 @@ import {
 } from 'three';
 import { getRepository } from '../../persistence/repo';
 import type { TextureRef } from '../../types/model';
+import type { DetailJob, DetailReply } from './detailWorker';
+import { greyDetail } from './greyDetail';
 import { ribbedSheet } from './ribbedSheet';
 
 /**
@@ -121,25 +123,50 @@ export function detailTexture(set: string, contrast = 1): Texture {
   const t = prepare(new CanvasTexture(canvas), SRGBColorSpace);
   cache.set(key, t);
   track(
-    loadImage(setUrl(set, 'diff')).then((img) => {
+    detailImage(setUrl(set, 'diff'), contrast).then((image) => {
       const out = document.createElement('canvas');
-      out.width = out.height = Math.min(DETAIL_SIZE, img.naturalWidth);
-      const ctx = out.getContext('2d', { willReadFrequently: true })!;
-      ctx.drawImage(img, 0, 0, out.width, out.height);
-      const data = ctx.getImageData(0, 0, out.width, out.height);
-      const d = data.data;
-      let sum = 0;
-      for (let i = 0; i < d.length; i += 4) {
-        d[i] = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
-        sum += d[i];
-      }
-      const mean = sum / (d.length / 4) || 1;
-      for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = DETAIL_MEAN * (1 + (d[i] / mean - 1) * contrast); // clamped by the array
-      ctx.putImageData(data, 0, 0);
+      [out.width, out.height] = [image.width, image.height];
+      out.getContext('2d', { willReadFrequently: true })!.putImageData(image, 0, 0);
       t.dispose(); // the GPU copy has the placeholder's size
       t.image = out;
       t.needsUpdate = true;
     }),
   );
   return t;
+}
+
+let worker: Worker | null = null;
+let jobs = 0;
+
+async function detailImage(url: string, contrast: number): Promise<ImageData> {
+  return (await inWorker(url, contrast)) ?? here(url, contrast);
+}
+
+function inWorker(url: string, contrast: number): Promise<ImageData | null> {
+  if (typeof OffscreenCanvas === 'undefined') return Promise.resolve(null);
+  const target = (worker ??= new Worker(new URL('./detailWorker.ts', import.meta.url), { type: 'module' }));
+  const job: DetailJob = { id: jobs++, url: new URL(url, location.href).href, maxSize: DETAIL_SIZE, mean: DETAIL_MEAN, contrast };
+  return new Promise((ok) => {
+    const finish = (image: ImageData | null) => {
+      target.removeEventListener('message', done);
+      target.removeEventListener('error', failed);
+      ok(image);
+    };
+    const done = (e: MessageEvent<DetailReply>) => e.data.id === job.id && finish(e.data.image);
+    const failed = () => finish(null);
+    target.addEventListener('message', done);
+    target.addEventListener('error', failed);
+    target.postMessage(job);
+  });
+}
+
+async function here(url: string, contrast: number): Promise<ImageData> {
+  const img = await loadImage(url);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(DETAIL_SIZE, img.naturalWidth);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  greyDetail(image.data, DETAIL_MEAN, contrast);
+  return image;
 }

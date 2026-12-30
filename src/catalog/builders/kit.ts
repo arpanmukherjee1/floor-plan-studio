@@ -21,6 +21,9 @@ export interface Spec {
   num(key: string, fallback: number): number;
 }
 
+/** Not clone(): that first makes a whole new box or tube from scratch, only to overwrite it. */
+const plainCopy = (g: BufferGeometry) => new BufferGeometry().copy(g);
+
 export type Builder = (kit: Kit, spec: Spec) => void;
 
 /**
@@ -32,7 +35,7 @@ export class Kit {
   private parts = 0;
 
   add(slot: string, geometry: BufferGeometry, { at = [0, 0, 0], rot = [0, 0, 0], grain = 'x' }: Placement = {}): this {
-    const g = metricBoxUV(geometry.index ? geometry : geometry.clone(), [1, 1, 1], grain);
+    const g = metricBoxUV(geometry.index ? geometry : plainCopy(geometry), [1, 1, 1], grain);
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
     // start every board at another spot of the texture
     const [du, dv] = [hash(++this.parts) * 3, hash(this.parts + 500) * 3];

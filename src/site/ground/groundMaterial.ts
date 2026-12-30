@@ -48,6 +48,7 @@ function variant(base: Material, def: MaterialDef | undefined, quality: Quality,
     m.specularIntensity = 0.25;
   }
   const mown = grass && use === 'pitch';
+  m.userData.evenFromAfar = use !== 'land'; // see lighting/bakeStandIn.ts; land needs its polygonOffset
   m.onBeforeCompile = (shader) => {
     shader.uniforms.siteScale = siteScale;
     shader.vertexShader = shader.vertexShader
