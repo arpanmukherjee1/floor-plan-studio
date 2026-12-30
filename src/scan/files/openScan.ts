@@ -1,4 +1,5 @@
 import { getRepository } from '../../persistence/repo';
+import { saveReview } from '../saved/unfinished';
 import { useScanStore } from '../scanStore';
 import { scanToPlan } from '../scanToPlan';
 import type { RoomScan } from '../types';
@@ -12,14 +13,22 @@ const LAST_SCAN = 'scan:last'; // asset blob key; survives a closed tab on the p
 
 const breathe = () => new Promise((r) => setTimeout(r, 30)); // lets the busy message paint
 
-export async function reviewScan(scan: RoomScan, notes: string[] = [], file?: Blob): Promise<void> {
+interface ReviewOptions {
+  notes?: string[];
+  /** The scan comes from the walk saved on this device, which stays, so it can be continued. */
+  fromWalk?: boolean;
+}
+
+export async function reviewScan(scan: RoomScan, { notes = [], fromWalk = false }: ReviewOptions = {}): Promise<void> {
   const { setBusy, openReview } = useScanStore.getState();
   setBusy('Finding walls, doors and furniture');
   await breathe();
   const draft = scanToPlan(scan);
-  const blob = file ?? (await writeScanFile(scan));
-  openReview({ scan, file: blob, draft, notes });
-  await getRepository().putAssetBlob(LAST_SCAN, blob).catch(() => undefined); // a full disk must not lose the review
+  const review = { scan, file: await writeScanFile(scan), draft, notes };
+  openReview(review);
+  // Queued right away, so that creating the plan, which clears it, always comes after. A full disk must not lose the review.
+  await saveReview(review, fromWalk).catch((e: unknown) => console.warn('[scan] the review could not be saved', e));
+  await getRepository().putAssetBlob(LAST_SCAN, review.file).catch(() => undefined);
 }
 
 export async function openScanFile(file: File, up?: UpAxis): Promise<void> {
@@ -28,7 +37,7 @@ export async function openScanFile(file: File, up?: UpAxis): Promise<void> {
   await breathe();
   try {
     const { scan, notes } = await readScanFile(file, { up });
-    await reviewScan(scan, notes);
+    await reviewScan(scan, { notes });
   } catch (e) {
     setError(e instanceof Error ? e.message : 'This file could not be opened.');
   }

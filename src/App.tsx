@@ -39,7 +39,10 @@ export default function App() {
 
   useEffect(() => {
     // public/scan/ sends phones here
-    if (bootstrapped && window.location.hash === '#scan') useViewStore.getState().setMode('scan');
+    if (!bootstrapped || window.location.hash !== '#scan') return;
+    useViewStore.getState().setMode('scan');
+    // once is enough: a reload goes back to wherever the person was
+    history.replaceState(null, '', window.location.pathname + window.location.search);
   }, [bootstrapped]);
 
   const mode = useViewStore((s) => s.mode);

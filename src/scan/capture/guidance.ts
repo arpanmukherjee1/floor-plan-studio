@@ -23,7 +23,9 @@ export function guidance({ seen, pointCount, full }: DepthFusion, { tracking, di
   // outline cells: a 4 m wall covers about 40 of them, noise doubles that
   const walls = seen.wall.size > 260;
   const ceiling = seen.ceiling.size * CELL > Math.max(2, floorArea * 0.3);
-  const message = tracking === 'lost'
+  const message = tracking === 'finding'
+    ? 'Finding where you left off. Turn slowly and show the part you already scanned, furniture and corners too.'
+    : tracking === 'lost'
     ? pointCount ? 'Lost track of the room. Go back to a spot you already scanned.' : 'Move the phone slowly from side to side.'
     : tracking === 'no-depth'
     ? 'This phone sends no depth readings. Scan with another app and open its file instead.'

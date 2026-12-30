@@ -72,9 +72,8 @@ test('build an object with a subdivided part and an uploaded texture, place it, 
   expect(p.customObjects[0].thumbnail).toMatch(/^data:image/);
   expect(p.materials.find((m: any) => m.id === materialId).pbr.map.kind).toBe('uploaded');
 
-  // open it again: the uploaded picture still loads
+  // the object is still open in the studio, and its uploaded picture loads
   await call(page, 'setMode', 'objects');
-  await page.getByTestId('object-open').click();
   await page.getByTestId('part-row').click();
   await page.getByTestId('material-edit').click();
   await expect(page.getByTestId('material-editor').locator('img[src^="blob:"]')).toBeVisible();

@@ -13,7 +13,7 @@ export interface ScanReview {
 
 export type ScanStage =
   | { name: 'home' }
-  | { name: 'capture'; mode: CaptureMode; source: 'phone' | 'demo' }
+  | { name: 'capture'; mode: CaptureMode; source: 'phone' | 'demo'; /** Go on with the saved walk. */ resume?: boolean }
   | { name: 'review' };
 
 interface ScanStore {
@@ -27,7 +27,9 @@ interface ScanStore {
   goTo: (stage: ScanStage) => void;
   setBusy: (label: string | null) => void;
   setError: (message: string | null) => void;
-  openReview: (review: ScanReview) => void;
+  openReview: (review: ScanReview, history?: PlanDraft[]) => void;
+  /** The plan was made from it, or it was thrown away. */
+  closeReview: () => void;
   /** Change the draft. `step: false` while dragging, so a drag is one undo step. */
   edit: (change: (d: PlanDraft) => PlanDraft, options?: { step?: boolean }) => void;
   /** Remember the current draft as the state undo returns to. */
@@ -45,7 +47,8 @@ export const useScanStore = create<ScanStore>()((set) => ({
   goTo: (stage) => set({ stage, error: null, busy: null }),
   setBusy: (busy) => set({ busy }),
   setError: (error) => set({ error, busy: null }),
-  openReview: (review) => set({ review, history: [], stage: { name: 'review' }, busy: null, error: null }),
+  closeReview: () => set({ review: null, history: [], stage: { name: 'home' }, busy: null, error: null }),
+  openReview: (review, history = []) => set({ review, history, stage: { name: 'review' }, busy: null, error: null }),
   edit: (change, { step = true } = {}) =>
     set((s) => {
       if (!s.review) return s;

@@ -6,6 +6,7 @@ import type { UpAxis } from '../files/orientScan';
 import { useScanStore } from '../scanStore';
 import type { CaptureMode } from '../types';
 import { PlainButton, PrimaryButton } from './buttons';
+import { UnfinishedCard } from './UnfinishedCard';
 
 const FILE_TYPES = '.fpscan,.glb,.gltf,.obj,.ply,.txt';
 
@@ -40,6 +41,8 @@ export function ScanHome() {
             {error}
           </p>
         )}
+
+        <UnfinishedCard phoneProblem={problem} />
 
         <div className="mt-7 grid gap-4 md:grid-cols-2">
           {apple ? (

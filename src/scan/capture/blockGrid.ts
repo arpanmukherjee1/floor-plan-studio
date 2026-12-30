@@ -51,6 +51,17 @@ export class BlockGrid {
     return block * 512 + (((x & 7) << 6) | ((y & 7) << 3) | (z & 7));
   }
 
+  /** What `restore` needs to rebuild this grid. The owner saves its own arrays. */
+  save(): Int32Array {
+    return this.keys.slice(0, this.blockCount);
+  }
+  /** Fill an empty grid; block numbers, and with them all cell indices, come out the same. */
+  restore(keys: Int32Array): void {
+    this.keys.set(keys);
+    keys.forEach((key, block) => this.lookup.set(key, block));
+    this.blockCount = keys.length;
+  }
+
   /** Cell coordinates of a block's first cell. */
   origin(block: number): [number, number, number] {
     const k = this.keys[block];

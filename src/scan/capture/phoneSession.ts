@@ -2,6 +2,7 @@ import { CameraPhotos, type CameraImage } from './cameraPhotos';
 import { createContext, type CaptureOptions, type CaptureSession } from './captureSession';
 import { PointsView } from './pointsView';
 import { PoseTracker, type Tracking } from './poseTracker';
+import { restoreWalk } from '../saved/restoreWalk';
 import { ScanRecorder } from './recorder';
 
 /** Runs a scan on an Android phone: WebXR AR session with depth sensing and, if allowed, camera photos. */
@@ -25,7 +26,7 @@ export async function phoneScanProblem(): Promise<string | null> {
 export const isAppleMobile = (n: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> = navigator): boolean =>
   /iPhone|iPad|iPod/.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1);
 
-export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd }: CaptureOptions): Promise<CaptureSession> {
+export async function startPhoneCapture({ mode, canvas, overlay, saved, onFrame, onEnd }: CaptureOptions): Promise<CaptureSession> {
   const problem = await phoneScanProblem();
   if (problem) throw new Error(problem);
   const gl = createContext(canvas);
@@ -53,6 +54,8 @@ export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd 
     const space = await session.requestReferenceSpace('local');
     const photos = new CameraPhotos(gl);
     const recorder = new ScanRecorder(mode, photos);
+    const earlier = await saved;
+    if (earlier) await restoreWalk(recorder, earlier, { moved: true });
     const points = new PointsView(gl);
     const tracker = new PoseTracker();
     recorder.compass.start();
@@ -69,16 +72,17 @@ export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd 
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const pose = frame.getViewerPose(space);
-      if (!pose) {
+      const viewer = frame.getViewerPose(space);
+      if (!viewer) {
         tracker.lose(time);
         return onFrame('lost');
       }
-      const view = pose.views[0] as CameraView;
-      const { pose: M, steady } = tracker.follow(time, view.transform.matrix, pose.emulatedPosition);
+      const view = viewer.views[0] as CameraView;
+      const { pose, steady } = tracker.follow(time, view.transform.matrix, viewer.emulatedPosition);
+      const M = recorder.place(pose);
       const P = view.projectionMatrix;
       trackedSince ||= time;
-      const tracking: Tracking = !steady ? 'lost' : !anyDepth && time - trackedSince > NO_DEPTH_AFTER ? 'no-depth' : 'ok';
+      const tracking: Tracking = !steady ? 'lost' : !anyDepth && time - trackedSince > NO_DEPTH_AFTER ? 'no-depth' : recorder.finding ? 'finding' : 'ok';
 
       if (steady && time - lastDepth > Math.max(80, cost * 2.5)) {
         const seconds = (time - lastDepth) / 1000;
@@ -87,15 +91,15 @@ export async function startPhoneCapture({ mode, canvas, overlay, onFrame, onEnd 
         const info = frame.getDepthInformation(view);
         if (info) {
           anyDepth = true;
-          recorder.addFrame({ depthAt: safeDepth(info), projection: P, pose: M });
-          photos.consider(recorder.fusion, P, M, seconds, () => cameraImage(binding, view));
+          if (recorder.addFrame({ depthAt: safeDepth(info), projection: P, pose: M }))
+            photos.consider(recorder.fusion, P, M, seconds, () => cameraImage(binding, view));
           cost += (performance.now() - began - cost) * 0.2;
         }
       }
       const area = layer.getViewport(view)!;
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
       gl.viewport(area.x, area.y, area.width, area.height);
-      points.draw(recorder.fusion, P, M, area.height);
+      if (!recorder.finding) points.draw(recorder.fusion, P, recorder.place(pose), area.height);
       onFrame(tracking);
     };
     space.addEventListener('reset', (e) => {

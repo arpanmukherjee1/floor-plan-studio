@@ -12,6 +12,7 @@ realistic 3D and render photos. Everything stays on your computer; there is no a
 - **Scan**: walk around a room with an Android phone, or import a LiDAR scan (GLB) from an iPhone app, and get an editable plan.
 - **Site**: lawn, beds with a choice of plants, paving, deck, pool, fences, facade and roof, with ready-made gardens.
 - **Styles**: restyle the whole home in one step.
+- **Picks up where you left off**: reload or close the tab and the plan, the view and an unfinished scan are still there.
 - **Export**: project file (JSON), printable plan (PDF), 3D model (GLB).
 
 ## Start
@@ -31,6 +32,11 @@ Choose **Open sample home** to see a furnished house.
 - The first 3D view of a furnished house takes 15 to 20 seconds on a laptop with integrated graphics, and the light keeps improving for
   about 15 more. A photo takes minutes there.
 - Projects are stored in the browser. Use **Save project file** for a backup.
+
+## Putting it online
+
+It is a static site. `npm run deploy` builds it and uploads it to Cloudflare with the account wrangler is logged in to.
+Projects and scans stay in the visitor's browser, so every device and every address has its own.
 
 ## Working on the code
 

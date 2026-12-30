@@ -31,6 +31,13 @@ export class Compass {
     this.n++;
   }
 
+  save(): [x: number, y: number, n: number] {
+    return [this.x, this.y, this.n];
+  }
+  restore(sums: [number, number, number]): void {
+    [this.x, this.y, this.n] = sums;
+  }
+
   /** Direction of north in scan (x, z), or undefined when readings disagreed. */
   north(): [number, number] | undefined {
     if (this.n < 20 || Math.hypot(this.x, this.y) / this.n < 0.75) return undefined;

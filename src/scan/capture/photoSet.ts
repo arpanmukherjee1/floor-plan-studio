@@ -26,6 +26,12 @@ export interface PhotoSet {
   pageCount: number;
   /** Quarter-size RGBA copies of every sheet; row 0 is v = 0. */
   readThumbs: () => Uint8Array[];
+  readonly picker: PhotoPicker;
+  /** RGBA pixels of one photo, for saving and restoring a walk. `writePhoto` adds the sheet if needed. */
+  readPhoto: (shot: Shot) => Uint8Array;
+  writePhoto: (shot: Shot, px: Uint8Array) => void;
+  /** Take over the layout of a saved set, before its photos are written. */
+  setLayout: (photo: PhotoSet['photo'], sheet: PhotoSet['sheet']) => void;
   /** One sheet as JPEG with each photo's gain applied. */
   encodePage: (page: number) => Promise<Blob>;
 }
@@ -42,7 +48,7 @@ export const makeShot = (pose: Mat4, projection: Mat4, depth: Float32Array, slot
 /** Decides when the current view deserves a photo: steady, and showing something new or clearly closer. */
 export class PhotoPicker {
   private before: Float32Array | null = null;
-  private readonly best = new Map<number, number>(); // 25 cm cell -> best closeness so far
+  readonly best = new Map<number, number>(); // 25 cm cell -> best closeness so far
 
   /** Returns a function that records the view as photographed, or null when it is not worth it. */
   consider(fusion: DepthFusion, pose: Mat4, seconds: number): (() => void) | null {

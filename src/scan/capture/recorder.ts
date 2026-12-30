@@ -2,9 +2,20 @@ import { newId } from '../../lib/id';
 import type { CaptureMode, MarkerKind, Point3, RoomScan, ScanMarker } from '../types';
 import { buildScanMesh } from './buildScan';
 import { Compass } from './compass';
-import { DepthFusion, type DepthFrame } from './depthFusion';
+import { DepthFusion, type DepthFrame, type FusionState } from './depthFusion';
+import { multiply, type Mat4 } from './matrix';
 import type { Progress } from './photoMapping';
 import type { PhotoSet } from './photoSet';
+import { Relocator } from './relocate';
+
+/** A walk so far, as plain data for IndexedDB. Photos are kept separately (saved/photoArchive.ts). */
+export interface RecorderState {
+  mode: CaptureMode;
+  fusion: FusionState;
+  compass: [number, number, number];
+  path: [number, number][];
+  markers: ScanMarker[];
+}
 
 /** Everything collected during one walk, from the phone or the simulator, until it becomes a RoomScan. */
 export class ScanRecorder {
@@ -16,6 +27,9 @@ export class ScanRecorder {
   distance = 0;
   /** Camera direction on the map, radians clockwise from -z. */
   heading = 0;
+  /** After a break: finds out where the phone is. While it searches nothing is added to the scan. */
+  private relocator: Relocator | null = null;
+  private origin: Mat4 | null = null;
 
   constructor(
     readonly mode: CaptureMode,
@@ -25,8 +39,37 @@ export class ScanRecorder {
     this.fusion = new DepthFusion(mode, random);
   }
 
-  addFrame(frame: DepthFrame): void {
+  save(): RecorderState {
+    return { mode: this.mode, fusion: this.fusion.save(), compass: this.compass.save(), path: this.path, markers: this.markers };
+  }
+
+  /** Take over a saved walk. `moved`: the phone starts with new axes and has to find its place first. */
+  restore(state: RecorderState, { moved }: { moved: boolean }): void {
+    this.fusion.restore(state.fusion);
+    this.compass.restore(state.compass);
+    this.path.push(...state.path);
+    this.markers = state.markers;
+    if (moved) this.relocator = new Relocator(this.fusion);
+  }
+
+  get finding(): boolean {
+    return !!this.relocator;
+  }
+
+  /** A pose of the running session in the axes of the scan. */
+  place(pose: Mat4): Mat4 {
+    return this.origin ? multiply(this.origin, pose) : pose;
+  }
+
+  /** `frame.pose` has gone through `place`. Returns false when the frame only served to find the place again. */
+  addFrame(frame: DepthFrame): boolean {
     const M = frame.pose;
+    if (this.relocator) {
+      this.origin = this.relocator.add(frame);
+      this.distance = this.relocator.distance;
+      if (this.origin) this.relocator = null;
+      return false;
+    }
     const raw = this.fusion.addFrame(frame);
     const jumped = !this.distance || Math.abs(raw - this.distance) > 0.3;
     this.distance = !(raw > 0) ? 0 : jumped ? raw : this.distance + (raw - this.distance) * 0.3;
@@ -34,6 +77,7 @@ export class ScanRecorder {
     this.compass.sample(M);
     const last = this.path[this.path.length - 1];
     if (!last || Math.hypot(last[0] - M[12], last[1] - M[14]) > 0.15) this.path.push([M[12], M[14]]);
+    return true;
   }
 
   /** Pin a marker to the spot under the circle. */

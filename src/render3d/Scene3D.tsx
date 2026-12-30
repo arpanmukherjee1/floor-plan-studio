@@ -13,6 +13,7 @@ import { CameraBridge } from './cameras/cameraBridge';
 import { useCameraStore } from './cameras/cameraStore';
 import { FirstPersonControls } from './cameras/FirstPersonControls';
 import { OrbitCamera } from './cameras/OrbitCamera';
+import { RememberCamera } from './cameras/RememberCamera';
 import { TouchStick } from './cameras/TouchStick';
 import { EYE_HEIGHT, planBounds, walkStart } from './cameras/viewpoints';
 import { EditLayer } from './edit/EditLayer';
@@ -60,6 +61,7 @@ export function Scene3D() {
       >
         {quality === 'flat' && <color attach="background" args={['#c9dcea']} />}
         <CameraBridge />
+        <RememberCamera />
         <FieldOfView />
         <Lighting quality={quality} site={site} floors={floors} activeFloor={activeFloor} covered={covered} />
 

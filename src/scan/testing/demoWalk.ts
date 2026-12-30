@@ -33,7 +33,7 @@ export interface Walk {
   drift?: { metres: number; degrees: number; height: number };
 }
 
-const DEMO_WALK: Walk = {
+export const DEMO_WALK: Walk = {
   boxes: demoFlatBoxes(),
   turn: (17 * Math.PI) / 180,
   stations: [
@@ -141,6 +141,21 @@ export function* walkFrames(walk: Walk, seed = 7): Generator<DemoFrame, void> {
 
 export const demoFrames = () => walkFrames(DEMO_WALK);
 
+/** The rest of the demo walk after a break at `at` (scan x, z), as a phone sees it that starts afresh facing elsewhere. */
+export function resumedWalk(at: [number, number]): Walk {
+  const away = ({ x, z }: Station) => {
+    const [sx, , sz] = toScanSpace(x, 0, z);
+    return Math.hypot(sx - at[0], sz - at[1]);
+  };
+  const nearest = DEMO_WALK.stations.reduce((best, station, i, all) => (away(station) < away(all[best]) ? i : best), 0);
+  // one station back, because the look round at the nearest may have been cut short
+  const rest = DEMO_WALK.stations.slice(Math.max(0, nearest - 1));
+  const { x, z, from } = rest[0];
+  // a look all round first: that is what the screen asks for
+  const stations = [{ x, z, from: from - 360, to: from }, ...rest];
+  return { ...DEMO_WALK, turn: DEMO_WALK.turn + 2.1, stations };
+}
+
 /** Unnormalised: one unit along it is one metre of depth. */
 function rayDirection(M: Mat4, u: number, v: number): [number, number, number] {
   const x = (2 * u - 1) * TAN_X;
@@ -165,7 +180,7 @@ export class DemoPhotos implements PhotoSet {
   readonly sheet = { w: 200 * 8, h: 360 * 4 };
   private readonly pages: Uint8Array[] = [];
   private readonly boxes: Box[] = demoFlatBoxes();
-  private readonly picker = new PhotoPicker();
+  readonly picker = new PhotoPicker();
   private readonly random = seededRandom(3);
 
   get pageCount(): number {
@@ -194,6 +209,26 @@ export class DemoPhotos implements PhotoSet {
       for (let c = 0; c < 3; c++) px[q + c] = Math.min(255, rgb[c] * exposure);
       px[q + 3] = 255;
     });
+  }
+
+  setLayout(): void {
+    // always the same
+  }
+
+  readPhoto({ page, x, y }: Shot): Uint8Array {
+    const { w, h } = this.photo;
+    const px = new Uint8Array(w * h * 4);
+    for (let row = 0; row < h; row++) {
+      const from = ((y + row) * this.sheet.w + x) * 4;
+      px.set(this.pages[page].subarray(from, from + w * 4), row * w * 4);
+    }
+    return px;
+  }
+
+  writePhoto({ page, x, y }: Shot, px: Uint8Array): void {
+    const { w, h } = this.photo;
+    while (page >= this.pages.length) this.pages.push(new Uint8Array(this.sheet.w * this.sheet.h * 4));
+    for (let row = 0; row < h; row++) this.pages[page].set(px.subarray(row * w * 4, (row + 1) * w * 4), ((y + row) * this.sheet.w + x) * 4);
   }
 
   readThumbs(): Uint8Array[] {

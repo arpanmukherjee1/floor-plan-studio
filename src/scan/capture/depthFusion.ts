@@ -39,6 +39,19 @@ export const FUSION_SETTINGS: Record<CaptureMode, FusionSettings> = {
   walkthrough: { pointCell: 0.03, voxel: 0.045, front: 5, back: 3 },
 };
 
+/** Everything fused so far, as plain data for IndexedDB. */
+export interface FusionState {
+  surface: Int32Array;
+  distanceSum: Float32Array<ArrayBuffer>;
+  weight: Float32Array<ArrayBuffer>;
+  points: Float32Array<ArrayBuffer>;
+  pointGrid: Int32Array;
+  pointHits: Uint8Array<ArrayBuffer>;
+  coverage: Map<number, number>;
+  seen: Record<'floor' | 'ceiling' | 'wall', Set<number>>;
+  sightLines: Float32Array<ArrayBuffer>;
+}
+
 /** Key of a 10 cm floor-plan cell in `DepthFusion.coverage`. */
 const MAP_STEP = 0.1;
 const mapKey = (x: number, z: number) => (Math.floor(x / MAP_STEP) + 4096) * 8192 + Math.floor(z / MAP_STEP) + 4096;
@@ -87,6 +100,43 @@ export class DepthFusion {
 
   get full(): boolean {
     return this.pointCount >= MAX_POINTS || this.surface.full || this.pointGrid.full;
+  }
+
+  save(): FusionState {
+    const { surface, pointGrid, coverage, seen } = this;
+    return {
+      surface: surface.save(),
+      distanceSum: this.distanceSum.slice(0, surface.cellCount),
+      weight: this.weight.slice(0, surface.cellCount),
+      points: this.points.slice(0, this.pointCount * 3),
+      pointGrid: pointGrid.save(),
+      pointHits: this.pointHits.slice(0, pointGrid.cellCount),
+      coverage,
+      seen,
+      sightLines: this.sightLines.slice(0, this.sightLineCount * 6),
+    };
+  }
+
+  /** Continue from a saved state. Only on a new instance of the same mode. */
+  restore(s: FusionState): void {
+    this.surface.restore(s.surface);
+    this.pointGrid.restore(s.pointGrid);
+    this.distanceSum = s.distanceSum;
+    this.weight = s.weight;
+    this.pointHits = s.pointHits;
+    this.points = s.points;
+    this.pointCount = s.points.length / 3;
+    s.coverage.forEach((n, key) => this.coverage.set(key, n));
+    for (const side of ['floor', 'ceiling', 'wall'] as const) s.seen[side].forEach((key) => this.seen[side].add(key));
+    this.sightLines.set(s.sightLines);
+    this.sightLineCount = s.sightLines.length / 6;
+  }
+
+  /** Signed distance from the fused surface near a point, or null where nothing was fused. */
+  distanceAt(x: number, y: number, z: number): number | null {
+    const { voxel } = this.settings;
+    const j = this.surface.cell(Math.round(x / voxel), Math.round(y / voxel), Math.round(z / voxel));
+    return j >= 0 && this.weight[j] > 0 ? this.distanceSum[j] / this.weight[j] : null;
   }
 
   /** Fuse one depth image. Returns the distance at the centre of the view. */

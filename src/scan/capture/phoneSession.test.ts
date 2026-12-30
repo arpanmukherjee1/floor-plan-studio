@@ -109,7 +109,7 @@ describe('scanning on a phone', () => {
     const { capture } = await start();
     show({ x: 0.2 });
     const poses: Mat4[] = [];
-    vi.spyOn(capture.recorder, 'addFrame').mockImplementation((f) => void poses.push(f.pose));
+    vi.spyOn(capture.recorder, 'addFrame').mockImplementation((f) => poses.push(f.pose) > 0);
     // the new origin lies 3 m to the right of the old one, so the same spot now has x = -2.8
     const matrix = Float32Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 0, 0, 1]);
     session.space.dispatchEvent(Object.assign(new Event('reset'), { transform: { matrix } }));

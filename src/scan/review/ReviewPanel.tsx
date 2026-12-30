@@ -7,6 +7,7 @@ import { useViewStore } from '../../state/viewStore';
 import type { Units } from '../../types/model';
 import { itemName } from '../convert/furnitureMatch';
 import { canShareScan, saveScan, shareScan } from '../files/shareScan';
+import { clearUnfinished } from '../saved/unfinished';
 import { useScanStore, type ScanReview } from '../scanStore';
 import { PlainButton, PrimaryButton } from '../ui/buttons';
 import { createPlan, isEmptyFloor, type PlanExtras, type PlanTarget } from './createPlan';
@@ -142,14 +143,15 @@ function CreateBar({ review }: { review: ScanReview }) {
   const site = useProjectStore((s) => s.doc.site);
   const bareSite = !site.zones.length && !site.fences.length && site.roof.kind === 'none';
   const [extras, setExtras] = useState<PlanExtras>({ complete: true, outdoors: true });
-  const { setBusy, setError, goTo } = useScanStore.getState();
+  const { setBusy, setError, closeReview } = useScanStore.getState();
   const [failed, setFailed] = useState(false);
 
   const create = async () => {
     setBusy('Creating the plan');
     try {
       await createPlan(review, target, { ...extras, outdoors: extras.outdoors && bareSite });
-      goTo({ name: 'home' });
+      closeReview();
+      void clearUnfinished().catch(() => undefined);
       useViewStore.getState().setMode('design');
     } catch (e) {
       console.error('[scan]', e);

@@ -1,0 +1,9 @@
+{
+  // Static site on Cloudflare: no server code. Headers are in public/_headers.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "floor-plan-studio",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": { "directory": "./dist" }
+}

@@ -6,7 +6,8 @@ import { multiply, type Mat4 } from './matrix';
  * second, shifted copy of the room.
  */
 
-export type Tracking = 'ok' | 'lost' | 'no-depth';
+/** finding = tracking works, but the phone has not yet recognised the saved part of the room. */
+export type Tracking = 'ok' | 'lost' | 'no-depth' | 'finding';
 
 const SETTLE_MS = 400;
 const JUMP = 0.35; // m between two frames: nobody walks that fast, the phone has corrected itself

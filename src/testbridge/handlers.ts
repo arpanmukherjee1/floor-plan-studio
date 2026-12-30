@@ -76,6 +76,7 @@ export function registerDebugHandlers(): void {
   registerDebug('getProject', () => useProjectStore.getState().toProject());
   registerDebug('cameraReady', () => !!cameraBridge.set);
   registerDebug('setCamera', (p, t) => cameraBridge.set?.(p as [number, number, number], t as [number, number, number]));
+  registerDebug('cameraView', () => cameraBridge.get?.() ?? null);
   registerDebug('sceneReady', () => cameraBridge.ready);
   registerDebug('setRender', (r) => useViewStore.getState().setRender(r as 'live' | 'photo'));
   registerDebug('photoSamples', () => cameraBridge.photoSamples);

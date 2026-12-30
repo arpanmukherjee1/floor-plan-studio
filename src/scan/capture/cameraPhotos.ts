@@ -21,7 +21,7 @@ export class CameraPhotos implements PhotoSet {
   private columns = 0;
   private perPage = 0;
   private pages: RenderTexture[] = [];
-  private readonly picker = new PhotoPicker();
+  readonly picker = new PhotoPicker();
   private readonly program: WebGLProgram;
   private readonly quad: WebGLBuffer;
 
@@ -66,11 +66,26 @@ export class CameraPhotos implements PhotoSet {
     const w = Math.round(camera.width * k);
     const h = Math.round(camera.height * k);
     const side = Math.min(4096, this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number);
-    this.columns = Math.floor(side / w);
-    const rows = Math.floor(side / h);
-    this.photo = { w, h };
-    this.sheet = { w: this.columns * w, h: rows * h };
-    this.perPage = this.columns * rows;
+    this.setLayout({ w, h }, { w: Math.floor(side / w) * w, h: Math.floor(side / h) * h });
+  }
+
+  setLayout(photo: PhotoSet['photo'], sheet: PhotoSet['sheet']): void {
+    this.photo = photo;
+    this.sheet = sheet;
+    this.columns = sheet.w / photo.w;
+    this.perPage = (this.columns * sheet.h) / photo.h;
+  }
+
+  readPhoto({ page, x, y }: Shot): Uint8Array {
+    return this.readPixels(this.pages[page], this.photo.w, this.photo.h, x, y);
+  }
+
+  writePhoto({ page, x, y }: Shot, px: Uint8Array): void {
+    const gl = this.gl;
+    while (page >= this.pages.length) this.pages.push(createRenderTexture(gl, this.sheet.w, this.sheet.h));
+    gl.bindTexture(gl.TEXTURE_2D, this.pages[page].texture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, this.photo.w, this.photo.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
   private copy(from: WebGLTexture, to: WebGLFramebuffer, x: number, y: number, w: number, h: number): void {
@@ -91,11 +106,11 @@ export class CameraPhotos implements PhotoSet {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  private readPixels(target: RenderTexture, w: number, h: number): Uint8Array {
+  private readPixels(target: RenderTexture, w: number, h: number, x = 0, y = 0): Uint8Array {
     const gl = this.gl;
     const px = new Uint8Array(w * h * 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return px;
   }

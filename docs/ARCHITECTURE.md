@@ -7,6 +7,14 @@ renders from it: `render2d` draws the plan, `render3d` the building, `export` th
 autosaves it to IndexedDB. Binary data (uploaded GLBs, textures, scans) sits in the `assetBlobs` store
 and is referenced by id.
 
+What a reload brings back, and where it is kept:
+
+| What | Where | Code |
+| --- | --- | --- |
+| The project | IndexedDB `projects` | `persistence/autosave.ts` |
+| Screen, storey, zoom, 3D camera, half-drawn wall, open object | localStorage | `persistence/workspace.ts`, `render3d/cameras/RememberCamera.tsx` |
+| Half-finished walk, unfinished review with its corrections | IndexedDB `settings`, keys `scan:*` | `scan/saved/` |
+
 ## Module map
 
 | Folder | Owns | Entry points |
@@ -80,7 +88,13 @@ and is referenced by id.
 
 `scanToPlan.ts` runs the steps in `convert/` (levels, wall faces, walls, openings, furniture, finishes) and gives a draft that the
 review screen edits. `review/createPlan.ts` writes it into the project as one undo step; `completeRooms.ts` adds what a scan never
-holds (lamps, curtains, rug, chairs). `testing/` has simulated walks; `accuracy.test.ts` states the errors we accept, in metres.
+holds (lamps, curtains, rug, chairs). 
+`saved/` keeps the walk and the review until the plan is created. `walkSaver.ts` stores the recorder every few seconds; new
+state in `ScanRecorder` or `DepthFusion` must be added to their `save` / `restore`. A new AR session has new axes, so a continued
+walk first runs `capture/relocate.ts`, which finds the phone in the saved surface and refuses to guess where a room looks alike from two
+sides. Until then nothing is added to the scan (`recorder.finding`).
+
+`testing/` has simulated walks; `accuracy.test.ts` states the errors we accept, in metres.
 
 ## Editing in 3D (`render3d/edit`)
 

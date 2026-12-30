@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { createEmptyProject } from '../lib/factory';
 import { startAutosave } from '../persistence/autosave';
 import { getRepository } from '../persistence/repo';
+import { restoreWorkspace, startWorkspaceMemory } from '../persistence/workspace';
 import { useProjectStore } from '../state/projectStore';
 import { useViewStore } from '../state/viewStore';
 import type { Project } from '../types/model';
@@ -44,8 +45,10 @@ export function useProjectBootstrap(): void {
       if (cancelled) return;
       useProjectStore.getState().loadProject(project);
       useViewStore.getState().init(project);
+      restoreWorkspace(project);
       useProjectStore.getState().setBootstrapped(true);
-      stopAutosave = startAutosave();
+      const stops = [startAutosave(), startWorkspaceMemory()];
+      stopAutosave = () => stops.forEach((stop) => stop());
     })();
 
     return () => {

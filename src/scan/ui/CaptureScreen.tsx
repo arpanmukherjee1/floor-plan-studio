@@ -4,7 +4,9 @@ import type { CaptureSession } from '../capture/captureSession';
 import { guidance, type Guidance } from '../capture/guidance';
 import { startPhoneCapture } from '../capture/phoneSession';
 import type { Tracking } from '../capture/poseTracker';
-import { reviewScan } from '../files/openScan';
+import { buildAndReview } from '../saved/buildWalk';
+import { loadWalk } from '../saved/unfinished';
+import { WalkSaver } from '../saved/walkSaver';
 import { useScanStore } from '../scanStore';
 import { startDemoCapture } from '../testing/demoSession';
 import type { CaptureMode, MarkerKind, ScanMarker } from '../types';
@@ -22,7 +24,7 @@ interface Status extends Guidance {
  * The walk itself: camera picture with the captured points on top, a live map, what to do next, and markers.
  * Everything a finger needs sits at the bottom. The same screen plays the demo.
  */
-export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'phone' | 'demo' }) {
+export function CaptureScreen({ mode, source, resume = false }: { mode: CaptureMode; source: 'phone' | 'demo'; resume?: boolean }) {
   const overlay = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const backdrop = useRef<HTMLCanvasElement>(null);
@@ -36,6 +38,8 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
   useEffect(() => {
     let live = true;
     let last = 0;
+    let saver: WalkSaver | null = null;
+    let mine: CaptureSession | null = null; // the ref may already hold the next one
     let over = false; // ended before the session was handed to us
     const { goTo, setError } = useScanStore.getState();
     const fail = (message: string) => {
@@ -45,30 +49,26 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
     };
 
     const onFrame = (tracking: Tracking) => {
-      const s = session.current;
+      const s = mine;
       if (!s || !live || performance.now() - last < REFRESH_MS) return;
       last = performance.now();
+      saver?.tick();
       const { fusion, distance } = s.recorder;
       setStatus({ ...guidance(fusion, { tracking, distance }), distance, canMark: tracking === 'ok' && !!fusion.aim });
       drawMiniMap(map.current!, s.recorder);
     };
 
     const onEnd = async () => {
-      const s = session.current;
+      const s = mine;
       if (!s) return void (over = true);
+      if (live) setBuilding('Saving the scan');
+      await saver?.save();
+      saver?.stop();
       if (!live) return s.dispose();
       const awake = await navigator.wakeLock?.request('screen').catch(() => null); // building takes a while
       setBuilding('Building the scan');
       try {
-        if (s.recorder.fusion.pointCount < 500) throw new Error('Nothing was captured. Move slowly, in good light, and point at the walls.');
-        const scan = await s.recorder.finish(source, async (label, fraction) => {
-          setBuilding(fraction ? `${label} ${Math.round(fraction * 100)}%` : label);
-          await new Promise((r) => setTimeout(r, 0));
-        });
-        if (!scan) throw new Error('Too little was captured to build a surface. Scan again and move closer to the walls.');
-        if (!live) return;
-        setBuilding('Finding walls, doors and furniture');
-        await reviewScan(scan);
+        await buildAndReview(s.recorder, source, setBuilding, () => live);
       } catch (e) {
         fail(e instanceof Error ? e.message : 'The scan could not be built.');
       } finally {
@@ -77,11 +77,18 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
       }
     };
 
-    const options = { mode, canvas: canvas.current!, overlay: overlay.current!, onFrame, onEnd: () => void onEnd() };
-    const start = source === 'demo' ? Promise.resolve().then(() => startDemoCapture(options, backdrop.current!)) : startPhoneCapture(options);
+    const saved = resume ? loadWalk() : undefined;
+    saved?.catch(() => undefined); // reported below, once the session waits for it
+    const options = { mode, saved, canvas: canvas.current!, overlay: overlay.current!, onFrame, onEnd: () => void onEnd() };
+    const start = source === 'demo' ? startDemoCapture(options, backdrop.current!) : startPhoneCapture(options);
     start.then(
-      (s) => {
-        session.current = s;
+      async (s) => {
+        mine = s;
+        if (live) {
+          session.current = s;
+          setMarkers(s.recorder.markers);
+        }
+        saver = new WalkSaver(s.recorder, source, await saved);
         if (!live) s.stop();
         if (over) void onEnd();
       },
@@ -89,9 +96,9 @@ export function CaptureScreen({ mode, source }: { mode: CaptureMode; source: 'ph
     );
     return () => {
       live = false;
-      session.current?.stop();
+      mine?.stop();
     };
-  }, [mode, source]);
+  }, [mode, source, resume]);
 
   const addMarker = (kind: MarkerKind, label: string) => {
     session.current?.recorder.addMarker(kind, label);
