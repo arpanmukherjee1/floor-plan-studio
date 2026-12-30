@@ -17,6 +17,7 @@ import { SiteLayer2D } from '../site/SiteLayer2D';
 import { addDraftPoint, finishDraft } from '../site/siteTools';
 import { ScanLayer2D } from '../scan/ScanLayer2D';
 import { ServicesLayer2D } from '../services/ServicesLayer2D';
+import { ServicesToggle } from '../services/ServicesToggle';
 import { StructureLayer2D } from '../structures/StructureLayer2D';
 import { projectExtent } from '../structures/extent';
 import { useTemplateDialog } from '../structures/TemplateDialog';
@@ -557,6 +558,7 @@ export function Canvas2D() {
       )}
 
       <div data-ui-overlay className="absolute bottom-3 right-3 flex rounded-lg border border-line bg-panel p-0.5 shadow-md">
+        <ServicesToggle />
         <IconButton label="Zoom out" data-testid="zoom-out" onClick={() => zoomAt({ x: size.w / 2, y: size.h / 2 }, 1 / 1.25)} className="!size-7">
           <Minus size={15} />
         </IconButton>

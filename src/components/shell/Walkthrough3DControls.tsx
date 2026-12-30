@@ -2,6 +2,7 @@
 import { Aperture, Clapperboard, DoorOpen, Footprints, Grid2x2, Home, Layers, MapPin, Orbit, PanelTopOpen, PencilLine, Sparkles, Zap } from 'lucide-react';
 import { isRunning, useFilmStore } from '../../animation/films/filmStore';
 import { useEditStore } from '../../render3d/edit/editStore';
+import { ServicesToggle } from '../../services/ServicesToggle';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
 import { IconButton, Segmented } from '../ui';
@@ -78,6 +79,7 @@ export function Walkthrough3DControls() {
               <PanelTopOpen size={15} />
             </IconButton>
           )}
+          {!photo && <ServicesToggle />}
           <IconButton label="Pin a note" active={tool === 'note'} data-testid="note3d-toggle" onClick={() => setTool(tool === 'note' ? 'select' : 'note')} className="!size-7">
             <MapPin size={15} />
           </IconButton>

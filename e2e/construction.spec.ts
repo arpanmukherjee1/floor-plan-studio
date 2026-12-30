@@ -81,3 +81,32 @@ test('keeps 3D running with the systems on and switches them all off', async ({ 
   await page.getByTestId('systems-all').click();
   await expect(page.getByTestId('system-drainage')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('one button hides the services and brings back the same ones, on the plan and in 3D', async ({ page }) => {
+  const toggle = page.getByTestId('services-toggle');
+  const power = page.getByTestId('system-power');
+  const drainage = page.getByTestId('system-drainage');
+  await page.getByTestId('tab-services').click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(power).toHaveAttribute('aria-pressed', 'true');
+  await drainage.click(); // off
+  await toggle.click();
+  await expect(power).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(power).toHaveAttribute('aria-pressed', 'true');
+  await expect(drainage).toHaveAttribute('aria-pressed', 'false');
+
+  await call(page, 'setMode', 'walkthrough');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(power).toHaveAttribute('aria-pressed', 'false');
+
+  // another project starts with them hidden, and without any there is no button
+  await toggle.click();
+  await call(page, 'loadProject', 'home');
+  await expect(power).toHaveAttribute('aria-pressed', 'false');
+  await call(page, 'loadProject', null);
+  await expect(toggle).toHaveCount(0);
+});

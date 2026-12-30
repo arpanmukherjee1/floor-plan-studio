@@ -27,6 +27,8 @@ export interface ViewStore {
   helpOpen: boolean;
   /** Building services drawn on the plan and, through the walls, in 3D. */
   visibleSystems: ServiceSystem[];
+  /** What the show/hide button brings back. */
+  lastSystems: ServiceSystem[];
   showStructure: boolean;
 
   init: (p: Project) => void;
@@ -59,6 +61,7 @@ export const useViewStore = create<ViewStore>()((set) => ({
   notesPanelOpen: false,
   helpOpen: false,
   visibleSystems: [],
+  lastSystems: [],
   showStructure: true,
 
   init: (p) =>
@@ -67,6 +70,8 @@ export const useViewStore = create<ViewStore>()((set) => ({
       activeFloorId: p.building.floors[0]?.id ?? null,
       twoD: { panX: 0, panY: 0, zoom: DEFAULT_ZOOM },
       threeD: { cameraMode: 'orbit', quality: 'realistic', showAllFloors: false, showRoof: false, render: 'live', editing: true },
+      visibleSystems: [],
+      lastSystems: [],
     }),
   setMode: (m) => set({ mode: m }),
   setActiveFloor: (id) => set({ activeFloorId: id }),
