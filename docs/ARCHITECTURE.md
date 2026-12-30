@@ -183,7 +183,8 @@ One list of tools, `assistant/tools/index.ts`, serves both ways in:
 - The relay stores hashes of tokens and the tool list, never project data. Permissions go only to Claude's own callback address or a program on
   the same computer (`redirectHost`). The browser proves itself with a secret in localStorage; the relay knows only its hash.
 - `node scripts/connector-check.mjs` (after a build) plays Claude against the real Worker on this computer; `--url` checks a published site.
-- `public/_headers` has a strict Content-Security-Policy. The dev server doesn't send it, so try new kinds of resources in that check or `wrangler dev`.
+- `public/_headers` has a strict Content-Security-Policy. The dev server doesn't send it: after adding a new kind
+  of resource, build and run its browser tests through `node scripts/on-worker.mjs`.
 
 ## Interface
 

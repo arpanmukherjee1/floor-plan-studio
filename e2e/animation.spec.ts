@@ -126,6 +126,7 @@ test('movements are made, tuned and tried in the Object Studio', async ({ page }
 });
 
 test('a film is made, changed, played and leaves everything as it was', async ({ page }) => {
+  test.setTimeout(120_000); // waits for the light twice, on a graphics card shared with other tests
   await open3D(page);
   const hour = (await project(page)).site.timeOfDay;
   await page.getByTestId('films-toggle').click();
@@ -176,7 +177,8 @@ test('a film is saved as a video that plays', async ({ page }) => {
   const video = await page.evaluate(async ([b64, type]) => {
     const v = document.createElement('video');
     v.muted = true;
-    v.src = `data:${type};base64,${b64}`;
+    // a blob, as the site's security policy allows no data: videos
+    v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type }));
     await new Promise((ok, bad) => { v.onloadeddata = ok; v.onerror = () => bad(new Error(v.error?.message ?? 'unreadable')); });
     v.currentTime = 1;
     await new Promise((ok) => (v.onseeked = ok));

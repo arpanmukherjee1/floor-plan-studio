@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { call, getState as state, waitBootstrapped } from './helpers';
 
 const gotoApp = async (page: Page) => {
-  await page.goto('/');
+  await page.goto('/?e2e=1');
   await waitBootstrapped(page);
   await call(page, 'reset');
 };
