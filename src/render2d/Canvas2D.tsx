@@ -16,6 +16,10 @@ import type { Floor, Id, OpeningKind, Vec2, Wall } from '../types/model';
 import { SiteLayer2D } from '../site/SiteLayer2D';
 import { addDraftPoint, finishDraft } from '../site/siteTools';
 import { ScanLayer2D } from '../scan/ScanLayer2D';
+import { ServicesLayer2D } from '../services/ServicesLayer2D';
+import { StructureLayer2D } from '../structures/StructureLayer2D';
+import { useTemplateDialog } from '../structures/TemplateDialog';
+import { usePlanImport } from '../planImport/PlanImport';
 import { GridLayer } from './layers/GridLayer';
 import { RoomsLayer } from './layers/RoomsLayer';
 import { StoreyBelowLayer } from './layers/StoreyBelowLayer';
@@ -440,7 +444,9 @@ export function Canvas2D() {
           <StoreyBelowLayer />
           <WallsLayer />
           <OpeningsLayer />
+          <StructureLayer2D />
           <ItemsLayer />
+          <ServicesLayer2D />
           <NotesLayer />
         </Layer>
 
@@ -559,13 +565,19 @@ export function Canvas2D() {
         <div data-testid="empty-state" className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="pointer-events-auto w-80 rounded-xl border border-line bg-panel p-6 text-center shadow-lg">
             <h2 className="text-base font-semibold">Start your floor plan</h2>
-            <p className="mt-1.5 text-muted">Draw walls and rooms are found for you, or look around a finished home first.</p>
-            <div className="mt-4 flex justify-center gap-2">
+            <p className="mt-1.5 text-muted">Draw it, start from a ready-made building, or upload a plan you already have.</p>
+            <div className="mt-4 grid grid-cols-2 gap-2 *:justify-center">
               <Button variant="primary" data-testid="start-drawing-btn" onClick={() => useSelectionStore.getState().setTool('wall')}>
                 Draw walls
               </Button>
               <Button data-testid="open-sample-btn" onClick={openSampleProject}>
                 Open sample home
+              </Button>
+              <Button data-testid="start-import-btn" onClick={() => usePlanImport.getState().start()}>
+                Upload a plan
+              </Button>
+              <Button data-testid="start-template-btn" onClick={() => useTemplateDialog.getState().setOpen(true)}>
+                Ready-made
               </Button>
             </div>
           </div>

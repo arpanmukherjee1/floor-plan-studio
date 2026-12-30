@@ -23,6 +23,9 @@ const BY_KIND = {
   gravel: GravelZone,
   bed: BedZone,
   pool: PoolZone,
+  pitch: LawnZone,
+  court: PavedZone,
+  road: PavedZone,
 } as const;
 
 /** Every outdoor area, each pickable through userData.ref. */

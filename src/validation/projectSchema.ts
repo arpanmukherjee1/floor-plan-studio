@@ -69,6 +69,66 @@ const pinnedNote = z.object({
   resolved: z.boolean().optional(),
 });
 
+const system = z.enum(['power', 'lighting', 'data', 'coldWater', 'hotWater', 'drainage', 'rainwater', 'ventilation', 'heating', 'gas', 'fire']);
+
+const services = z.object({
+  points: z.array(
+    z.object({
+      id: z.string(),
+      system,
+      kind: z.string(),
+      position: vec3,
+      rotationY: z.number(),
+      wallId: z.string().optional(),
+      itemId: z.string().optional(),
+      circuitId: z.string().optional(),
+      label: z.string().optional(),
+      load: z.number().optional(),
+      auto: z.boolean().optional(),
+    }),
+  ),
+  runs: z.array(
+    z.object({
+      id: z.string(),
+      system,
+      path: z.array(vec3),
+      size: z.number(),
+      fromId: z.string().optional(),
+      toId: z.string().optional(),
+      circuitId: z.string().optional(),
+      slope: z.number().optional(),
+      label: z.string().optional(),
+      auto: z.boolean().optional(),
+    }),
+  ),
+  circuits: z.array(z.object({ id: z.string(), name: z.string(), system, breaker: z.number(), cable: z.number(), rcd: z.boolean() })),
+});
+
+const member = z.object({
+  id: z.string(),
+  kind: z.enum(['column', 'beam', 'truss', 'purlin', 'brace', 'footing', 'stripFooting', 'step']),
+  from: vec3,
+  to: vec3,
+  section: z.object({ shape: z.enum(['rect', 'round', 'I', 'truss']), w: z.number(), d: z.number() }),
+  materialId: z.string(),
+  rotation: z.number().optional(),
+  label: z.string().optional(),
+  auto: z.boolean().optional(),
+});
+
+const marking = z.object({
+  id: z.string(),
+  name: z.string(),
+  points: z.array(vec2),
+  closed: z.boolean(),
+  filled: z.boolean(),
+  width: z.number(),
+  color: z.string(),
+  dash: z.number().optional(),
+  group: z.string().optional(),
+  floorId: z.string().optional(),
+});
+
 const floor = z.object({
   id: z.string(),
   name: z.string(),
@@ -81,6 +141,8 @@ const floor = z.object({
   items: z.array(placedItem),
   notes: z.array(pinnedNote),
   visible: z.boolean(),
+  services: services.optional(),
+  structure: z.array(member).optional(),
   scan: z
     .object({ assetId: z.string(), offset: vec3, rotationY: z.number(), visible: z.boolean(), opacity: z.number() })
     .optional(),
@@ -107,12 +169,34 @@ const customPart = z.object({
   hidden: z.boolean().optional(),
 });
 
+const animation = z.object({
+  duration: z.number().positive(),
+  repeat: z.enum(['loop', 'pingpong', 'once']),
+  trigger: z.enum(['always', 'near', 'click']),
+  tracks: z.array(
+    z.object({
+      id: z.string(),
+      target: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('part'), id: z.string() }),
+        z.object({ kind: z.literal('group'), name: z.string() }),
+        z.object({ kind: z.literal('object') }),
+      ]),
+      channel: z.enum(['move', 'turn', 'size']),
+      axis: z.enum(['x', 'y', 'z']),
+      keys: z.array(z.object({ t: z.number(), v: z.number() })),
+      easing: z.enum(['linear', 'smooth', 'bounce', 'step']),
+      pivot: vec3.optional(),
+    }),
+  ),
+});
+
 const customObject = z.object({
   id: z.string(),
   name: z.string(),
   parts: z.array(customPart),
   mount: z.enum(['floor', 'wall', 'ceiling', 'surface']).optional(),
   thumbnail: z.string().optional(),
+  animation: animation.optional(),
 });
 
 const site = z.object({
@@ -122,7 +206,7 @@ const site = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
-      kind: z.enum(['lawn', 'patio', 'deck', 'path', 'driveway', 'bed', 'gravel', 'pool']),
+      kind: z.enum(['lawn', 'patio', 'deck', 'path', 'driveway', 'bed', 'gravel', 'pool', 'pitch', 'court', 'road']),
       boundary: z.array(vec2),
       materialId: z.string(),
       height: z.number(),
@@ -149,6 +233,7 @@ const site = z.object({
   sky: z.enum(['day', 'sunset', 'garden', 'night']),
   timeOfDay: z.number(),
   northDeg: z.number(),
+  markings: z.array(marking).optional(),
 });
 
 const materialDef = z
@@ -179,6 +264,25 @@ const viewpoint = z.object({
   floorId: z.string().nullable(),
 });
 
+const point3 = z.tuple([z.number(), z.number(), z.number()]);
+const span = z.tuple([z.number(), z.number()]);
+const film = z.object({
+  id: z.string(),
+  name: z.string(),
+  shots: z.array(
+    z.object({
+      id: z.string(),
+      duration: z.number().positive(),
+      caption: z.string().optional(),
+      camera: z.array(z.object({ position: point3, target: point3 })).min(1),
+      fov: z.number(),
+      timeOfDay: span.optional(),
+      build: span.optional(),
+      systems: z.array(system).optional(),
+    }),
+  ),
+});
+
 const settings = z
   .object({
     units: z.enum(['metric', 'imperial']),
@@ -186,6 +290,7 @@ const settings = z
     snap: z.object({ grid: z.boolean(), endpoint: z.boolean(), angle: z.boolean(), angleStepDeg: z.number() }),
     defaultWallThickness: z.number(),
     defaultWallHeight: z.number(),
+    buildingCode: z.enum(['eu', 'in', 'us']).optional(),
   })
   .passthrough();
 
@@ -202,6 +307,7 @@ export const projectSchema = z.object({
   customObjects: z.array(customObject),
   site,
   viewpoints: z.array(viewpoint).optional(),
+  films: z.array(film).optional(),
   settings,
   thumbnailDataUrl: z.string().optional(),
 });

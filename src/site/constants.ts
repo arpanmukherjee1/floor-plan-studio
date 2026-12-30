@@ -20,6 +20,9 @@ export const ZONE_DEFAULTS: Record<SiteZoneKind, ZoneDefaults> = {
   bed: { name: 'Planting bed', height: 0.1, materialId: 'mat.stone.concrete', heightLabel: 'Edge height', materialLabel: 'Edging' },
   gravel: { name: 'Gravel', height: 0.02, materialId: 'mat.ground.gravel', materialLabel: 'Gravel' },
   pool: { name: 'Pool', height: 1.4, materialId: 'mat.tile.white', heightLabel: 'Depth', materialLabel: 'Tiles' },
+  pitch: { name: 'Pitch', height: 0.01, materialId: 'mat.ground.grass', materialLabel: 'Surface' },
+  court: { name: 'Court', height: 0.02, materialId: 'mat.ground.asphalt', materialLabel: 'Surface' },
+  road: { name: 'Road', height: 0.02, materialId: 'mat.ground.asphalt', materialLabel: 'Surface' },
 };
 
 export const ZONE_KINDS = Object.keys(ZONE_DEFAULTS) as SiteZoneKind[];

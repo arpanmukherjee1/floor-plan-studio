@@ -9,6 +9,10 @@ import { useSelectionStore } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
 import { Site3D } from '../site/Site3D';
 import { ScanUnderlay3D } from '../scan/ScanUnderlay3D';
+import { AnimationDriver } from '../animation/AnimationDriver';
+import { FilmBar } from '../animation/FilmBar';
+import { Services3D } from '../services/Services3D';
+import { Structure3D } from '../structures/Structure3D';
 import { CameraBridge } from './cameras/cameraBridge';
 import { useCameraStore } from './cameras/cameraStore';
 import { FirstPersonControls } from './cameras/FirstPersonControls';
@@ -74,7 +78,10 @@ export function Scene3D() {
               <ScanUnderlay3D floor={f} />
             </group>
           ))}
+          <Structure3D />
+          <Services3D />
         </EditLayer>
+        <AnimationDriver />
         {tool === 'note' && activeFloor && <NoteCatcher floorId={activeFloor.id} y={elevation + 0.03} />}
 
         {cameraMode === 'orbit' ? (
@@ -87,6 +94,7 @@ export function Scene3D() {
       <Notes3D floors={floors} />
       <LightingPanel />
       <PhotoView />
+      <FilmBar />
     </div>
   );
 }

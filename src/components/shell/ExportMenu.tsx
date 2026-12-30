@@ -1,8 +1,10 @@
 // File menu: new, export, import. Export code pulls in three.js / jsPDF, so it is imported on demand.
 import { useRef, useState } from 'react';
-import { Box, Download, FileJson, FilePlus2, FileText, FolderOpen, History, Home, X } from 'lucide-react';
+import { Box, Download, FileJson, Building2, FilePlus2, FileText, FileUp, DraftingCompass, FolderOpen, History, Home, X } from 'lucide-react';
 import { openBlankProject, openSampleProject, openStoredProject, otherProjects } from '../../lib/openProject';
 import type { ProjectSummary } from '../../types/model';
+import { usePlanImport } from '../../planImport/PlanImport';
+import { useTemplateDialog } from '../../structures/TemplateDialog';
 import { Menu } from '../ui';
 
 export function ExportMenu() {
@@ -31,10 +33,13 @@ export function ExportMenu() {
         icon={<Download size={16} />}
         entries={[
           { label: 'New project', testid: 'new-project', icon: <FilePlus2 size={15} />, onClick: openBlankProject },
+          { label: 'New building from a template…', testid: 'new-from-template', icon: <Building2 size={15} />, onClick: () => useTemplateDialog.getState().setOpen(true) },
+          { label: 'Upload floor plan (image or PDF)…', testid: 'import-plan', icon: <FileUp size={15} />, onClick: () => usePlanImport.getState().start() },
           { label: 'Open sample home', testid: 'open-sample', icon: <Home size={15} />, onClick: openSampleProject },
           { label: 'Open project file…', testid: 'import-json', icon: <FolderOpen size={15} />, onClick: () => input.current?.click() },
           { label: 'Save project file', testid: 'export-json', divider: true, icon: <FileJson size={15} />, onClick: () => attempt(async () => (await import('../../export/exportJson')).exportProjectJson()) },
           { label: 'Export PDF sheet', testid: 'export-pdf', icon: <FileText size={15} />, onClick: () => attempt(async () => (await import('../../export/exportPdf')).exportProjectPdf()) },
+          { label: 'Construction drawings (PDF)', testid: 'export-drawings', icon: <DraftingCompass size={15} />, onClick: () => attempt(async () => (await import('../../construction/drawingSet')).exportDrawingSet()) },
           { label: 'Export 3D model (GLB)', testid: 'export-glb', icon: <Box size={15} />, onClick: () => attempt(async () => (await import('../../export/exportGltf')).exportProjectGlb()) },
           // last, because they arrive a moment after the menu opens and would push other entries under the pointer
           ...others.map((p, i) => ({

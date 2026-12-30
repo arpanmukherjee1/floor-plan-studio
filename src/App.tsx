@@ -15,6 +15,8 @@ import { NotesPanel } from './components/panels/NotesPanel';
 import { Walkthrough3DControls } from './components/shell/Walkthrough3DControls';
 import { HelpOverlay } from './components/HelpOverlay';
 import { ScanReference } from './scan/ScanReference';
+import { PlanImport } from './planImport/PlanImport';
+import { TemplateDialog } from './structures/TemplateDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Three.js / drei live behind the 3D view — lazy-loaded so the 2D editor's initial bundle stays small.
@@ -100,6 +102,8 @@ export default function App() {
       </div>
       {notesOpen && <NotesPanel />}
       <HelpOverlay />
+      <TemplateDialog />
+      <PlanImport />
     </div>
   );
 }
