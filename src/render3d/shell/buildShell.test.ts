@@ -23,7 +23,7 @@ const OPTS: ShellOptions = { facadeMaterialId: 'mat.brick.red', ceiling: true, t
 
 const byId = (nodes: ShellNode[], id: string) => nodes.find((n) => n.ref.id === id)!;
 const surfaceArea = (g: BufferGeometry) => {
-  const p = g.attributes.position.array;
+  const p = (g.index ? g.toNonIndexed() : g).attributes.position.array;
   let sum = 0;
   for (let i = 0; i < p.length; i += 9) {
     const [ax, ay, az] = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];

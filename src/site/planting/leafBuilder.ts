@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, SRGBColorSpace, Vector3 } from 'three';
+import { shareCorners } from '../../render3d/materials/shareCorners';
 import { between, type Random } from '../geometry/random';
 
 /**
@@ -142,6 +143,6 @@ export class LeafBuilder {
       for (let v = 0, o = i * 3; o < data.length; o += 9) for (let c = 0; c < 3; c++) own[v++] = data[o + c];
       g.setAttribute(name, new BufferAttribute(own, 3));
     });
-    return g;
+    return shareCorners(g);
   }
 }

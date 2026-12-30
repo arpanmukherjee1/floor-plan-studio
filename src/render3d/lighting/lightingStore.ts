@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { CameraSetting } from './exposure';
 
 /** 0 = best. The frame loop steps down on its own when walking gets slow. */
-export type QualityTier = 0 | 1 | 2;
+export type QualityTier = 0 | 1 | 2 | 3;
 
 interface LightingStore {
   /** Photographer's correction on top of the automatic exposure, in stops. */
@@ -47,6 +47,8 @@ export const lightingState = {
   /** Probes and reflections match what is on screen. */
   baked: false,
   tier: 0 as QualityTier,
+  /** The camera is on the move: heavy work that can wait does. */
+  moving: false,
   /** Milliseconds per frame while moving, smoothed. For measuring. */
   frameTime: 0,
   /** Set to force a redraw of a scene that looks unchanged, e.g. an animated shader. */

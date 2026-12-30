@@ -99,6 +99,9 @@ minute after `npm run deploy` Cloudflare serves old and new files mixed: wait be
 - **Wood grain** follows U in every wood material, so builders only choose the grain axis.
 - **Scene readiness.** `cameraBridge.ready` turns true when textures, models and light probes are done. Snapshots wait for it.
 - **Viewpoints** are part of the project (`Project.viewpoints`), so they travel with the file.
+- **Speed of the live view.** Most of a frame on built-in graphics goes into corner points, so finished geometry goes through
+  `materials/shareCorners.ts`. `lighting/FrameLoop.tsx` lowers the quality while moving and refines the still picture over 16 frames;
+  `shadowKeeper.ts` redraws only the shadows of lamps that changed; the light bake waits while the camera moves.
 - **GLB export** draws shell and items itself and lets `buildExportSite.tsx` render the site's own React parts off screen.
   Leaves and pebbles are left out and other instanced meshes become plain ones.
 - **Photo mode** renders the same three.js scene as the live view. Mark helpers (gizmos, labels, catchers) with

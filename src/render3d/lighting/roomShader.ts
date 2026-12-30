@@ -150,6 +150,9 @@ const indoorsElse = (indoors: string, otherwise: string) => `
 	#endif
 	{ ${otherwise} }`;
 
+// A lamp whose light does not reach a spot costs nothing there. Unlit is black, so the picture is the same.
+const DIRECT = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+
 let installed = false;
 
 /** Call once before the first render. */
@@ -162,6 +165,8 @@ export function installRoomShader(): void {
   };
   ShaderChunk.lightprobes_pars_fragment += PARS;
   swap('lights_fragment_begin', '#if NUM_LIGHT_PROBE_GRIDS > 0', DIFFUSE);
+  if (!ShaderChunk.lights_fragment_begin.includes(DIRECT)) throw new Error('three.js shader changed: direct light not found');
+  ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replaceAll(DIRECT, `if ( directLight.visible && directLight.color != vec3( 0.0 ) ) { ${DIRECT} }`);
   swap('lights_fragment_maps', IRRADIANCE, indoorsElse('', IRRADIANCE));
   swap(
     'lights_fragment_maps',

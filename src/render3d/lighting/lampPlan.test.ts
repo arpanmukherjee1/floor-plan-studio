@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getCatalogItem } from '../../catalog/registry';
 import { TEMPLATES, objectFromTemplate } from '../../objects/templates';
 import { createSampleProject } from '../../sample/sampleProject';
-import { lampsOf, nearestLamps } from './lampPlan';
+import { keepSlots, lampsOf, nearestLamps } from './lampPlan';
 
 describe('lamps', () => {
   it('places the bulb with the item, following plan rotation', () => {
@@ -26,6 +26,22 @@ describe('lamps', () => {
     // the same lamp with its glowing parts painted over is off
     const off = { ...item, materialOverrides: Object.fromEntries(object.parts.map((p) => [p.id, 'mat.metal.black'])) };
     expect(lampsOf([{ ...floor, items: [off] }], [object], materials)).toEqual([]);
+  });
+
+  it('leaves lamps in their slots while the viewer walks', () => {
+    const l = (id: string) => ({ id, position: [0, 1, 0] as [number, number, number], color: '#fff', intensity: 1, distance: 5 });
+    const order = (before: string, next: string) => keepSlots([...before].map(l), [...next].map(l), 3).map((x) => x.id).join('');
+    expect(order('abcde', 'cabed')).toBe('abcde');
+    expect(order('abcde', 'cdaeb')).toBe('adcbe'); // d takes the place b had among the shadowed
+    expect(order('', 'abcd')).toBe('abcd');
+    expect(order('abcde', 'ba')).toBe('ab');
+  });
+
+  it('does not swap lamps that are about as near', () => {
+    const at = (id: string, x: number) => ({ id, position: [x, 1, 0] as [number, number, number], color: '#fff', intensity: 1, distance: 5 });
+    const [a, b] = [at('a', 0), at('b', 4)];
+    const from = (x: number) => nearestLamps([a, b], { x, y: 1, z: 0 }, 1, [a])[0].id;
+    expect([from(1), from(2.3), from(3)]).toEqual(['a', 'a', 'b']);
   });
 
   it('keeps the nearest', () => {

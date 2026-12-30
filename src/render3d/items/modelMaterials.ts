@@ -2,6 +2,7 @@ import { type BufferGeometry, Matrix4, Mesh, type Material, type MeshStandardMat
 import type { CatalogDef, ModelSlotRule } from '../../catalog/defs/types';
 import { findMaterial } from '../../catalog/materials';
 import { getMaterial, metricBoxUV } from '../materials';
+import { shareCorners } from '../materials/shareCorners';
 import type { ItemLook } from './buildItemObject';
 import { imagePixels } from './imagePixels';
 import { splitGeometry, usesColour } from './modelPieces';
@@ -63,7 +64,7 @@ function refinish(piece: Mesh, scan: MeshStandardMaterial, toMetres: Matrix4): v
   let g = refinished.get(piece.geometry);
   if (!g) {
     const inMetres = piece.geometry.clone().applyMatrix4(toMetres);
-    g = metricBoxUV(bakeRelief(inMetres, scan)).applyMatrix4(toMetres.clone().invert());
+    g = shareCorners(metricBoxUV(bakeRelief(inMetres, scan)).applyMatrix4(toMetres.clone().invert()));
     refinished.set(piece.geometry, g);
   }
   piece.geometry = g;

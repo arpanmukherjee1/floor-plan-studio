@@ -1,6 +1,7 @@
 import { BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { metricBoxUV } from '../../render3d/materials/uv';
+import { shareCorners } from '../../render3d/materials/shareCorners';
 import { hash } from './noise';
 import type { P3 } from './shapes';
 
@@ -57,6 +58,6 @@ export class Kit {
   }
 
   finish(): Map<string, BufferGeometry> {
-    return new Map([...this.slots].map(([slot, list]) => [slot, list.length === 1 ? list[0] : mergeGeometries(list)]));
+    return new Map([...this.slots].map(([slot, list]) => [slot, shareCorners(list.length === 1 ? list[0] : mergeGeometries(list))]));
   }
 }

@@ -134,4 +134,4 @@ export const distantTrees = (): PlantPart[] =>
     buildFarTree('far1', 12, 4.6, { h: 80, s: 36, l: 34 }),
     buildFarTree('far2', 15, 4.4, { h: 92, s: 32, l: 28 }),
     buildFarTree('far3', 8.5, 4.4, { h: 72, s: 37, l: 38 }),
-  ].map((leaves) => ({ geometry: leaves.build(2), material: foliageMaterial })));
+  ].map((leaves) => ({ geometry: leaves.build(2), far: leaves.build(3), material: foliageMaterial })));

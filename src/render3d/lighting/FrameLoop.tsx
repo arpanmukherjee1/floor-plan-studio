@@ -2,8 +2,9 @@
  * Draws the picture: ambient occlusion, bloom, tone mapping, anti-aliasing, and the automatic exposure.
  *
  * Takes over rendering from react-three-fiber to save power and gain quality on laptops: while something
- * moves it draws at screen resolution with quality that adapts to the GPU; once still it draws one
- * supersampled frame and then nothing until the scene changes. Tells cameraBridge when the picture is final.
+ * moves it draws at screen resolution with quality that adapts to the GPU; once still it refines the picture over
+ * a number of frames and then draws nothing until the scene changes. Tells cameraBridge when the picture is final.
+ * Moving and still pictures have effects and buffers of their own: resizing shared ones made every start and stop jerk.
  */
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -13,16 +14,20 @@ import { HalfFloatType, Matrix4, NoToneMapping, Uniform, Vector3, type Perspecti
 import type { Quality } from '../../types/model';
 import { cameraBridge } from '../cameras/cameraBridge';
 import { useViewStore } from '../../state/viewStore';
+import { AccumulatePass, pixelShift } from './accumulate';
 import type { CameraSetting } from './exposure';
 import { FILM_LOOK, HIGHLIGHTS } from './filmLook';
 import { lightingState, useLightingStore, type QualityTier } from './lightingStore';
 import { Mirrors } from './mirrors';
 
-const STILL_AFTER = 0.25; // s without movement before the supersampled frame
-const STILL_SCALE = 2;
-const STILL_SAMPLES = 4; // per pixel on top: hairline gaps in joinery break up into dashes without
+const STILL_AFTER = 0.25; // s without movement before the picture is refined
+const STILL_FRAMES = 16; // averaged for it, each a fraction of a pixel aside: hairline gaps in joinery break up into dashes with few
+const PRINT_SCALE = 2; // pictures that are saved are drawn in one go, which takes a slow GPU a second
+const PRINT_SAMPLES = 4; // per pixel on top
 const SLOW_FRAME = 34; // ms; slower than this for a while -> lower the tier
-const WINDOW = 40; // frames averaged for that decision
+const VERY_SLOW_FRAME = 60; // ms; -> two tiers at once
+const WINDOW = 15; // frames averaged for that decision
+const TIER_KEY = 'fp.movingQuality';
 const BLOOM = 0.2;
 const EXPOSURE_SPEED = 3.5; // 1/s
 
@@ -30,7 +35,33 @@ const TIERS: Record<QualityTier, { scale: number; ao: boolean; bloom: boolean }>
   0: { scale: 1, ao: true, bloom: true },
   1: { scale: 0.8, ao: true, bloom: false },
   2: { scale: 0.7, ao: false, bloom: false },
+  3: { scale: 0.55, ao: false, bloom: false },
 };
+
+const BUILT_IN_GPU = /intel(?!.*\barc\b)|swiftshader|mali|adreno|powervr/i;
+
+/** One better than what this machine ended up with last time: it may have been busy then. */
+function firstTier(gl: WebGLRenderer): QualityTier {
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(TIER_KEY);
+  } catch {
+    // storage is blocked
+  }
+  if (last !== null) return Math.min(2, Math.max(0, Number(last) - 1 || 0)) as QualityTier;
+  // Finding out by trial takes seconds of stutter, and graphics built into the processor always end up there.
+  const context = gl.getContext();
+  const info = context.getExtension('WEBGL_debug_renderer_info');
+  return info && BUILT_IN_GPU.test(String(context.getParameter(info.UNMASKED_RENDERER_WEBGL))) ? 2 : 0;
+}
+
+function rememberTier(tier: QualityTier): void {
+  try {
+    localStorage.setItem(TIER_KEY, String(tier));
+  } catch {
+    // storage is blocked: it is found out again next time
+  }
+}
 
 /** Tones down colour casts, like a camera's white balance. Runs before tone mapping. */
 class WhiteBalance extends Effect {
@@ -73,80 +104,126 @@ class FilmLook extends Effect {
   }
 }
 
-class Pipeline {
+/** Bloom that costs nothing while it is turned off. */
+class Bloom extends BloomEffect {
+  override update(...args: Parameters<BloomEffect['update']>): void {
+    if (this.intensity > 0) super.update(...args);
+  }
+}
+
+/** The effects for one kind of picture, with buffers that keep their size while the other kind is drawn. */
+class Effects {
   readonly composer: EffectComposer;
-  /** One each for moving and still pictures: changing the quality of one compiles its shaders again, a visible hitch. */
-  private ao: { moving: N8AOPostPass; still: N8AOPostPass };
-  private mirrors: Mirrors;
-  private bloom: BloomEffect;
+  readonly average: AccumulatePass | null = null;
+  private ao: N8AOPostPass;
+  private bloom = new Bloom({ intensity: BLOOM, radius: 0.72, mipmapBlur: true });
   private balance = new WhiteBalance();
   private highlights = new Highlights();
   private size = '';
 
-  constructor(private gl: WebGLRenderer, scene: Scene, private camera: PerspectiveCamera) {
-    this.mirrors = new Mirrors(gl, scene);
-    this.composer = new EffectComposer(gl, { frameBufferType: HalfFloatType, multisampling: 0 });
+  constructor(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, kind: 'moving' | 'still' | 'print') {
+    const still = kind !== 'moving';
+    this.composer = new EffectComposer(gl, { frameBufferType: HalfFloatType, multisampling: kind === 'print' ? PRINT_SAMPLES : 0 });
     this.composer.addPass(new RenderPass(scene, camera));
-    const occlusion = (quality: 'High' | 'Performance') => {
-      const ao = new N8AOPostPass(scene, camera);
-      Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.7, intensity: 3, gammaCorrection: false, halfRes: quality === 'Performance' });
-      ao.configuration.color.set('#0b0705');
-      ao.setQualityMode(quality);
-      this.composer.addPass(ao);
-      return ao;
-    };
-    this.ao = { moving: occlusion('Performance'), still: occlusion('High') };
-    this.bloom = new BloomEffect({ intensity: BLOOM, radius: 0.72, mipmapBlur: true });
+    this.ao = new N8AOPostPass(scene, camera);
+    Object.assign(this.ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.7, intensity: 3, gammaCorrection: false, halfRes: !still });
+    this.ao.configuration.color.set('#0b0705');
+    this.ao.setQualityMode(still ? 'High' : 'Performance');
+    this.composer.addPass(this.ao);
     this.composer.addPass(new EffectPass(camera, this.balance, this.highlights, this.bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new FilmLook()));
     this.composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
+    if (kind === 'still') this.composer.addPass((this.average = new AccumulatePass()));
   }
 
-  render(width: number, height: number, still: boolean, { exposure, balance }: CameraSetting, dt: number): void {
-    const { outputHeight } = lightingState;
-    const tier = TIERS[still || outputHeight ? 0 : lightingState.tier];
-    const scale = outputHeight ? outputHeight / height : still ? STILL_SCALE : tier.scale * Math.min(1.25, window.devicePixelRatio);
+  /** `scale`: pixels per CSS pixel, which the renderer is set to already. */
+  render(width: number, height: number, scale: number, look: { ao: boolean; bloom: boolean }, { exposure, balance }: CameraSetting, dt: number): void {
     const size = `${width}x${height}@${scale}`;
-    if (size !== this.size || this.gl.getPixelRatio() !== scale) {
+    if (size !== this.size) {
       this.size = size;
-      this.gl.setPixelRatio(scale);
-      this.composer.multisampling = still ? STILL_SAMPLES : 0;
       this.composer.setSize(width, height, false);
     }
-    this.ao.moving.enabled = tier.ao && !still;
-    this.ao.still.enabled = still;
-    this.bloom.intensity = tier.bloom ? BLOOM : 0;
+    this.ao.enabled = look.ao;
+    this.bloom.intensity = look.bloom ? BLOOM : 0;
     // Bloom looks at the exposed picture, not at raw scene light. Only bulbs and glints glow: a daylit window
     // that does veils the whole room in mist.
     this.bloom.luminanceMaterial.threshold = 5 / exposure;
     this.bloom.luminanceMaterial.smoothing = 3 / exposure;
     this.highlights.setExposure(exposure);
     this.balance.gain.set(...balance);
-    this.gl.toneMapping = NoToneMapping;
-    this.gl.toneMappingExposure = exposure;
-    // Not while the first light is being baked: the GPU is busy and the reflection would be dark anyway.
-    if (lightingState.rooms.size) this.mirrors.render(this.camera, width * scale, height * scale, !still);
     this.composer.render(dt);
+  }
+}
+
+const screenScale = (): number => Math.min(1.25, window.devicePixelRatio);
+
+class Pipeline {
+  private moving: Effects;
+  /** Made when first needed. */
+  private still: Effects | null = null;
+  private mirrors: Mirrors;
+
+  constructor(private gl: WebGLRenderer, private scene: Scene, private camera: PerspectiveCamera) {
+    this.mirrors = new Mirrors(gl, scene);
+    this.moving = new Effects(gl, scene, camera, 'moving');
+  }
+
+  /** A frame of a picture that moves. */
+  render(width: number, height: number, setting: CameraSetting, dt: number): void {
+    const { outputHeight } = lightingState;
+    const tier = TIERS[outputHeight ? 0 : lightingState.tier];
+    this.draw(this.moving, width, height, outputHeight ? outputHeight / height : tier.scale * screenScale(), tier, setting, dt, 'coarse');
+  }
+
+  /** The `n`-th frame of a still picture, which gets better with each. */
+  refine(n: number, width: number, height: number, setting: CameraSetting, dt: number): void {
+    this.still ??= new Effects(this.gl, this.scene, this.camera, 'still');
+    if (n === 0) this.still.average!.restart();
+    const scale = Math.max(1, Math.min(2, window.devicePixelRatio));
+    this.camera.setViewOffset(width, height, ...pixelShift(n).map((s) => s / scale) as [number, number], width, height);
+    try {
+      this.draw(this.still, width, height, scale, TIERS[0], setting, dt, n === 0 ? 'fine' : 'keep');
+    } finally {
+      this.camera.clearViewOffset();
+    }
+  }
+
+  /** The whole still picture in one frame, larger than the screen. */
+  print(width: number, height: number, setting: CameraSetting, dt: number): void {
+    const print = new Effects(this.gl, this.scene, this.camera, 'print');
+    this.draw(print, width, height, PRINT_SCALE, TIERS[0], setting, dt, 'fine');
+    print.composer.dispose();
+  }
+
+  private draw(effects: Effects, width: number, height: number, scale: number, look: (typeof TIERS)[QualityTier], setting: CameraSetting, dt: number, mirrors: 'coarse' | 'fine' | 'keep'): void {
+    if (this.gl.getPixelRatio() !== scale) this.gl.setPixelRatio(scale);
+    this.gl.toneMapping = NoToneMapping;
+    this.gl.toneMappingExposure = setting.exposure;
+    // Not while the first light is being baked: the GPU is busy and the reflection would be dark anyway.
+    if (lightingState.rooms.size && mirrors !== 'keep') this.mirrors.render(this.camera, width * scale, height * scale, mirrors === 'coarse');
+    effects.render(width, height, scale, look, setting, dt);
   }
 
   dispose(): void {
     this.mirrors.dispose();
-    this.composer.dispose();
+    this.moving.composer.dispose();
+    this.still?.composer.dispose();
   }
 }
 
 export function FrameLoop({ quality }: { quality: Quality }) {
   const { gl, scene, camera } = useThree();
   const pipeline = useRef<Pipeline | null>(null);
-  const run = useRef({ view: new Matrix4(), size: '', stillFor: 0, stillDrawn: false, frames: 0, time: 0 });
+  const run = useRef({ view: new Matrix4(), size: '', stillFor: 0, refined: 0, frames: 0, time: 0 });
 
   useEffect(() => {
     if (quality !== 'realistic') return;
     const p = new Pipeline(gl, scene, camera as PerspectiveCamera);
     pipeline.current = p;
-    lightingState.tier = 0;
+    lightingState.tier = firstTier(gl);
     lightingState.dirty = lightingState.snapExposure = true;
     return () => {
       pipeline.current = null;
+      lightingState.moving = false;
       p.dispose();
     };
   }, [gl, scene, camera, quality]);
@@ -183,7 +260,7 @@ export function FrameLoop({ quality }: { quality: Quality }) {
     const p = pipeline.current;
     if (!p) {
       gl.toneMapping = NoToneMapping;
-      if (gl.getPixelRatio() !== STILL_SCALE) gl.setPixelRatio(STILL_SCALE); // cheap scene: supersample all the time
+      if (gl.getPixelRatio() !== PRINT_SCALE) gl.setPixelRatio(PRINT_SCALE); // cheap scene: supersample all the time
       gl.render(scene, camera);
       if (quality === 'flat') cameraBridge.ready = true;
       handOver();
@@ -214,12 +291,13 @@ export function FrameLoop({ quality }: { quality: Quality }) {
     const moving = !matrixClose(view, r.view) || sizeKey !== r.size;
     r.view.copy(view);
     r.size = sizeKey;
+    lightingState.moving = moving;
 
     if (moving || adapting || lightingState.dirty) {
       lightingState.dirty = false;
       r.stillFor = 0;
-      r.stillDrawn = false;
-      p.render(size.width, size.height, false, current, dt);
+      r.refined = 0;
+      p.render(size.width, size.height, current, dt);
       if (moving && !saving) adaptTier(r, dt);
       // where something always turns or swings, it never gets still
       waited.current += delta;
@@ -227,11 +305,12 @@ export function FrameLoop({ quality }: { quality: Quality }) {
       return;
     }
     r.stillFor += dt;
-    if ((!r.stillDrawn || wanted.current) && r.stillFor > STILL_AFTER) {
-      r.stillDrawn = true;
-      p.render(size.width, size.height, true, current, dt);
+    if (r.stillFor <= STILL_AFTER) return;
+    if (wanted.current) {
+      p.print(size.width, size.height, current, dt);
       handOver();
-    }
+      r.refined = STILL_FRAMES;
+    } else if (r.refined < STILL_FRAMES) p.refine(r.refined++, size.width, size.height, current, dt);
   }, 1);
 
   return null;
@@ -249,6 +328,9 @@ function adaptTier(r: { frames: number; time: number }, dt: number): void {
   if (r.frames < WINDOW) return;
   const average = r.time / r.frames;
   lightingState.frameTime = average;
-  if (average > SLOW_FRAME && lightingState.tier < 2) lightingState.tier = (lightingState.tier + 1) as QualityTier;
+  if (average > SLOW_FRAME && lightingState.tier < 3) {
+    lightingState.tier = Math.min(3, lightingState.tier + (average > VERY_SLOW_FRAME ? 2 : 1)) as QualityTier;
+    rememberTier(lightingState.tier);
+  }
   r.frames = r.time = 0;
 }

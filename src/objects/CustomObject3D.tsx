@@ -3,6 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import type { BufferGeometry } from 'three';
 import { findMaterial } from '../catalog/materials';
 import { getMaterial } from '../render3d/materials';
+import { shareCorners } from '../render3d/materials/shareCorners';
 import type { CustomObject, CustomPart, Id, MaterialDef, Quality } from '../types/model';
 import { buildPart, isSheet } from './buildPart';
 
@@ -51,7 +52,7 @@ function usePartGeometry(part: CustomPart, def?: MaterialDef): BufferGeometry {
   const { id, shape, size, bevel, subdivision, taper, twist, bend, profile, mesh, wrinkle, texture } = part;
   const [u, v] = textureOffset(id, def);
   const geometry = useMemo(
-    () => buildPart({ shape, size, bevel, subdivision, taper, twist, bend, profile, mesh, wrinkle, texture }, [u, v], partSeed(id)),
+    () => shareCorners(buildPart({ shape, size, bevel, subdivision, taper, twist, bend, profile, mesh, wrinkle, texture }, [u, v], partSeed(id))),
     [shape, size, bevel, subdivision, taper, twist, bend, profile, mesh, wrinkle, texture, u, v, id],
   );
   useEffect(() => () => geometry.dispose(), [geometry]);

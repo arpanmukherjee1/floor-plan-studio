@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, SRGBColorSpace } from 'three';
+import { shareCorners } from '../../render3d/materials/shareCorners';
 import { between, seeded } from '../geometry/random';
 import { BLADE } from './lawnTexture';
 
@@ -60,7 +61,7 @@ function tuft({ blades, spread, width, segments }: TuftSpec): BufferGeometry {
   // lit like the ground it stands on, so blades and lawn texture match from every side
   g.setAttribute('normal', new BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-  return g;
+  return shareCorners(g);
 }
 
 let made: { near: BufferGeometry; far: BufferGeometry } | null = null;

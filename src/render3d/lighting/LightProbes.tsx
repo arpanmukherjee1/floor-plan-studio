@@ -14,6 +14,10 @@ import { lightingState } from './lightingStore';
 import { createBake, disposeBake, ProbeBaker, showReflection, applyBake, type Bake } from './probeBaker';
 import { roomAt } from './roomMap';
 import { sceneSignature } from './sceneSignature';
+import { ShadowKeeper } from './shadowKeeper';
+
+/** The last bake of a view that was switched to "Fast": switching back shows it at once, and a new one replaces it later. */
+const parked = new WeakMap<WebGLRenderer, { bake: Bake; layoutKey: string }>();
 
 let compiling = false;
 
@@ -54,25 +58,42 @@ export function LightProbes({ floor, top, eaves }: { floor: Floor | undefined; t
     lastEye: new Vector3(1e9, 0, 0),
   });
   const layoutKey = `${floor?.id}|${top}|${eaves}`;
+  const layout = useRef(layoutKey);
+  layout.current = layoutKey;
+  const shadows = useRef(new ShadowKeeper());
 
   useEffect(() => {
     const r = run.current;
     lightingState.compiled = lightingState.firstLight = r.programs = false;
     gl.shadowMap.autoUpdate = false; // the scene is static between edits: shadows are redrawn on change
     gl.shadowMap.needsUpdate = true;
+    const kept = parked.get(gl);
+    parked.delete(gl);
+    if (kept?.layoutKey === layout.current) {
+      r.shown = kept.bake;
+      scene.add(kept.bake.grid);
+      applyBake(kept.bake);
+      lightingState.rooms = kept.bake.settings;
+      lightingState.snapExposure = true;
+    } else if (kept) disposeBake(kept.bake);
+    const keeper = shadows.current;
     return () => {
+      keeper.release();
       gl.shadowMap.autoUpdate = true;
       cameraBridge.ready = lightingState.baked = false;
       if (r.baker) {
         r.baker.dispose();
         disposeBake(r.baker.bake);
       }
-      if (r.shown) disposeBake(r.shown);
+      if (r.shown && r.shown.settings.size) {
+        r.shown.grid.removeFromParent();
+        parked.set(gl, { bake: r.shown, layoutKey: layout.current });
+      } else if (r.shown) disposeBake(r.shown);
       showReflection(undefined, null as never, 0);
       Object.assign(r, { baker: null, shown: null, bakedFor: null, reflectionRoom: 0 });
-      lightingState.rooms.clear();
+      lightingState.rooms = new Map(); // not cleared: they belong to the parked bake
     };
-  }, [gl]);
+  }, [gl, scene]);
 
   /** Exposure and reflection follow the camera from room to room. */
   const followCamera = (eye: Vector3, dt: number) => {
@@ -120,13 +141,20 @@ export function LightProbes({ floor, top, eaves }: { floor: Floor | undefined; t
     // 1. notice changes
     r.sinceWatch += dt;
     r.sinceChange += dt;
+    if (gl.shadowMap.needsUpdate) shadows.current.redrawAll(scene);
+    else shadows.current.release();
     if (lightingState.hold) return;
     if (r.sinceWatch > WATCH_EVERY) {
       r.sinceWatch = 0;
       const now = sceneSignature(scene);
       if (now.view !== r.seen.view) lightingState.dirty = true;
-      if (now.pool !== r.seen.pool) gl.shadowMap.needsUpdate = lightingState.dirty = true;
+      if (now.pool !== r.seen.pool) {
+        // other lamps are near now: only their shadows are new
+        if (now.content === r.seen.content && !gl.shadowMap.needsUpdate) shadows.current.keepUnmoved(scene);
+        gl.shadowMap.needsUpdate = lightingState.dirty = true;
+      }
       if (now.content !== r.seen.content) {
+        shadows.current.redrawAll(scene);
         gl.shadowMap.needsUpdate = true;
         r.sinceChange = 0;
         lightingState.baked = false;
@@ -152,7 +180,9 @@ export function LightProbes({ floor, top, eaves }: { floor: Floor | undefined; t
     // Never draw without a probe grid while one is coming: that would compile every shader a second time.
     const gridComing = !r.shown && !r.baker && r.bakedFor !== wanted;
     lightingState.compiled = r.programs && (lightingState.firstLight || !gridComing);
-    if (r.baker && floor && lightingState.compiled && !gl.shadowMap.needsUpdate) {
+    // Baking takes turns with walking about, or both would stutter.
+    const wait = lightingState.moving && lightingState.firstLight && !lightingState.filming;
+    if (r.baker && floor && lightingState.compiled && !gl.shadowMap.needsUpdate && !wait) {
       const first = !r.shown;
       if (r.baker.step(!first ? 10 : lightingState.firstLight ? 40 : 120)) {
         const { bake } = r.baker;

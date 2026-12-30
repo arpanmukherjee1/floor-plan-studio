@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Matrix4 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Id } from '../../types/model';
+import { shareCorners } from '../materials/shareCorners';
 import type { ShellPart, Surface } from './types';
 
 /** Collects geometry by finish, so each wall or door ends up as a handful of meshes instead of dozens. */
@@ -87,7 +88,7 @@ export class PartBin {
       materialId,
       surface,
       castShadow,
-      geometry: list.length === 1 ? list[0] : mergeGeometries(list),
+      geometry: shareCorners(list.length === 1 ? list[0] : mergeGeometries(list)),
     }));
   }
 }
