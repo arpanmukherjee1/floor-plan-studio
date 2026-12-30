@@ -30,7 +30,8 @@ import { ItemsLayer } from './layers/ItemsLayer';
 import { NotesLayer } from './layers/NotesLayer';
 import { DimensionsLayer } from './layers/DimensionsLayer';
 import { RoomLabels } from './layers/RoomLabels';
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Maximize, Minus, Plus, Sparkles } from 'lucide-react';
+import { useAssistant } from '../assistant/assistantStore';
 import { addItemTo } from '../components/panels/itemActions';
 import { Button, IconButton } from '../components/ui';
 import { useEditStore } from '../render3d/edit/editStore';
@@ -572,7 +573,7 @@ export function Canvas2D() {
         <div data-testid="empty-state" className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="pointer-events-auto w-80 rounded-xl border border-line bg-panel p-6 text-center shadow-lg">
             <h2 className="text-base font-semibold">Start your floor plan</h2>
-            <p className="mt-1.5 text-muted">Draw it, start from a ready-made building, or upload a plan you already have.</p>
+            <p className="mt-1.5 text-muted">Draw it, start from a ready-made building, upload a plan you already have, or say what you want.</p>
             <div className="mt-4 grid grid-cols-2 gap-2 *:justify-center">
               <Button variant="primary" data-testid="start-drawing-btn" onClick={() => useSelectionStore.getState().setTool('wall')}>
                 Draw walls
@@ -585,6 +586,9 @@ export function Canvas2D() {
               </Button>
               <Button data-testid="start-template-btn" onClick={() => useTemplateDialog.getState().setOpen(true)}>
                 Ready-made
+              </Button>
+              <Button className="col-span-2" data-testid="start-claude-btn" onClick={() => useAssistant.getState().setOpen(true)}>
+                <Sparkles size={15} className="text-accent" /> Tell Claude what to build
               </Button>
             </div>
           </div>
