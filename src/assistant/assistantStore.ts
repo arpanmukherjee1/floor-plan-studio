@@ -45,6 +45,9 @@ const DOING: Record<string, string> = {
   read_project: 'Reading the project', find_catalog: 'Looking through the catalog', new_project: 'Starting a new project', edit_walls: 'Drawing walls',
   edit_rooms: 'Choosing finishes', edit_storeys: 'Changing storeys', place_items: 'Placing furniture', edit_outdoors: 'Working outdoors',
   make_object: 'Building an object', make_material: 'Mixing a material', show_view: 'Having a look',
+  plan_services: 'Planning wiring and pipes', edit_services: 'Changing wiring and pipes', services_report: 'Checking wiring and pipes',
+  animate_object: 'Making it move', make_film: 'Making a film', play_film: 'Playing the film',
+  list_structures: 'Looking through the structures', create_structure: 'Building the structure', edit_structure: 'Changing the structure',
 };
 
 let nextId = 1;
