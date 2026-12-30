@@ -40,10 +40,10 @@ const MAX_REFLECTIONS = 10; // rooms with their own reflection, largest first
 /** A probe grid whose columns can be nudged out of walls. */
 class RoomProbeGrid extends LightProbeGridWebGL {
   /** Called with the room of each probe before it is captured. */
-  onProbe: ((room: number) => void) | null = null;
-  constructor(private columns: ProbeColumns, y: number, height: number) {
-    super(columns.size.x, height, columns.size.y, columns.nx, LAYERS, columns.nz);
-    this.position.set(columns.min.x + columns.size.x / 2, y + height / 2, columns.min.y + columns.size.y / 2);
+  onProbe: ((room: number, at: Vector3) => void) | null = null;
+  constructor(private columns: ProbeColumns, private base: number, private tallest: number, private roomInfo: RoomInfo[]) {
+    super(columns.size.x, tallest, columns.size.y, columns.nx, LAYERS, columns.nz);
+    this.position.set(columns.min.x + columns.size.x / 2, base + tallest / 2, columns.min.y + columns.size.y / 2);
     this.updateBoundingBox();
     this.updateMatrixWorld();
   }
@@ -55,8 +55,13 @@ class RoomProbeGrid extends LightProbeGridWebGL {
     super.getProbePosition(ix, iy, iz, target);
     const column = iz * this.columns?.nx + ix;
     const p = this.columns?.positions[column];
-    this.onProbe?.(this.columns.rooms[column]);
-    return p ? target.set(p.x, target.y, p.y) : target;
+    if (!p) return target;
+    const room = this.columns.rooms[column];
+    // lower rooms than the highest have their probes closer together
+    const low = (this.roomInfo[room - 1]?.height ?? this.tallest) / this.tallest;
+    target.set(p.x, this.base + (target.y - this.base) * low, p.y);
+    this.onProbe?.(room, target);
+    return target;
   }
 }
 
@@ -74,7 +79,9 @@ export interface Bake {
   grid: RoomProbeGrid;
   roomTexture: DataTexture;
   columnTexture: DataTexture;
-  indoorY: [number, number];
+  indoorY: [bottom: number, top: number, eaves: number];
+  /** m, how far probes look. */
+  far: number;
   reflections: Map<number, RoomReflection>;
   settings: Map<number, CameraSetting>;
 }
@@ -88,16 +95,17 @@ function byteTexture(data: Uint8Array, w: number, h: number, format: typeof RedF
 }
 
 /** @param top height up to which spots over the rooms count as indoors (roof included when it is shown) */
-export function createBake(floor: Floor, top: number): Bake | null {
+export function createBake(floor: Floor, top: number, eaves = 1e6): Bake | null {
   const map = buildRoomMap(floor);
   if (!map) return null;
   const columns = placeProbes(map, floor);
   return {
     map,
-    grid: new RoomProbeGrid(columns, floor.elevation, floor.height),
+    grid: new RoomProbeGrid(columns, floor.elevation, Math.max(...map.rooms.map((r) => r.height)), map.rooms),
     roomTexture: byteTexture(map.data, map.width, map.height, RGFormat),
     columnTexture: byteTexture(columns.rooms, columns.nx, columns.nz, RedFormat),
-    indoorY: [floor.elevation - 0.25, top],
+    indoorY: [floor.elevation - 0.25, top, eaves],
+    far: Math.max(FAR, Math.hypot(map.size.x, map.size.y) * 1.2),
     reflections: new Map(),
     settings: new Map(),
   };
@@ -117,7 +125,7 @@ export function applyBake(bake: Bake): void {
   roomUniforms.fpRoomMap.value = bake.roomTexture;
   roomUniforms.fpProbeRooms.value = bake.columnTexture;
   roomUniforms.fpRoomRect.value.set(map.min.x, map.min.y, 1 / map.size.x, 1 / map.size.y);
-  roomUniforms.fpIndoorY.value.set(bake.indoorY[0], bake.indoorY[1], 0, 0);
+  roomUniforms.fpIndoorY.value.set(...bake.indoorY, 0);
 }
 
 export function showReflection(r: RoomReflection | undefined, floor: Floor, strength: number): void {
@@ -126,7 +134,7 @@ export function showReflection(r: RoomReflection | undefined, floor: Floor, stre
   roomUniforms.fpReflection.value = r.texture;
   roomUniforms.fpReflectionPos.value.copy(r.position);
   roomUniforms.fpReflectionMin.value.set(r.room.min.x, floor.elevation, r.room.min.y);
-  roomUniforms.fpReflectionMax.value.set(r.room.max.x, floor.elevation + floor.height, r.room.max.y);
+  roomUniforms.fpReflectionMax.value.set(r.room.max.x, floor.elevation + r.room.height, r.room.max.y);
   info.set(r.room.id, r.maxLod, strength);
 }
 
@@ -136,7 +144,7 @@ export class ProbeBaker {
   private rooms: RoomInfo[];
   private pmrem: PMREMGenerator;
   private meterTarget = new WebGLCubeRenderTarget(METER_SIZE, { type: FloatType });
-  private meterCamera = new CubeCamera(0.05, FAR, this.meterTarget);
+  private meterCamera: CubeCamera;
 
   constructor(
     private gl: WebGLRenderer,
@@ -148,6 +156,7 @@ export class ProbeBaker {
   ) {
     this.rooms = [...bake.map.rooms].sort((a, b) => b.area - a.area);
     this.pmrem = new PMREMGenerator(gl);
+    this.meterCamera = new CubeCamera(0.05, bake.far, this.meterTarget);
     bake.grid.prepare();
     bake.grid.visible = !shown;
     if (!shown) applyBake(bake);
@@ -164,7 +173,7 @@ export class ProbeBaker {
     const { bake, gl, scene, shown } = this;
     const total = bake.grid.resolution.x * bake.grid.resolution.y * bake.grid.resolution.z;
     const until = performance.now() + budget;
-    const hidden = hideForBake(scene);
+    const hidden = hideForBake(scene, Math.sqrt((bake.map.size.x * bake.map.size.y) / (bake.grid.resolution.x * bake.grid.resolution.z)));
     const items = this.itemsByRoom();
     const pool = borrowPool((at) => roomAt(bake.map, at));
     if (shown) shown.grid.visible = false;
@@ -178,19 +187,19 @@ export class ProbeBaker {
     try {
       while (performance.now() < until) {
         if (this.pass < PASSES) {
-          bake.grid.onProbe = (room) => {
-            pool.light(room);
+          bake.grid.onProbe = (room, at) => {
+            pool.light(room, at);
             items.forEach((i) => (i.object.visible = i.room === room));
           };
           const count = Math.min(BATCH, total - this.next);
-          bake.grid.bake(gl, scene, { start: this.next, count, pass: this.pass, cubemapSize: CUBE, near: 0.05, far: FAR });
+          bake.grid.bake(gl, scene, { start: this.next, count, pass: this.pass, cubemapSize: CUBE, near: 0.05, far: bake.far });
           bake.grid.onProbe = null;
           this.next += count;
           if (this.next >= total) [this.next, this.pass] = [0, this.pass + 1];
         } else if (this.rooms.length) {
           bake.grid.visible = true;
           items.forEach((i) => (i.object.visible = true));
-          pool.light(this.rooms[0].id);
+          pool.light(this.rooms[0].id, { x: this.rooms[0].center.x, y: 0, z: this.rooms[0].center.y });
           this.captureRoom(this.rooms.shift()!);
         } else return true;
       }
@@ -236,7 +245,7 @@ export class ProbeBaker {
     // A lost graphics context reads back black, which would open the exposure all the way, in photo mode too.
     if (!gl.getContext().isContextLost()) bake.settings.set(room.id, meterRoom(all));
     if (bake.reflections.size >= MAX_REFLECTIONS) return;
-    const target = this.pmrem.fromScene(scene, 0, 0.05, FAR, { position });
+    const target = this.pmrem.fromScene(scene, 0, 0.05, bake.far, { position });
     bake.reflections.set(room.id, {
       room,
       position,
@@ -254,20 +263,22 @@ export class ProbeBaker {
 }
 
 const TINY = 0.24; // m, radius below which a mesh cannot change a room's light
+const TINY_SHARE = 0.25; // the same as a share of the distance between probes, for large buildings
 
 /**
  * Hides helpers, plus what costs a lot to draw and adds next to nothing to a 16 px view: grass and leaves (all
  * instanced meshes are planting), tiny parts, and whatever says so itself with `userData.skipBake`.
  */
-function hideForBake(scene: Scene): Object3D[] {
+function hideForBake(scene: Scene, spacing: number): Object3D[] {
   const hidden: Object3D[] = [];
+  const tiny = Math.max(TINY, spacing * TINY_SHARE);
   scene.traverseVisible((o) => {
     if (o instanceof InstancedMesh || o.userData.skipBake) hidden.push(o);
     else if (o.userData.helper && (o instanceof Mesh || o.children.length || 'isLine' in o || 'isSprite' in o)) hidden.push(o);
     else if (o instanceof Mesh) {
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const glows = !Array.isArray(o.material) && o.material.emissiveIntensity > 0 && o.material.emissive?.getHex() > 0;
-      if (!glows && o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() < TINY) hidden.push(o);
+      if (!glows && o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() < tiny) hidden.push(o);
     }
   });
   hidden.forEach((o) => (o.visible = false));

@@ -1,6 +1,6 @@
 import { pointInPolygon } from '../../geometry/roomFaces';
 import { polygonCentroid } from '../../geometry/rooms';
-import { doorStyle, openingCenter } from '../../geometry/openings';
+import { doorStyle, forVisitors, openingCenter } from '../../geometry/openings';
 import { normalize, perp, sub } from '../../geometry/vec';
 import { newId } from '../../lib/id';
 import { planBed, type TREES } from '../../site/planting/plantingPlan';
@@ -64,7 +64,7 @@ export interface FrontDoor {
   out: Vec2;
 }
 
-/** The hinged door a visitor would use; sliding garden doors only when there is no other. */
+/** The hinged door a visitor would use; garden and loading doors only when there is no other. */
 export function frontDoor({ building }: Pick<ProjectDoc, 'building'>): FrontDoor | null {
   const floor = building.floors.find((f) => f.walls.length >= 3);
   if (!floor) return null;
@@ -77,7 +77,7 @@ export function frontDoor({ building }: Pick<ProjectDoc, 'building'>): FrontDoor
     const [l, r] = [1, -1].map((s) => inside({ x: at.x + n.x * s * 0.4, y: at.y + n.y * s * 0.4 }));
     return l === r ? [] : [{ floor, opening, at, out: l ? { x: -n.x, y: -n.y } : n }];
   });
-  return found.find((d) => doorStyle(d.opening) !== 'sliding') ?? found[0] ?? null;
+  return found.find((d) => forVisitors(doorStyle(d.opening))) ?? found[0] ?? null;
 }
 
 /** Distance from which a ball of this radius just fills the height of the picture. */

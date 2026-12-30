@@ -3,7 +3,7 @@ import { useSelectionStore } from '../state/selectionStore';
 import { useViewStore } from '../state/viewStore';
 import type { Vec2 } from '../types/model';
 
-const MIN_ZOOM = 4;
+const MIN_ZOOM = 1.2; // px per metre: a 400 m site fits a small window
 const MAX_ZOOM = 400;
 
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));

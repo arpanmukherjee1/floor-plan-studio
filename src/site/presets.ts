@@ -66,7 +66,7 @@ function frameOf(building: Building): Frame {
 function frontDoor(building: Building, outline: Vec2[]): FacadeOpening | undefined {
   const floor = building.floors.find((f) => f.walls.length >= 3);
   const doors = floor ? facadeOpenings(floor, [outline]).filter((o) => o.opening.kind === 'door') : [];
-  return doors.find((o) => !['sliding', 'glazed'].includes(doorStyle(o.opening))) ?? doors[0];
+  return doors.find((o) => !['sliding', 'glazed', 'roller', 'sectional', 'barn'].includes(doorStyle(o.opening))) ?? doors[0];
 }
 
 /** Collects zones and fences given in frame coordinates. */

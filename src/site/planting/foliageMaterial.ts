@@ -2,7 +2,8 @@ import { DoubleSide, type Material, type MeshPhysicalMaterial } from 'three';
 import type { Quality } from '../../types/model';
 import { findMaterial } from '../../catalog/materials';
 import { getMaterial } from '../../render3d/materials';
-import { AIR } from '../ground/air';
+import { AIR, AIR_PARS } from '../ground/air';
+import { siteScale } from '../scale';
 
 /** Matte, two-sided material for leaves and grass; colours come from vertices and instances. */
 
@@ -40,7 +41,9 @@ export function foliageMaterial(quality: Quality): Material {
     // Leaf normals describe the whole plant, not the leaf, so the back must not flip them:
     // flipped backs would show as black specks.
     m.onBeforeCompile = (shader) => {
+      shader.uniforms.siteScale = siteScale;
       shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${AIR_PARS}`)
         .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${BACKLIGHT}`)
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${AIR}`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;')

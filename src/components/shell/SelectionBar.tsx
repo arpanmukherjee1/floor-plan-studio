@@ -6,6 +6,7 @@ import { finishTarget, itemName, targetLabel } from '../../render3d/edit/finishe
 import { getFloor, useProjectStore } from '../../state/projectStore';
 import { useSelectionStore } from '../../state/selectionStore';
 import { useViewStore } from '../../state/viewStore';
+import { structureLabel } from '../../structures/labels';
 import { deleteSelection, duplicateSelection, editCustomObject, rotateSelection, startReplacing } from '../panels/itemActions';
 import { usePanelStore } from '../panels/panelStore';
 import { Button, IconButton } from '../ui';
@@ -27,7 +28,8 @@ export function SelectionBar() {
   const ref = selection[0];
   const item = ref.type === 'item' ? floor?.items.find((i) => i.id === ref.id) : undefined;
   const target = finishTarget(ref, surface, along, floor, doc.customObjects);
-  const label = item ? itemName(doc, item) : target ? targetLabel(doc, floor, target) : ref.type;
+  const label = item ? itemName(doc, item) : target ? targetLabel(doc, floor, target) : (structureLabel(doc, floor, ref) ?? ref.type);
+  const structural = ref.type === 'member' || ref.type === 'marking';
 
   return (
     <div data-testid="selection-bar" className="pointer-events-auto flex max-w-full items-center gap-0.5 rounded-xl border border-line bg-panel p-1 pl-3 shadow-lg">
@@ -66,6 +68,11 @@ export function SelectionBar() {
             Change finish
           </Button>
         )
+      )}
+      {structural && (
+        <IconButton label="Delete (Del)" data-testid="sel-delete" onClick={deleteSelection}>
+          <Trash2 size={16} />
+        </IconButton>
       )}
       <IconButton label="Deselect (Esc)" onClick={() => useSelectionStore.getState().clearSelection()}>
         <X size={16} />

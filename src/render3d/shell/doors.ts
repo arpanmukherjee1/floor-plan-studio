@@ -1,7 +1,8 @@
-import { doorStyle, type DoorStyle } from '../../geometry/openings';
+import { doorStyle, goesUp, type DoorStyle } from '../../geometry/openings';
 import type { Rect } from '../../geometry/wallFace';
 import type { Id, Opening } from '../../types/model';
 import { buildLeaf, HANDLE_HEIGHT, LEAF_DEPTH } from './doorLeaf';
+import { buildBarnDoor, buildOverheadDoor } from './industrialDoors';
 import { addHinges, addLever, addPull } from './hardware';
 import { barSection, mouldFrame, softBox, type Section } from './moulding';
 import { place, PartBin } from './partBin';
@@ -24,6 +25,10 @@ export function buildDoor(bin: PartBin, o: Opening, f: OpeningFrame): ShellLeaf[
   const style = doorStyle(o);
   const clear: Rect = { x0: -f.width / 2 + LINING, x1: f.width / 2 - LINING, y0: 0, y1: f.y1 - LINING };
   const external = f.outside !== 0;
+  // the big doors of halls and barns stay as they are drawn
+  if (goesUp(style)) buildOverheadDoor(bin, o, f, style === 'roller');
+  if (style === 'barn') buildBarnDoor(bin, o, f);
+  if (goesUp(style) || style === 'barn') return [];
   const material = o.materialId ?? defaultFinish(style, external);
   const swing: 1 | -1 = o.flipFacing ? -1 : 1;
   const hung = style === 'sliding' && f.width < 1.3; // single panel on a rail in front of the wall

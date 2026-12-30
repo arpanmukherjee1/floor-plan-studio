@@ -27,7 +27,7 @@ export function aimLight(light: PointLight, lamp: Lamp | undefined): void {
  * Lets the pool light one room at a time. Shadow maps belong to where the lights were, so lamps cast none
  * meanwhile, and lamps next door are off, as they would shine through the wall. Call the result to undo.
  */
-export function borrowPool(roomOf: (at: { x: number; y: number }) => number): { light: (room: number) => void; giveBack: () => void } {
+export function borrowPool(roomOf: (at: { x: number; y: number }) => number): { light: (room: number, at?: { x: number; y: number; z: number }) => void; giveBack: () => void } {
   const { lights, lamps } = lampPool;
   const before = lights.map((l) => ({ position: l.position.clone(), color: l.color.clone(), intensity: l.intensity, distance: l.distance, shadow: l.shadow.intensity }));
   const byRoom = new Map<number, Lamp[]>();
@@ -35,14 +35,23 @@ export function borrowPool(roomOf: (at: { x: number; y: number }) => number): { 
     const room = roomOf({ x: lamp.position[0], y: lamp.position[2] });
     byRoom.set(room, [...(byRoom.get(room) ?? []), lamp]);
   }
+  const crowded = new Map<number, Lamp[]>(); // rooms with more lamps than lights: halls, where the nearest ones count
   for (const [room, all] of byRoom) {
+    if (all.length > lights.length) crowded.set(room, all);
     const mean = [0, 1, 2].map((k) => all.reduce((sum, l) => sum + l.position[k], 0) / all.length);
     byRoom.set(room, nearestLamps(all, { x: mean[0], y: mean[1], z: mean[2] }, lights.length));
   }
   lights.forEach((l) => (l.shadow.intensity = 0));
   let lit = NaN;
   return {
-    light(room) {
+    light(room, at) {
+      const many = at && crowded.get(room);
+      if (many) {
+        const near = nearestLamps(many, at, lights.length);
+        lights.forEach((l, i) => aimLight(l, near[i]));
+        lit = NaN;
+        return;
+      }
       if (room === lit) return;
       lit = room;
       lights.forEach((l, i) => aimLight(l, byRoom.get(room)?.[i]));

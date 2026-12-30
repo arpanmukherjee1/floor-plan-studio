@@ -1,7 +1,7 @@
 import { getCatalogItem } from '../../catalog/registry';
 import { polygonCentroid } from '../../geometry/rooms';
 import { formatArea, formatLength } from '../../geometry/units';
-import { openingCenter } from '../../geometry/openings';
+import { doorStyle, goesUp, openingCenter } from '../../geometry/openings';
 import { add, dot, normalize, perp, scale as times, sub } from '../../geometry/vec';
 import { wallConnections, wallLength, wallQuad } from '../../geometry/walls';
 import { itemFootprint } from '../../render2d/itemFootprint';
@@ -72,7 +72,12 @@ function drawOpening(s: Sheet, v: View, w: Wall, o: Opening, ink: string): void 
     for (const b of [-t, -t * 0.15, t * 0.15, t]) pen.line(at(-h, b), at(h, b), { ...thin, width: 0.13 });
   } else if (o.kind === 'opening') {
     for (const b of [-t, t]) pen.line(at(-h, b), at(h, b), { ...thin, dash: [1, 0.8] });
-  } else if (o.style === 'sliding' || (!o.style && o.width >= 1.6)) {
+  } else if (goesUp(doorStyle(o))) {
+    // shut curtain, and dashed where it hangs when it is up
+    pen.line(at(-h, 0), at(h, 0), { ...thin, width: 0.3 });
+    const side = o.flipFacing ? -1 : 1;
+    pen.path([at(-h, side * t), at(-h, side * (t + 0.6)), at(h, side * (t + 0.6)), at(h, side * t)], { width: 0.1, color: ink, dash: [1, 0.8] });
+  } else if (o.style === 'sliding' || o.style === 'barn' || (!o.style && o.width >= 1.6)) {
     const mid = o.width * 0.04;
     pen.poly([at(-h, 0), at(mid, 0), at(mid, 0.05), at(-h, 0.05)], thin, '#ffffff');
     pen.poly([at(-mid, -0.05), at(h, -0.05), at(h, 0), at(-mid, 0)], thin, '#ffffff');

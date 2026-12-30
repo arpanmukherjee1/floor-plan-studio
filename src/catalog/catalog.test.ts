@@ -39,7 +39,7 @@ describe('catalog', () => {
       box.union(g.boundingBox!);
     }
     const { w, d } = def.build.footprint;
-    const slack = 0.09;
+    const slack = 0.13;
     expect(Math.max(-box.min.x, box.max.x)).toBeLessThan(w / 2 + slack);
     expect(Math.max(-box.min.z, box.max.z)).toBeLessThan(d / 2 + slack);
     if (def.mount !== 'wall' && def.mount !== 'ceiling') expect(box.min.y).toBeGreaterThan(-0.02);

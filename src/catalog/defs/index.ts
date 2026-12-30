@@ -1,11 +1,14 @@
 import { BATHROOM } from './bathroom';
 import { BEDROOM } from './bedroom';
 import { DECOR } from './decor';
+import { INDUSTRY } from './industry';
 import { KITCHEN } from './kitchen';
 import { LIGHTING } from './lighting';
 import { OFFICE } from './office';
 import { OUTDOOR } from './outdoor';
+import { PLACES } from './places';
 import { SEATING } from './seating';
+import { SPORT } from './sport';
 import { STORAGE } from './storage';
 import { STRUCTURAL } from './structural';
 import { TABLES } from './tables';
@@ -20,4 +23,5 @@ export type { CatalogDef, Fixture, ModelSlotRule } from './types';
 export const CATALOG: CatalogDef[] = [
   ...SEATING, ...TABLES, ...BEDROOM, ...STORAGE, ...KITCHEN, ...BATHROOM,
   ...OFFICE, ...LIGHTING, ...DECOR, ...OUTDOOR, ...STRUCTURAL,
+  ...INDUSTRY, ...SPORT, ...PLACES,
 ];

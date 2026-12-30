@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import { findMaterial } from '../catalog/materials';
 import { sunState } from '../render3d/lighting/sunPosition';
+import { extentSize, projectExtent } from '../structures/extent';
 import { useViewStore } from '../state/viewStore';
 import type { Building, Floor, MaterialDef, Quality, Site, Vec2 } from '../types/model';
 import { groundOutlines, topFloor } from './geometry/buildingOutline';
 import { boundsOf, offsetPolygon, orient, pointInPolygon } from './geometry/polygon';
 import { isLawn } from './constants';
+import { scaleFor, siteScale } from './scale';
 import { Facade3D } from './facade/Facade3D';
 import { Fences3D } from './fences/Fences3D';
 import { Grass3D } from './ground/Grass3D';
@@ -40,11 +42,18 @@ export function Site3D({ site, building, floors, materials, quality, showRoof }:
   // the roof belongs to the top floor, so it only shows together with that floor
   const topVisible = floors.some((f) => f.id === topFloor(building)?.id);
 
+  const shown = useMemo(() => ({ ...building, floors }), [building, floors]);
+  const extent = useMemo(() => projectExtent(building.floors, site), [building.floors, site]);
+  const size = extentSize(extent);
+  const scale = scaleFor(size);
+  siteScale.value = scale; // read by the ground, foliage and cameras while drawing
+
   const center = useMemo(() => {
+    if (size > 60 && extent) return { x: (extent.minX + extent.maxX) / 2, y: (extent.minY + extent.maxY) / 2 };
     if (!outlines.length) return { x: 0, y: 0 };
     const b = boundsOf(outlines.flat());
     return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
-  }, [outlines]);
+  }, [outlines, extent, size]);
   const grass = useMemo(() => {
     const zones = site.zones.filter((z) => z.boundary.length > 2);
     // pools keep grass off their coping as well
@@ -66,16 +75,16 @@ export function Site3D({ site, building, floors, materials, quality, showRoof }:
 
   return (
     <group>
-      <Ground3D def={ground} quality={quality} center={center} zones={site.zones} />
+      <Ground3D scale={scale} def={ground} quality={quality} center={center} zones={site.zones} />
       {quality === 'realistic' && (isGrass(ground) || lawns.length > 0) && (
         <Grass3D {...grass} zones={lawns} everywhere={isGrass(ground)} />
       )}
-      <Backdrop3D center={center} clear={clear} quality={quality} />
+      <Backdrop3D reach={size / 2} center={center} clear={clear} quality={quality} />
       <Zones3D zones={site.zones} materials={materials} quality={quality} night={night} />
       <group userData={{ skipBake: true }}>
         <Fences3D fences={site.fences} materials={materials} quality={quality} />
         <group userData={{ stage: 'openings', storey: building.floors.findLastIndex((f) => f.openings.length > 0) }}>
-          <Facade3D site={site} building={building} materials={materials} quality={quality} />
+          <Facade3D site={site} building={shown} materials={materials} quality={quality} />
         </group>
       </group>
       {/* `stage`: when it arrives in a film of the construction (animation/films/StageScene.ts) */}
@@ -83,7 +92,7 @@ export function Site3D({ site, building, floors, materials, quality, showRoof }:
         <Plinth3D building={building} quality={quality} />
       </group>
       <group userData={{ stage: 'walls', storey: floors.length - 1 }}>
-        {floors.length > 1 && <FloorBands3D building={building} upTo={floors.length} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
+        {floors.length > 1 && <FloorBands3D building={building} upTo={floors.length} roofed={showRoof && topVisible && site.roof.kind !== 'none'} facade={findMaterial(materials, site.facadeMaterialId)} quality={quality} />}
       </group>
       <group userData={{ stage: 'roof' }}>
         {showRoof && topVisible && <Roof3D site={site} building={building} materials={materials} quality={quality} />}

@@ -1,5 +1,5 @@
 import { findMaterial } from '../../catalog/materials';
-import { doorStyle, windowStyle } from '../../geometry/openings';
+import { doorStyle, goesUp, windowStyle } from '../../geometry/openings';
 import { finishOf } from '../../geometry/wallFinishes';
 import type { Opening } from '../../types/model';
 import type { Storey } from '../../services/house';
@@ -12,7 +12,7 @@ import type { DrawingModel } from '../model';
 import type { SetOptions } from '../options';
 import { amountText, quantities } from '../quantities';
 
-const DOOR_NAMES = { panel: 'Panelled', flush: 'Flush', glazed: 'Glazed', sliding: 'Sliding, glazed' };
+const DOOR_NAMES = { panel: 'Panelled', flush: 'Flush', glazed: 'Glazed', sliding: 'Sliding, glazed', roller: 'Roller shutter', sectional: 'Sectional overhead', barn: 'Boarded sliding' };
 const WINDOW_NAMES = { casement: 'Casement', grid: 'Casement with glazing bars', picture: 'Fixed picture window' };
 
 /** Cuts long tables over sheets. */
@@ -119,13 +119,17 @@ function card(s: Sheet, o: Opening, st: Storey, door: boolean, x: number, y: num
   const by = y + 8 + (23 - bh);
   pen.rect({ x: bx, y: by, w: bw, h: bh }, { width: 0.3 }, door ? '#f7f5f1' : '#eaf2f7');
   const style = door ? doorStyle(o) : null;
-  if (o.kind !== 'opening') {
-    const n = door ? (style === 'sliding' || o.width >= 1.5 ? 2 : 1) : Math.max(1, Math.round(o.width / 0.8));
+  if (style && goesUp(style)) {
+    const bands = Math.max(3, Math.round(o.height / (style === 'roller' ? 0.25 : 0.55)));
+    for (let i = 1; i < bands; i++) pen.line({ x: bx, y: by + (bh * i) / bands }, { x: bx + bw, y: by + (bh * i) / bands }, { width: 0.1, color: GREY });
+    pen.arrow({ x: bx + bw / 2, y: by + bh * 0.8 }, { x: bx + bw / 2, y: by + bh * 0.3 }, { width: 0.2 }, 1.2);
+  } else if (o.kind !== 'opening') {
+    const n = door ? (style === 'sliding' || style === 'barn' || o.width >= 1.5 ? 2 : 1) : Math.max(1, Math.round(o.width / 0.8));
     for (let i = 0; i < n; i++) {
       const p = { x: bx + (bw * i) / n + 0.8, y: by + 0.8, w: bw / n - 1.6, h: bh - (door ? 0.8 : 1.6) };
       pen.rect(p, { width: 0.13 });
       const dash = { width: 0.1, color: GREY, dash: [1, 0.7] };
-      if (style === 'sliding') pen.arrow({ x: p.x + p.w * (i ? 0.75 : 0.25), y: p.y + p.h / 2 }, { x: p.x + p.w * (i ? 0.25 : 0.75), y: p.y + p.h / 2 }, { width: 0.15 }, 1.2);
+      if (style === 'sliding' || style === 'barn') pen.arrow({ x: p.x + p.w * (i ? 0.75 : 0.25), y: p.y + p.h / 2 }, { x: p.x + p.w * (i ? 0.25 : 0.75), y: p.y + p.h / 2 }, { width: 0.15 }, 1.2);
       else if (door || windowStyle(o) !== 'picture') {
         // the point of the triangle is on the hinge side
         const left = door ? !!o.flipHinge === (n === 1) && n === 1 : i % 2 === 0;

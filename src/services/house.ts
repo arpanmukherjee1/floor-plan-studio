@@ -6,7 +6,7 @@ import { detectRooms } from '../geometry/rooms';
 import { add, closestPointOnSegment, dist, dot, normalize, perp, rotate, scale, sub } from '../geometry/vec';
 import { wallFaces } from '../geometry/wallFinishes';
 import { wallLength } from '../geometry/walls';
-import { doorStyle } from '../geometry/openings';
+import { doorStyle, forVisitors } from '../geometry/openings';
 import { objectLight } from '../objects/glow';
 import { floorOutlines } from '../site/geometry/buildingOutline';
 import { area, boundsOf, offsetPolygon } from '../site/geometry/polygon';
@@ -276,7 +276,7 @@ export function readHouse(src: Source): House {
   const storeys = src.building.floors.map((f, i) => readStorey(f, i, src));
   const ground = storeys.find((s) => s.floor.walls.length >= 3);
   const doors = ground?.doors.filter((d) => d.exterior && d.opening.kind === 'door') ?? [];
-  const frontDoor = doors.find((d) => !['sliding', 'glazed'].includes(doorStyle(d.opening))) ?? doors[0];
+  const frontDoor = doors.find((d) => forVisitors(doorStyle(d.opening)) && doorStyle(d.opening) !== 'glazed') ?? doors.find((d) => forVisitors(doorStyle(d.opening))) ?? doors[0];
   const outsideOf = (d: Door) => ground!.outside.find((f) => f.wall === d.wall && d.opening.offset > f.from && d.opening.offset < f.to)!.out;
   const facing = frontDoor ? outsideOf(frontDoor) : { x: 0, y: 1 };
   const street = Math.abs(facing.x) > Math.abs(facing.y) ? { x: Math.sign(facing.x), y: 0 } : { x: 0, y: Math.sign(facing.y) || 1 };

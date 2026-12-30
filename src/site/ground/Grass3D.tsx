@@ -69,7 +69,10 @@ function buildPatches({ focus, blocked, zones, everywhere }: Grass3DProps): Inst
   const solid = blocked.map(shape);
   const centres = focus.length ? focus : [[{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }]];
   const all = boundsOf(everywhere ? centres.flat() : lawns.flatMap((l) => l.poly));
-  const reach = everywhere ? REACH : 0;
+  // blades only matter close by: round a large hall a narrower strip keeps their number down
+  const share = Math.min(1, 45 / Math.max(all.maxX - all.minX, all.maxY - all.minY));
+  const [wide, full] = [REACH * share, FULL_REACH * share];
+  const reach = everywhere ? wide : 0;
   const material = foliageMaterial('realistic');
   const out: InstancedMesh[] = [];
   const m = new Matrix4();
@@ -80,8 +83,8 @@ function buildPatches({ focus, blocked, zones, everywhere }: Grass3DProps): Inst
     for (let py = Math.floor((all.minY - reach) / PATCH); py * PATCH < all.maxY + reach; py++) {
       const mid = { x: (px + 0.5) * PATCH, y: (py + 0.5) * PATCH };
       const away = Math.min(...centres.map((c) => (pointInPolygon(mid, c) ? 0 : edgeDistance(mid, c))));
-      if (everywhere && away > REACH) continue;
-      const density = !everywhere || away < FULL_REACH ? DENSITY : DENSITY * Math.max(0.12, 0.55 - (away - FULL_REACH) * 0.03);
+      if (everywhere && away > wide) continue;
+      const density = !everywhere || away < full ? DENSITY : DENSITY * Math.max(0.12, 0.55 - ((away - full) / share) * 0.03);
       const r = seeded(`${px},${py}`);
       const matrices: number[] = [];
       const colors: number[] = [];

@@ -77,7 +77,7 @@ export function quantities(model: DrawingModel): Quantity[] {
     const sizes = new Map<string, number>();
     for (const s of model.storeys)
       for (const o of s.floor.openings.filter((x) => x.kind === kind)) {
-        const key = `${kind === 'door' ? `Door, ${{ panel: 'panelled', flush: 'flush', glazed: 'glazed', sliding: 'sliding' }[doorStyle(o)]},` : kind === 'window' ? 'Window,' : 'Lined opening,'} ${Math.round(o.width * 1000)} x ${Math.round(o.height * 1000)}`;
+        const key = `${kind === 'door' ? `Door, ${{ panel: 'panelled', flush: 'flush', glazed: 'glazed', sliding: 'sliding', roller: 'roller shutter', sectional: 'sectional', barn: 'sliding, boarded' }[doorStyle(o)]},` : kind === 'window' ? 'Window,' : 'Lined opening,'} ${Math.round(o.width * 1000)} x ${Math.round(o.height * 1000)}`;
         sizes.set(key, (sizes.get(key) ?? 0) + 1);
       }
     for (const [k, n] of [...sizes].sort()) add('Doors and windows', k, n, 'no.');

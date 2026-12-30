@@ -86,7 +86,7 @@ export function OpeningsLayer() {
               onClick={(e) => select(e, o.id)}
               onTap={(e) => select(e, o.id)}
             />
-            {o.kind === 'door' && (o.style === 'sliding' ? <SlidingDoor o={o} t={t} ink={ink} px={px} /> : <SwingDoor o={o} t={t} ink={ink} px={px} paper={colors.bg} />)}
+            {o.kind === 'door' && (o.style === 'roller' || o.style === 'sectional' ? <OverheadDoor o={o} t={t} ink={ink} px={px} /> : o.style === 'sliding' || o.style === 'barn' ? <SlidingDoor o={o} t={t} ink={ink} px={px} /> : <SwingDoor o={o} t={t} ink={ink} px={px} paper={colors.bg} />)}
             {o.kind === 'window' && <Window o={o} t={t} ink={ink} px={px} />}
             {o.kind === 'opening' && (
               <>
@@ -133,6 +133,17 @@ function SwingDoor({ o, t, ink, px, paper }: SymbolProps & { paper: string }) {
         listening={false}
       />
       <Circle x={hx} y={face} radius={1.6 * px} fill={ink} listening={false} />
+    </>
+  );
+}
+
+/** Shut curtain, with the outline of where it rolls or folds up to dashed beside it. */
+function OverheadDoor({ o, t, ink, px }: SymbolProps) {
+  const up = o.style === 'roller' ? 0.35 : Math.min(2.4, o.height * 0.8);
+  return (
+    <>
+      <Line points={[-o.width / 2, 0, o.width / 2, 0]} stroke={ink} strokeWidth={2 * px} dash={o.flipFacing ? [6 * px, 5 * px] : undefined} listening={false} />
+      <Rect x={-o.width / 2} y={t / 2} width={o.width} height={up} stroke={ink} strokeWidth={0.8 * px} dash={[5 * px, 4 * px]} opacity={0.6} listening={false} />
     </>
   );
 }

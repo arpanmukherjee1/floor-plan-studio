@@ -164,6 +164,53 @@ const stairs: Draw = (w, d) => {
 const plain: Draw = (w, d) => [frame(w, d, Math.min(w, d) * 0.12)];
 const slim: Draw = (w, d) => [frame(w, d, 0), { d: line(-w / 2, 0, w / 2, 0) }];
 
+/** Uprights and beams, the pallets on them in outline. */
+const racking: Draw = (w, d) => {
+  const bays = Math.max(1, Math.round(w / 2.8));
+  const marks: Mark[] = [frame(w, d, 0)];
+  for (let i = 0; i <= bays; i++) marks.push({ d: line(-w / 2 + (i * w) / bays, -d / 2, -w / 2 + (i * w) / bays, d / 2) });
+  for (let i = 0; i < bays; i++) marks.push({ d: line(-w / 2 + (i * w) / bays, -d / 2, -w / 2 + ((i + 1) * w) / bays, d / 2) });
+  return marks;
+};
+const boards: Draw = (w, d) => [frame(w, d, 0), ...[1, 2, 3, 4].map((i): Mark => ({ d: line(-w / 2, -d / 2 + (i * d) / 5, w / 2, -d / 2 + (i * d) / 5) }))];
+const truckLift: Draw = (w, d) => [
+  { d: rect(-w / 2, -d / 2, w, d * 0.62, 0.15), fill: 'body' },
+  { d: rect(-w * 0.35, -d * 0.3, w * 0.7, d * 0.3, 0.08), fill: 'light' },
+  { d: rect(-w * 0.3, d * 0.12, 0.12, d * 0.38) + rect(w * 0.3 - 0.12, d * 0.12, 0.12, d * 0.38) },
+];
+const car: Draw = (w, d) => [
+  frame(w, d, w * 0.28),
+  { d: rect(-w * 0.4, d * 0.1, w * 0.8, d * 0.13, 0.12), fill: 'light' },
+  { d: rect(-w * 0.38, -d * 0.36, w * 0.76, d * 0.09, 0.1), fill: 'light' },
+];
+const trailer: Draw = (w, d) => [frame(w, d, 0.05), { d: line(-w / 2, d / 2 - 2.6, w / 2, d / 2 - 2.6) }];
+const goal: Draw = (w, d) => {
+  let mesh = '';
+  for (let x = -w / 2 + 0.4; x < w / 2; x += 0.4) mesh += line(x, -d / 2, x, d / 2);
+  for (let y = -d / 2 + 0.4; y < d / 2; y += 0.4) mesh += line(-w / 2, y, w / 2, y);
+  return [{ d: rect(-w / 2, -d / 2, w, d) + mesh }];
+};
+const seatRows: Draw = (w, d) => {
+  const rows = Math.max(1, Math.round(d / 0.8));
+  let marks = '';
+  for (let i = 0; i < rows; i++) marks += rect(-w / 2, -d / 2 + ((i + 0.3) * d) / rows, w, (d / rows) * 0.45, 0.05);
+  return [{ d: marks, fill: 'body' }];
+};
+const mast: Draw = (w, d) => {
+  const r = Math.min(0.5, Math.min(w, d) / 2);
+  return [{ d: ellipse(0, 0, r), fill: 'body' }, { d: line(-r * 2, 0, r * 2, 0) + line(0, -r * 2, 0, r * 2) }];
+};
+const flatLight: Draw = (w, d) => [{ d: rect(-w / 2, -d / 2, w, d, 0.02), fill: 'light' }];
+const crossed: Draw = (w, d) => [{ d: rect(-w / 2, -d / 2, w, d), dash: true }, { d: line(-w / 2, -d / 2, w / 2, d / 2) + line(w / 2, -d / 2, -w / 2, d / 2), dash: true }];
+
+/** Large things, by id: their names say little about their shape. */
+const BY_ID: Record<string, Draw> = {
+  'industry.rack': racking, 'industry.pallet': boards, 'industry.forklift': truckLift, 'industry.crane': crossed, 'industry.highbay': pendant, 'light.panel': flatLight,
+  'vehicle.car': car, 'vehicle.trailer': trailer, 'sport.goal': goal, 'sport.net': slim, 'sport.seats': seatRows, 'sport.floodlight': mast, 'sport.floodlight.tall': mast,
+  'street.light': mast, 'site.meshfence': slim, 'site.rail': slim, 'sport.lanerope': slim, 'shop.gondola': shelf, 'shop.till': counter, 'shop.chiller': cabinet, 'farm.growbed': boards, 'school.desk': desk,
+};
+const LARGE = /^(industry|vehicle|sport|street|site|shop|farm|school)\./;
+
 /** First match wins; tested against "id name". */
 const RULES: [RegExp, Draw][] = [
   [/rug|carpet/i, rug],
@@ -210,7 +257,7 @@ const BY_CATEGORY: Partial<Record<CatalogCategory, Draw>> = {
 export function itemSymbol(def: CatalogItemDef | undefined, w: number, d: number): Mark[] {
   if (!def) return plain(w, d);
   const text = `${def.id} ${def.name}`;
-  const draw = RULES.find(([re]) => re.test(text))?.[1] ?? BY_CATEGORY[def.category] ?? plain;
+  const draw = BY_ID[def.id] ?? (LARGE.test(def.id) ? plain : undefined) ?? RULES.find(([re]) => re.test(text))?.[1] ?? BY_CATEGORY[def.category] ?? plain;
   return draw(w, d);
 }
 

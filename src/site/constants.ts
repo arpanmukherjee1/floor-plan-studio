@@ -38,3 +38,12 @@ export const FENCE_STYLES = Object.keys(FENCE_DEFAULTS) as FenceRun['style'][];
 
 /** Paving that forms a grass-free surface; lawns are the only zones blades grow on. */
 export const isLawn = (zone: SiteZone): boolean => zone.kind === 'lawn';
+
+/** Height of a zone's surface above the lawn, as Zones3D draws it. Pools: their floor. */
+export function zoneLift({ kind, height }: Pick<SiteZone, 'kind' | 'height'>): number {
+  if (kind === 'pool') return -Math.max(0.3, height);
+  if (kind === 'lawn') return 0.01;
+  if (kind === 'gravel') return 0.015;
+  if (kind === 'deck') return Math.max(0.04, height);
+  return Math.max(0.01, height) - (kind === 'pitch' || kind === 'court' || kind === 'bed' ? 0 : 0.004);
+}

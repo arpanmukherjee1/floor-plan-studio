@@ -1,17 +1,19 @@
 import { useEffect, useMemo } from 'react';
-import { Color, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, Color, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { findMaterial } from '../../catalog/materials';
 import { getMaterial, metricBoxUV } from '../../render3d/materials';
-import { GROUND_Y } from '../constants';
+import { longAxisAngle } from '../../geometry/polygon';
+import { GROUND_Y, zoneLift } from '../constants';
 import { borderPieces } from '../geometry/paving';
 import { area, boundsOf, edgeDistance, orient, pointInPolygon } from '../geometry/polygon';
 import { between, seeded } from '../geometry/random';
 import { groundMaterial, isGrass } from '../ground/groundMaterial';
 import { SolidBuilder } from '../mesh/solid';
 import { SolidMesh } from '../mesh/SolidMesh';
+import { smoothAsphalt } from './PavedZone';
 import type { ZoneProps } from './Zones3D';
 
-/** Soft surfaces: lawn (Grass3D adds the blades) and gravel with loose stones. */
+/** Soft surfaces: lawn (Grass3D adds the blades), sports turf and courts, and gravel with loose stones. */
 
 function Surface({ zone, def, quality, lift }: ZoneProps & { lift: number }) {
   const geometry = useMemo(() => {
@@ -40,6 +42,30 @@ export function LawnZone(props: ZoneProps) {
       {!isGrass(props.def) && <SteelEdge {...props} />}
     </>
   );
+}
+
+/** Sports turf mown in stripes across its long side. */
+export function PitchZone({ zone, def, quality }: ZoneProps) {
+  const geometry = useMemo(() => {
+    const outline = orient(zone.boundary);
+    const angle = longAxisAngle(outline);
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const { minX, maxX, minY, maxY } = boundsOf(outline);
+    const [mx, my] = [(minX + maxX) / 2, (minY + maxY) / 2];
+    const b = new SolidBuilder();
+    b.flat(outline, GROUND_Y + zoneLift(zone));
+    const g = b.build();
+    const { position } = g.attributes;
+    g.setAttribute('mow', new BufferAttribute(Float32Array.from({ length: position.count }, (_, i) => (position.getX(i) - mx) * c + (position.getZ(i) - my) * s), 1));
+    return g;
+  }, [zone]);
+  return <mesh geometry={geometry} material={groundMaterial(def, quality, 'pitch')} receiveShadow />;
+}
+
+/** Hard court or running track: one seamless surface without kerbs. */
+export function CourtZone(props: ZoneProps) {
+  const def = useMemo(() => smoothAsphalt(props.def), [props.def]);
+  return <Surface {...props} def={def} lift={zoneLift(props.zone)} />;
 }
 
 export function GravelZone(props: ZoneProps) {

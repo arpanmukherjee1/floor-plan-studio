@@ -23,7 +23,8 @@ function outward([a, b]: Segment3): Vec2 {
 }
 const push = (p: Vec3, o: Vec2, by: number, y = 0): Vec3 => ({ x: p.x + o.x * by, y: p.y + y, z: p.z + o.y * by });
 
-export function buildTiles(b: SolidBuilder, roof: PitchedRoof): void {
+/** `sheets`: metal or glass roofing with a folded ridge instead of cap tiles. */
+export function buildTiles(b: SolidBuilder, roof: PitchedRoof, sheets = false): void {
   for (const s of roof.slopes) {
     const d = normalize(sub(s.eave[1], s.eave[0]));
     // u runs along the eave and v up the slope, so tile courses stay level
@@ -38,7 +39,19 @@ export function buildTiles(b: SolidBuilder, roof: PitchedRoof): void {
     const l = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
     b.quad(q, p, raise(p, TILE), raise(q, TILE), [[l, 0], [0, 0], [0, TILE], [l, TILE]]);
   }
-  roof.ridges.forEach((seg) => ridgeCaps(b, seg));
+  roof.ridges.forEach((seg) => (sheets ? foldedRidge(b, seg) : ridgeCaps(b, seg)));
+}
+
+function foldedRidge(b: SolidBuilder, [p, q]: Segment3): void {
+  const d = normalize(sub(plan(q), plan(p)));
+  const l = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+  for (const k of [-1, 1]) {
+    const o = { x: -d.y * k, y: d.x * k };
+    const [a, c] = k > 0 ? [p, q] : [q, p];
+    const drop = TILE + 0.02;
+    b.quad(push(a, o, 0.2, drop - 0.03), push(c, o, 0.2, drop - 0.03), raise(c, drop), raise(a, drop), [[0, 0], [l, 0], [l, 0.2], [0, 0.2]]);
+    b.quad(raise(a, drop), raise(c, drop), push(c, o, 0.2, drop - 0.03), push(a, o, 0.2, drop - 0.03), [[0, 0.2], [l, 0.2], [l, 0], [0, 0]]);
+  }
 }
 
 /** Half-round cap tiles, each a little proud of the next. */
@@ -64,13 +77,34 @@ function ridgeCaps(b: SolidBuilder, [from, to]: Segment3): void {
 }
 
 /** Fascia, barge boards and the undersides of the overhang. */
-export function buildTrim(b: SolidBuilder, roof: PitchedRoof, wallTop: number): void {
+export function buildTrim(b: SolidBuilder, roof: PitchedRoof, wallTop: number, open?: number): void {
   // a hair above the ceiling plane, which sits exactly on the wall top
-  for (const s of roof.soffits) b.flat(s, wallTop + 0.006, {}, [], true);
+  if (open === undefined) for (const s of roof.soffits) b.flat(s, wallTop + 0.006, {}, [], true);
+  // seen from inside there is no soffit over the room, only a strip outside the walls
+  else if (open > 0.02) for (const [p, q] of roof.eaves) {
+    const o = outward([p, q]);
+    b.flat([p, q, push(q, o, -open), push(p, o, -open)].map(plan), wallTop + 0.006, {}, [], true);
+  }
   for (const e of roof.eaveEnds) b.face(e, facadeUv(e));
-  for (const s of roof.slopes) b.face([...s.points].reverse().map((p) => raise(p, -0.012)), (p) => [p.x, p.z]);
+  if (open === undefined) buildUnderside(b, roof);
   for (const seg of roof.eaves) board(b, seg, FASCIA_HEIGHT);
   for (const seg of roof.verges) board(b, seg, 0.17);
+}
+
+/** The slopes from below. */
+export function buildUnderside(b: SolidBuilder, roof: PitchedRoof): void {
+  for (const s of roof.slopes) {
+    const d = normalize(sub(s.eave[1], s.eave[0]));
+    b.face([...s.points].reverse().map((p) => raise(p, -0.012)), (p) => [p.x * d.x + p.z * d.y, (p.z * d.x - p.x * d.y) / Math.cos(s.pitch)]);
+  }
+}
+
+/** Gable walls from inside, `depth` behind the facade. */
+export function buildGableLining(b: SolidBuilder, roof: PitchedRoof, depth: number): void {
+  for (const g of roof.gables) {
+    const o = outward([g[1], g[0]]);
+    b.face([...g].reverse().map((p) => push(p, o, -depth)), facadeUv(g));
+  }
 }
 
 function board(b: SolidBuilder, seg: Segment3, height: number): void {
